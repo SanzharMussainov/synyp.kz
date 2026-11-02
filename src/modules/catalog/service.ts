@@ -54,7 +54,7 @@ export function demoAllowed() {
 
 // Один предикат публикации для каталога, detail, фасетов, SEO и sitemap.
 // SELECT намеренно не читает User.email/phone/name, Account, Session или черновые редакции.
-function publicCte(realOnly = false) {
+export function publicCte(realOnly = false) {
   return Prisma.sql`WITH public_groups AS (
   SELECT g."id", g."slug", r."id" AS "revisionId", r."title", r."description",
     s."slug" AS "subjectSlug", s."name" AS "subjectName", c."slug" AS "categorySlug", c."name" AS "categoryName",

@@ -1,0 +1,190 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { applicationPageUser } from "@/modules/applications/page-user";
+import {
+  applicationDetail,
+  applicationList,
+} from "@/modules/applications/service";
+import {
+  applicationStatus,
+  enrollmentStatus,
+  reasonText,
+} from "@/modules/applications/presentation";
+import { DomainError } from "@/modules/auth/errors";
+import {
+  priceText,
+  scheduleText,
+  dateText,
+} from "@/modules/catalog/presentation";
+import { ApplicationActions } from "./forms";
+type Role = "PARENT" | "TEACHER";
+export async function ApplicationsList({
+  role,
+  searchParams,
+}: {
+  role: Role;
+  searchParams: Promise<{ page?: string }>;
+}) {
+  await applicationPageUser(role);
+  const query = await searchParams;
+  const page = Number(query.page || 1);
+  if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
+  const result = await applicationList(await headers(), page);
+  if (page > 1 && !result.items.length) notFound();
+  const path =
+    role === "PARENT" ? "/parent/applications" : "/teacher/applications";
+  return (
+    <main id="main">
+      <h1 className="text-3xl font-bold">
+        {role === "PARENT" ? "Мои заявки и занятия" : "Заявки в мои группы"}
+      </h1>
+      <p className="my-5 text-muted-foreground">
+        {role === "PARENT"
+          ? "Здесь можно следить за решением, увидеть контакты после одобрения и запросить отмену участия."
+          : "Контакты родителя доступны только после одобрения и во время участия. До решения место не резервируется."}
+      </p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {result.items.map((a) => (
+          <article key={a.id} className="rounded-2xl border bg-white p-5">
+            <p className="text-xs text-muted-foreground">
+              Заявка {a.id.slice(0, 8)} · {dateText(a.createdAt)}
+            </p>
+            <h2 className="mt-2 text-xl font-semibold">
+              <Link href={`${path}/${a.id}`}>{a.revision.title}</Link>
+            </h2>
+            <p className="mt-3 text-sm text-primary">
+              {applicationStatus[a.status]}
+              {a.enrollment
+                ? ` · ${enrollmentStatus[a.enrollment.status]}`
+                : ""}
+            </p>
+            <Link
+              className="mt-4 inline-block text-sm text-primary underline"
+              href={`${path}/${a.id}`}
+            >
+              Открыть заявку →
+            </Link>
+          </article>
+        ))}
+      </div>
+      {!result.total && (
+        <p className="rounded-xl border border-dashed p-8">Пока нет заявок.</p>
+      )}
+      <nav aria-label="Страницы заявок" className="mt-6 flex gap-5">
+        {page > 1 && (
+          <Link
+            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?page=${page - 1}`}
+          >
+            ← Назад
+          </Link>
+        )}
+        {page * 20 < result.total && (
+          <Link
+            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?page=${page + 1}`}
+          >
+            Далее →
+          </Link>
+        )}
+      </nav>
+    </main>
+  );
+}
+export async function ApplicationPage({
+  role,
+  id,
+}: {
+  role: Role;
+  id: string;
+}) {
+  await applicationPageUser(role);
+  const a = await applicationDetail(await headers(), id).catch((error) => {
+    if (error instanceof DomainError && error.status === 404) notFound();
+    throw error;
+  });
+  return (
+    <main id="main">
+      <h1 className="text-3xl font-bold">{a.revision.title}</h1>
+      <p className="mt-3 text-sm">
+        {applicationStatus[a.status]}
+        {a.enrollment ? ` · ${enrollmentStatus[a.enrollment.status]}` : ""}
+      </p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Заявка от {dateText(a.createdAt)} · Уровень:{" "}
+        {a.educationLevel?.name || "не указан"}
+      </p>
+      <section className="mt-6 rounded-2xl border bg-white p-6">
+        <h2 className="text-xl font-semibold">Условия на момент заявки</h2>
+        <p className="mt-4 text-xl font-bold">
+          {priceText(a.revision.monthlyPriceTiyn)} / месяц
+        </p>
+        <p className="mt-3">
+          {scheduleText(a.revision.schedule)} · {a.revision.timezone}
+        </p>
+        <p className="mt-3">
+          {a.revision.format === "ONLINE"
+            ? "Онлайн"
+            : `${a.revision.city?.name || ""}, ${a.revision.venue || ""}`}{" "}
+          · {a.revision.teachingLanguage}
+        </p>
+        <p className="mt-4 whitespace-pre-line break-words">
+          {a.revision.description}
+        </p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Изменения объявления не переписывают этот снимок условий.
+        </p>
+      </section>
+      <section className="mt-6 rounded-2xl bg-muted p-6">
+        <h2 className="text-xl font-semibold">
+          {role === "PARENT" ? "Контакты преподавателя" : "Контакты родителя"}
+        </h2>
+        {a.contact ? (
+          <div className="mt-3 space-y-2 break-words">
+            <p>Email: {a.contact.email}</p>
+            <p>Телефон / WhatsApp: {a.contact.phone || "не указан"}</p>
+            <p className="text-xs text-muted-foreground">
+              Доступ только во время участия. Не передавайте контакты третьим
+              лицам.
+            </p>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm">
+            Контакты скрыты. Они доступны после одобрения, только во время
+            участия и при действующих аккаунтах.
+          </p>
+        )}
+      </section>
+      {a.decisionReason && (
+        <p className="mt-4 text-sm">
+          Причина решения: {reasonText[a.decisionReason]}
+        </p>
+      )}
+      {a.enrollment?.cancellationReason && (
+        <p className="mt-4 text-sm">
+          Причина запроса отмены: {reasonText[a.enrollment.cancellationReason]}
+        </p>
+      )}
+      {a.enrollment?.endedAt && (
+        <p className="mt-4 text-sm">
+          Участие завершено {dateText(a.enrollment.endedAt)}. Причина:{" "}
+          {reasonText[a.enrollment.endedReason || "OTHER"]}.
+        </p>
+      )}
+      <ApplicationActions
+        key={a.version}
+        id={a.id}
+        version={a.version}
+        status={a.status}
+        enrollment={a.enrollment?.status || null}
+        role={role}
+      />
+      {role === "TEACHER" && a.commissionRateBps !== null && (
+        <p className="mt-6 text-xs text-muted-foreground">
+          Условия связи: {a.commissionRateBps / 100}% за первые{" "}
+          {a.qualifyingMonthLimit} подходящих месяца. Повторное зачисление не
+          сбрасывает период. Финансовые расчёты пока не включены.
+        </p>
+      )}
+    </main>
+  );
+}

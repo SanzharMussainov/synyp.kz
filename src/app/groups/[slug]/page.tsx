@@ -93,17 +93,25 @@ export default async function Group({ params }: Props) {
           <p className="mt-5 border-t pt-5 text-sm">
             Свободно мест: {g.availableSeats} из {g.capacity}
           </p>
-          <Button asChild size="lg" className="mt-5 w-full">
-            <a href="#application-info">Подать заявку</a>
-          </Button>
+          {!g.isDemo && g.availableSeats > 0 && (
+            <Button asChild size="lg" className="mt-5 w-full">
+              <Link href={`/parent/apply/${g.slug}`}>Подать заявку</Link>
+            </Button>
+          )}
           <div
             id="application-info"
             className="mt-4 scroll-mt-6 rounded-xl bg-muted p-4 text-sm leading-relaxed"
           >
-            <p className="font-semibold">Приём заявок пока не открыт</p>
+            <p className="font-semibold">
+              {g.isDemo
+                ? "Демо-группа: запись недоступна"
+                : g.availableSeats < 1
+                  ? "Свободных мест пока нет"
+                  : "Заявка от родителя"}
+            </p>
             <p className="mt-2">
-              Функция появится позже. Кнопка не создаёт заявку и не резервирует
-              место.
+              Место выделяется после одобрения преподавателем. Контакты доступны
+              только участникам. Для отправки нужен аккаунт родителя.
             </p>
             <Link
               href="/login"

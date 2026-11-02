@@ -1,0 +1,44 @@
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { applicationPageUser } from "@/modules/applications/page-user";
+import { applicationFormData } from "@/modules/applications/service";
+import { DomainError } from "@/modules/auth/errors";
+import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import { ApplicationForm } from "@/components/applications/forms";
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  await applicationPageUser("PARENT");
+  const data = await applicationFormData(
+    await headers(),
+    (await params).slug,
+  ).catch((error) => {
+    if (error instanceof DomainError && error.status === 404) notFound();
+    throw error;
+  });
+  const { group, levels } = data;
+  return (
+    <main id="main">
+      <h1 className="text-3xl font-bold">Заявка: {group.title}</h1>
+      <p className="mt-5 text-xl font-semibold">
+        {priceText(group.monthlyPriceTiyn)} / месяц
+      </p>
+      <p className="mt-3">
+        {scheduleText(group.schedule)} · {group.timezone}
+      </p>
+      {group.availableSeats > 0 ? (
+        <ApplicationForm
+          groupId={group.id}
+          revisionId={group.revisionId}
+          levels={levels}
+        />
+      ) : (
+        <p className="mt-6 rounded-xl bg-muted p-5">
+          Свободных мест пока нет. Приём заявок недоступен.
+        </p>
+      )}
+    </main>
+  );
+}

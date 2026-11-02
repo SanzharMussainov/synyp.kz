@@ -48,7 +48,8 @@ export default async function Teacher({ params, searchParams }: Props) {
           {p.biography}
         </p>
         <p className="mt-6 text-sm text-muted-foreground">
-          Контакты преподавателя не публикуются. Приём заявок появится позже.
+          Контакты преподавателя доступны в личном кабинете после одобрения
+          заявки, только во время участия.
         </p>
       </section>
       <h2 className="mb-6 text-2xl font-semibold">Группы преподавателя</h2>

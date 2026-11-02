@@ -1,0 +1,447 @@
+import { db } from "@/lib/db";
+import { Prisma } from "@/generated/prisma/client";
+import { requireUser } from "@/modules/auth/service";
+import { DomainError } from "@/modules/auth/errors";
+import { publicCte } from "@/modules/catalog/service";
+import { publicText } from "@/modules/catalog/public-text";
+import { applicationCommandSchema } from "./validation";
+export const CONTACT_SHARING_VERSION = "2026-11-03-active-participation-v1";
+const conflict = (message = "Заявка изменилась. Обновите страницу.") =>
+  new DomainError(409, message);
+const roles = ["PARENT", "TEACHER"] as const;
+async function actor(tx: Prisma.TransactionClient, id: string, role: string) {
+  const rows = await tx.$queryRaw<
+    { role: string; emailVerified: boolean; suspended: boolean }[]
+  >`SELECT "role","emailVerified","suspended" FROM "User" WHERE "id"=${id} FOR SHARE`;
+  const user = rows[0];
+  if (!user || user.role !== role || !user.emailVerified || user.suspended)
+    throw new DomainError(403, "Доступ запрещён.");
+}
+async function eligible(tx: Prisma.TransactionClient, groupId: string) {
+  const rows = await tx.$queryRaw<
+    { id: string; revisionId: string; availableSeats: number }[]
+  >(
+    Prisma.sql`${publicCte(true)} SELECT "id","revisionId","availableSeats" FROM public_groups WHERE "id"=${groupId}`,
+  );
+  return rows[0] ?? null;
+}
+async function lockGroup(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "id"=${id} FOR UPDATE`;
+}
+const include = {
+  relationship: { include: { group: true } },
+  enrollment: true,
+} as const;
+export async function applicationCommand(headers: Headers, input: unknown) {
+  const user = await requireUser(headers, [...roles]);
+  const c = applicationCommandSchema.parse(input);
+  const parentAction =
+    c.action === "apply" ||
+    c.action === "cancel-pending" ||
+    c.action === "request-cancellation";
+  if (user.role !== (parentAction ? "PARENT" : "TEACHER"))
+    throw new DomainError(403, "Недостаточно прав доступа.");
+  return db.$transaction(async (tx) => {
+    await actor(tx, user.id, user.role);
+    if (c.action === "apply") {
+      await lockGroup(tx, c.groupId);
+      const duplicate = await tx.application.findUnique({
+        where: { requestId: c.requestId },
+        include: { relationship: true },
+      });
+      if (duplicate) {
+        if (
+          duplicate.relationship.parentId !== user.id ||
+          duplicate.relationship.groupId !== c.groupId ||
+          duplicate.revisionId !== c.revisionId ||
+          duplicate.educationLevelId !== (c.educationLevelId || null)
+        )
+          throw conflict("Идентификатор запроса уже использован.");
+        return { id: duplicate.id };
+      }
+      const group = await eligible(tx, c.groupId);
+      if (!group) throw new DomainError(404, "Группа недоступна для заявок.");
+      if (group.revisionId !== c.revisionId)
+        throw conflict("Условия группы изменились. Откройте форму заново.");
+      if (group.availableSeats < 1) throw conflict("Свободных мест пока нет.");
+      if (
+        c.educationLevelId &&
+        !(await tx.educationLevel.count({ where: { id: c.educationLevelId } }))
+      )
+        throw new DomainError(400, "Выберите существующий уровень.");
+      const rel = await tx.parentGroupRelationship.upsert({
+        where: { parentId_groupId: { parentId: user.id, groupId: c.groupId } },
+        create: { parentId: user.id, groupId: c.groupId },
+        update: {},
+      });
+      if (
+        await tx.application.count({
+          where: { relationshipId: rel.id, status: "PENDING" },
+        })
+      )
+        throw conflict("У вас уже есть ожидающая заявка в эту группу.");
+      if (
+        await tx.enrollment.count({
+          where: {
+            relationshipId: rel.id,
+            status: { in: ["ACTIVE", "CANCELLATION_REQUESTED"] },
+          },
+        })
+      )
+        throw conflict("Вы уже участвуете в этой группе.");
+      const app = await tx.application.create({
+        data: {
+          requestId: c.requestId,
+          relationshipId: rel.id,
+          revisionId: c.revisionId,
+          educationLevelId: c.educationLevelId || null,
+          contactSharingVersion: CONTACT_SHARING_VERSION,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: user.id,
+          action: "application.apply",
+          targetId: app.id,
+        },
+      });
+      return { id: app.id };
+    }
+    const scope =
+      user.role === "PARENT"
+        ? { parentId: user.id }
+        : { group: { teacherId: user.id } };
+    const lookup = await tx.application.findFirst({
+      where: { id: c.id, relationship: scope },
+      select: { relationship: { select: { groupId: true } } },
+    });
+    if (!lookup) throw new DomainError(404, "Заявка не найдена.");
+    await lockGroup(tx, lookup.relationship.groupId);
+    const app = await tx.application.findFirst({
+      where: { id: c.id, relationship: scope },
+      include,
+    });
+    if (!app) throw new DomainError(404, "Заявка не найдена.");
+    if (c.action === "approve" && app.status === "APPROVED")
+      return { id: app.id }; // повтор не создаёт зачисление
+    if (app.version !== c.version) throw conflict();
+    const group = app.relationship.group;
+    if (c.action === "approve") {
+      if (app.status !== "PENDING") throw conflict("Заявка уже обработана.");
+      await actor(tx, app.relationship.parentId, "PARENT");
+      const visible = await eligible(tx, group.id);
+      if (!visible)
+        throw conflict("Группа должна быть опубликована и одобрена.");
+      if (visible.revisionId !== app.revisionId)
+        throw conflict(
+          "Условия изменились. Родитель должен отменить старую заявку и отправить новую.",
+        );
+      if (visible.availableSeats < 1)
+        throw conflict("Последнее место уже занято.");
+      const active = await tx.enrollment.count({
+        where: {
+          relationshipId: app.relationshipId,
+          status: { in: ["ACTIVE", "CANCELLATION_REQUESTED"] },
+        },
+      });
+      if (active) throw conflict("Участие уже активно.");
+      if (app.relationship.commissionRateBps === null) {
+        const policy = await tx.commissionPolicy.findUniqueOrThrow({
+          where: { key: "default" },
+        });
+        await tx.parentGroupRelationship.update({
+          where: { id: app.relationshipId },
+          data: {
+            commissionRateBps: policy.rateBps,
+            qualifyingMonthLimit: policy.qualifyingMonthLimit,
+          },
+        });
+      }
+      const en = await tx.enrollment.create({
+        data: {
+          relationshipId: app.relationshipId,
+          applicationId: app.id,
+          events: { create: { actorId: user.id, action: "APPROVED" } },
+        },
+      });
+      await tx.application.update({
+        where: { id: app.id },
+        data: {
+          status: "APPROVED",
+          decidedAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+      await tx.group.update({
+        where: { id: group.id },
+        data: { version: { increment: 1 } },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: user.id,
+          action: "application.approve",
+          targetId: en.id,
+        },
+      });
+    } else if (c.action === "reject" || c.action === "cancel-pending") {
+      if (app.status !== "PENDING")
+        throw conflict("Можно изменить только ожидающую заявку.");
+      await tx.application.update({
+        where: { id: app.id },
+        data: {
+          status: c.action === "reject" ? "REJECTED" : "CANCELLED",
+          decisionReason: c.action === "reject" ? c.reason : null,
+          decidedAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: user.id,
+          action: `application.${c.action}`,
+          targetId: app.id,
+        },
+      });
+    } else {
+      if (!("reason" in c)) throw new DomainError(400, "Укажите причину.");
+      const en = app.enrollment;
+      if (app.status !== "APPROVED" || !en)
+        throw conflict("Нет активного участия.");
+      if (c.action === "request-cancellation") {
+        if (en.status !== "ACTIVE")
+          throw conflict("Запрос отмены уже отправлен или участие завершено.");
+        await tx.enrollment.update({
+          where: { id: en.id },
+          data: {
+            status: "CANCELLATION_REQUESTED",
+            cancellationReason: c.reason,
+            events: {
+              create: {
+                actorId: user.id,
+                action: "CANCELLATION_REQUESTED",
+                reason: c.reason,
+              },
+            },
+          },
+        });
+      } else {
+        if (
+          c.action === "confirm-cancellation" &&
+          en.status !== "CANCELLATION_REQUESTED"
+        )
+          throw conflict("Нет запроса отмены от родителя.");
+        if (c.action === "complete" && en.status !== "ACTIVE")
+          throw conflict(
+            "Можно завершить только активное участие. Запрос отмены подтвердите отдельно.",
+          );
+        await tx.enrollment.update({
+          where: { id: en.id },
+          data: {
+            status: c.action === "complete" ? "COMPLETED" : "CANCELLED",
+            endedAt: new Date(),
+            endedReason: c.reason,
+            events: {
+              create: {
+                actorId: user.id,
+                action: c.action === "complete" ? "COMPLETED" : "CANCELLED",
+                reason: c.reason,
+              },
+            },
+          },
+        });
+        await tx.group.update({
+          where: { id: group.id },
+          data: { version: { increment: 1 } },
+        });
+      }
+      await tx.application.update({
+        where: { id: app.id },
+        data: { version: { increment: 1 } },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: user.id,
+          action: `application.${c.action}`,
+          targetId: en.id,
+        },
+      });
+    }
+    return { id: app.id };
+  });
+}
+
+export async function applicationList(headers: Headers, page = 1) {
+  const user = await requireUser(headers, [...roles]);
+  const where = {
+    relationship:
+      user.role === "PARENT"
+        ? { parentId: user.id }
+        : { group: { teacherId: user.id } },
+  };
+  const [items, total] = await db.$transaction([
+    db.application.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 20,
+      skip: (page - 1) * 20,
+      select: {
+        id: true,
+        status: true,
+        createdAt: true,
+        revision: { select: { title: true } },
+        enrollment: { select: { status: true } },
+      },
+    }),
+    db.application.count({ where }),
+  ]);
+  return {
+    items: items.map((a) => ({
+      ...a,
+      revision: { title: publicText(a.revision.title) },
+    })),
+    total,
+    role: user.role,
+  };
+}
+export async function applicationDetail(headers: Headers, id: string) {
+  const user = await requireUser(headers, [...roles]);
+  return db.$transaction(
+    async (tx) => {
+      const app = await tx.application.findFirst({
+        where: {
+          id,
+          relationship:
+            user.role === "PARENT"
+              ? { parentId: user.id }
+              : { group: { teacherId: user.id } },
+        },
+        select: {
+          id: true,
+          status: true,
+          version: true,
+          createdAt: true,
+          decidedAt: true,
+          decisionReason: true,
+          contactSharingVersion: true,
+          educationLevel: { select: { name: true } },
+          revision: {
+            select: {
+              title: true,
+              description: true,
+              monthlyPriceTiyn: true,
+              teachingLanguage: true,
+              timezone: true,
+              startDate: true,
+              format: true,
+              city: { select: { name: true } },
+              venue: true,
+              schedule: {
+                select: { weekday: true, startMinute: true, endMinute: true },
+                orderBy: [{ weekday: "asc" }, { startMinute: "asc" }],
+              },
+            },
+          },
+          enrollment: {
+            select: {
+              id: true,
+              status: true,
+              startedAt: true,
+              endedAt: true,
+              cancellationReason: true,
+              endedReason: true,
+            },
+          },
+          relationship: {
+            select: {
+              parent: {
+                select: { id: true, emailVerified: true, suspended: true },
+              },
+              group: {
+                select: {
+                  id: true,
+                  slug: true,
+                  teacher: {
+                    select: { id: true, emailVerified: true, suspended: true },
+                  },
+                },
+              },
+              commissionRateBps: true,
+              qualifyingMonthLimit: true,
+            },
+          },
+        },
+      });
+      if (!app) throw new DomainError(404, "Заявка не найдена.");
+      const { relationship, ...safe } = app;
+      const active =
+        app.status === "APPROVED" &&
+        app.enrollment &&
+        ["ACTIVE", "CANCELLATION_REQUESTED"].includes(app.enrollment.status);
+      let contact: { email: string; phone: string | null } | null = null;
+      if (
+        active &&
+        relationship.parent.emailVerified &&
+        !relationship.parent.suspended &&
+        relationship.group.teacher.emailVerified &&
+        !relationship.group.teacher.suspended
+      ) {
+        const person =
+          user.role === "PARENT"
+            ? relationship.group.teacher
+            : relationship.parent;
+        contact = await tx.user.findUnique({
+          where: { id: person.id },
+          select: { email: true, phone: true },
+        });
+      }
+      return {
+        ...safe,
+        revision: {
+          ...safe.revision,
+          title: publicText(safe.revision.title),
+          description: publicText(safe.revision.description),
+          venue: safe.revision.venue ? publicText(safe.revision.venue) : null,
+          teachingLanguage: publicText(safe.revision.teachingLanguage),
+          city: safe.revision.city
+            ? { name: publicText(safe.revision.city.name) }
+            : null,
+        },
+        educationLevel: safe.educationLevel
+          ? { name: publicText(safe.educationLevel.name) }
+          : null,
+        role: user.role,
+        groupSlug: relationship.group.slug,
+        contact,
+        commissionRateBps: relationship.commissionRateBps,
+        qualifyingMonthLimit: relationship.qualifyingMonthLimit,
+      };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+}
+export async function applicationFormData(headers: Headers, slug: string) {
+  await requireUser(headers, ["PARENT"]);
+  const rows = await db.$queryRaw<
+    {
+      id: string;
+      revisionId: string;
+      title: string;
+      monthlyPriceTiyn: bigint;
+      availableSeats: number;
+      timezone: string;
+      schedule: { weekday: number; startMinute: number; endMinute: number }[];
+    }[]
+  >(
+    Prisma.sql`${publicCte(true)} SELECT "id","revisionId","title","monthlyPriceTiyn","availableSeats","timezone","schedule" FROM public_groups WHERE "slug"=${slug}`,
+  );
+  const group = rows[0];
+  if (!group) throw new DomainError(404, "Группа недоступна для заявок.");
+  const levels = await db.educationLevel.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  return {
+    group: { ...group, title: publicText(group.title) },
+    levels: levels.map((l) => ({ ...l, name: publicText(l.name) })),
+  };
+}

@@ -1,4 +1,8 @@
-import { RolePage } from "@/components/role-page";
-export default function Page() {
-  return <RolePage role="PARENT" title="Родитель" />;
+import { ApplicationsList } from "@/components/applications/pages";
+export default function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  return <ApplicationsList role="PARENT" searchParams={searchParams} />;
 }

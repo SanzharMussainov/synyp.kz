@@ -211,15 +211,16 @@ model Group {
 }
 
 model ParentGroupRelationship {
-  id                   String       @id @default(uuid())
+  applications         Application[]
+  id                   String        @id @default(uuid())
   parentId             String
-  parent               User         @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  parent               User          @relation(fields: [parentId], references: [id], onDelete: Restrict)
   groupId              String
-  group                Group        @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group                Group         @relation(fields: [groupId], references: [id], onDelete: Restrict)
   // null до первого одобрения; после этого снимок не меняется при возвращении.
   commissionRateBps    Int?
   qualifyingMonthLimit Int?
-  createdAt            DateTime     @default(now()) @db.Timestamptz(3)
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
   enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
@@ -280,10 +281,11 @@ model City {
 }
 
 model EducationLevel {
-  id        String          @id @default(uuid())
-  slug      String          @unique
-  name      String
-  revisions GroupRevision[]
+  applications Application[]
+  id           String          @id @default(uuid())
+  slug         String          @unique
+  name         String
+  revisions    GroupRevision[]
 }
 
 model ExamType {
@@ -310,6 +312,7 @@ model TeacherProfileRevision {
 }
 
 model GroupRevision {
+  applications          Application[]
   proposedCapacity      Int?
   contactFlags          String[]        @default([])
   id                    String          @id @default(uuid())
@@ -355,12 +358,76 @@ model GroupSchedule {
 
 // Только учёт занятости для публичного чтения; создание/управление — этап 5.
 model Enrollment {
-  id             String                  @id @default(uuid())
-  relationshipId String
-  relationship   ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
-  status         EnrollmentStatus        @default(ACTIVE)
-  startedAt      DateTime                @default(now()) @db.Timestamptz(3)
-  endedAt        DateTime?               @db.Timestamptz(3)
+  applicationId      String?                 @unique
+  application        Application?            @relation(fields: [applicationId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
+  events             EnrollmentEvent[]
+  cancellationReason ParticipationReason?
+  endedReason        ParticipationReason?
+  id                 String                  @id @default(uuid())
+  relationshipId     String
+  relationship       ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  status             EnrollmentStatus        @default(ACTIVE)
+  startedAt          DateTime                @default(now()) @db.Timestamptz(3)
+  endedAt            DateTime?               @db.Timestamptz(3)
 
+  @@unique([applicationId, relationshipId])
   @@index([relationshipId, status])
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ParticipationReason {
+  SCHEDULE_CHANGED
+  NO_LONGER_NEEDED
+  LEVEL_MISMATCH
+  NO_SEATS
+  COURSE_COMPLETED
+  OTHER
+}
+
+model Application {
+  id                       String                  @id @default(uuid())
+  requestId                String                  @unique
+  relationshipId           String
+  relationship             ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  revisionId               String
+  revision                 GroupRevision           @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  educationLevelId         String?
+  educationLevel           EducationLevel?         @relation(fields: [educationLevelId], references: [id], onDelete: Restrict)
+  status                   ApplicationStatus       @default(PENDING)
+  version                  Int                     @default(0)
+  contactSharingAcceptedAt DateTime                @default(now()) @db.Timestamptz(3)
+  contactSharingVersion    String
+  createdAt                DateTime                @default(now()) @db.Timestamptz(3)
+  decidedAt                DateTime?               @db.Timestamptz(3)
+  decisionReason           ParticipationReason?
+  enrollment               Enrollment?
+
+  @@unique([id, relationshipId])
+  @@index([relationshipId, createdAt])
+  @@index([status, createdAt])
+}
+
+model EnrollmentEvent {
+  id           String               @id @default(uuid())
+  enrollmentId String
+  enrollment   Enrollment           @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  actorId      String
+  action       String
+  reason       ParticipationReason?
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([enrollmentId, createdAt])
+}
+
+model CommissionPolicy {
+  key                  String   @id
+  rateBps              Int      @default(1000)
+  qualifyingMonthLimit Int      @default(3)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
 }

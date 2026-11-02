@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { db } from "../src/lib/db";
 import { createCatalogFixture } from "./catalog-fixture";
 import { checkTeachingHttp } from "./teaching-http";
+import { checkApplicationsHttp } from "./applications-http";
 if (
   process.env.RUN_DB_TESTS !== "1" ||
   process.env.DATABASE_URL !==
@@ -78,7 +79,7 @@ try {
   await page("/groups?page=2");
   await page("/groups?page=9999", 404);
   const group = (await page("/groups/demo-lesson-1")).html;
-  assert.match(group, /Приём заявок пока не открыт/);
+  assert.match(group, /Свободных мест пока нет/);
   assert.match(group, /Стоимость в месяц/);
   await page("/groups/demo-lesson-12", 404);
   await page("/groups/missing", 404);
@@ -101,6 +102,7 @@ try {
   }
   assert.match((await page("/login")).html, /noindex/);
   await checkTeachingHttp(base);
+  await checkApplicationsHttp(base);
   await db.subject.update({
     where: { slug: "demo-math" },
     data: { description: "" },
