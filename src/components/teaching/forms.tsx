@@ -1,0 +1,559 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import type { GroupInput } from "@/modules/teaching/validation";
+const field =
+  "mt-2 block w-full rounded-xl border bg-white px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
+function useCommand() {
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const router = useRouter();
+  async function send(body: unknown, create = false) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/teaching", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      setMessage(result.message);
+      if (response.ok) {
+        if (create) router.push(`/teacher/groups/${result.id}`);
+        router.refresh();
+      }
+    } catch {
+      setMessage("Не удалось связаться с сервером. Проверьте соединение.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, message, send };
+}
+type Options = {
+  subjects: { id: string; name: string }[];
+  levels: { id: string; name: string }[];
+  exams: { id: string; name: string }[];
+  cities: { id: string; name: string }[];
+};
+const clock = (n: number) =>
+  `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+const minutes = (text: string) => {
+  const [h, m] = text.split(":").map(Number);
+  return h! * 60 + m!;
+};
+export function GroupEditor({
+  id,
+  version = 0,
+  initial,
+  options,
+}: {
+  id?: string;
+  version?: number;
+  initial?: GroupInput;
+  options: Options;
+}) {
+  const { busy, message, send } = useCommand();
+  const [format, setFormat] = useState(initial?.format || "ONLINE");
+  const [slots, setSlots] = useState(
+    initial?.schedule || [{ weekday: 1, startMinute: 1080, endMinute: 1140 }],
+  );
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const text = (key: string) => String(f.get(key) || "");
+    const data = {
+      title: text("title"),
+      description: text("description"),
+      subjectId: text("subjectId"),
+      levelId: text("levelId"),
+      examId: text("examId"),
+      format,
+      cityId: format === "ONLINE" ? "" : text("cityId"),
+      venue: format === "ONLINE" ? "" : text("venue"),
+      teachingLanguage: text("teachingLanguage"),
+      timezone: text("timezone"),
+      startDate: text("startDate"),
+      monthlyPrice: text("monthlyPrice"),
+      capacity: Number(f.get("capacity")),
+      schedule: slots,
+    };
+    await send(
+      id ? { action: "save", id, version, data } : { action: "create", data },
+      !id,
+    );
+  }
+  const select = (
+    name: string,
+    label: string,
+    items: { id: string; name: string }[],
+    value = "",
+    required = false,
+  ) => (
+    <label className="text-sm font-medium">
+      {label}
+      <select
+        name={name}
+        defaultValue={value}
+        required={required}
+        className={field}
+      >
+        <option value="">
+          {required ? "Выберите значение" : "Не указано"}
+        </option>
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <form
+      onSubmit={submit}
+      className="space-y-6 rounded-2xl border bg-white p-5 sm:p-8"
+    >
+      <p className="text-sm text-muted-foreground">
+        Сохранение создаёт новую редакцию. Одобренная версия остаётся публичной
+        до решения модератора. Не указывайте контакты и персональные данные
+        детей.
+      </p>
+      <fieldset disabled={busy} className="space-y-6">
+        <label className="block text-sm font-medium">
+          Название
+          <input
+            className={field}
+            name="title"
+            defaultValue={initial?.title}
+            minLength={5}
+            maxLength={120}
+            required
+          />
+        </label>
+        <label className="block text-sm font-medium">
+          Описание программы
+          <textarea
+            className={field}
+            name="description"
+            defaultValue={initial?.description}
+            rows={7}
+            minLength={40}
+            maxLength={8000}
+            required
+          />
+        </label>
+        <div className="grid gap-5 sm:grid-cols-2">
+          {select(
+            "subjectId",
+            "Предмет",
+            options.subjects,
+            initial?.subjectId,
+            true,
+          )}
+          {select(
+            "levelId",
+            "Класс или уровень",
+            options.levels,
+            initial?.levelId,
+          )}
+          {select("examId", "Экзамен", options.exams, initial?.examId)}
+          <label className="text-sm font-medium">
+            Формат
+            <select
+              className={field}
+              value={format}
+              onChange={(e) =>
+                setFormat(e.target.value as "ONLINE" | "OFFLINE")
+              }
+            >
+              <option value="ONLINE">Онлайн</option>
+              <option value="OFFLINE">Офлайн</option>
+            </select>
+          </label>
+          {format === "OFFLINE" && (
+            <>
+              {select("cityId", "Город", options.cities, initial?.cityId, true)}
+              <label className="text-sm font-medium">
+                Место занятий (без контактов)
+                <input
+                  className={field}
+                  name="venue"
+                  defaultValue={initial?.venue}
+                  maxLength={200}
+                />
+              </label>
+            </>
+          )}
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            Язык преподавания
+            <input
+              className={field}
+              name="teachingLanguage"
+              defaultValue={initial?.teachingLanguage || "Русский"}
+              minLength={2}
+              maxLength={50}
+              required
+              list="teaching-languages"
+            />
+            <datalist id="teaching-languages">
+              {["Русский", "Казахский", "Английский"].map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
+          </label>
+          <label className="text-sm font-medium">
+            Часовой пояс
+            <select
+              className={field}
+              name="timezone"
+              defaultValue={initial?.timezone || "Asia/Almaty"}
+            >
+              {[
+                "Asia/Almaty",
+                "Asia/Qyzylorda",
+                "Asia/Aqtobe",
+                "Asia/Aqtau",
+                "Asia/Atyrau",
+                "Asia/Oral",
+                "Asia/Qostanay",
+              ].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            Дата начала
+            <input
+              type="date"
+              name="startDate"
+              className={field}
+              defaultValue={initial?.startDate}
+              min="2020-01-01"
+              max="2100-12-31"
+              required
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Стоимость в месяц, ₸
+            <input
+              name="monthlyPrice"
+              className={field}
+              defaultValue={initial?.monthlyPrice}
+              inputMode="decimal"
+              maxLength={12}
+              pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
+              required
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Предлагаемая вместимость
+            <input
+              type="number"
+              name="capacity"
+              className={field}
+              defaultValue={initial?.capacity || 8}
+              min={1}
+              max={1000}
+              required
+            />
+          </label>
+        </div>
+        <div>
+          <h2 className="text-xl font-semibold">Расписание</h2>
+          <p className="my-2 text-sm text-muted-foreground">
+            Время в выбранном часовом поясе. Для разных дней добавьте отдельные
+            занятия.
+          </p>
+          {slots.map((slot, i) => (
+            <div
+              key={i}
+              className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+            >
+              <label className="text-sm">
+                День {i + 1}
+                <select
+                  className={field}
+                  value={slot.weekday}
+                  onChange={(e) =>
+                    setSlots(
+                      slots.map((s, j) =>
+                        i === j ? { ...s, weekday: Number(e.target.value) } : s,
+                      ),
+                    )
+                  }
+                >
+                  {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((name, j) => (
+                    <option key={name} value={j + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                Начало {i + 1}
+                <input
+                  type="time"
+                  className={field}
+                  value={clock(slot.startMinute)}
+                  required
+                  onChange={(e) =>
+                    setSlots(
+                      slots.map((s, j) =>
+                        i === j
+                          ? { ...s, startMinute: minutes(e.target.value) }
+                          : s,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <label className="text-sm">
+                Окончание {i + 1}
+                <input
+                  type="time"
+                  className={field}
+                  value={clock(slot.endMinute)}
+                  required
+                  onChange={(e) =>
+                    setSlots(
+                      slots.map((s, j) =>
+                        i === j
+                          ? { ...s, endMinute: minutes(e.target.value) }
+                          : s,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={slots.length === 1}
+                onClick={() => setSlots(slots.filter((_, j) => j !== i))}
+              >
+                Убрать
+              </Button>
+            </div>
+          ))}
+          <Button
+            className="mt-4"
+            type="button"
+            variant="outline"
+            disabled={slots.length >= 21}
+            onClick={() =>
+              setSlots([
+                ...slots,
+                { weekday: 1, startMinute: 1080, endMinute: 1140 },
+              ])
+            }
+          >
+            Добавить занятие
+          </Button>
+        </div>
+        <Button type="submit" disabled={!options.subjects.length}>
+          {busy ? "Сохраняем…" : "Сохранить черновик"}
+        </Button>
+        {!options.subjects.length && (
+          <p className="text-sm">
+            Справочник предметов пока не заполнен. Создание группы станет
+            доступно после его заполнения.
+          </p>
+        )}
+      </fieldset>
+      <p role="status" className="text-sm">
+        {message}
+      </p>
+    </form>
+  );
+}
+export function GroupActions({
+  id,
+  version,
+  status,
+  hasDraft,
+  seats,
+}: {
+  id: string;
+  version: number;
+  status: string;
+  hasDraft: boolean;
+  seats: number;
+}) {
+  const { busy, message, send } = useCommand();
+  const [archive, setArchive] = useState(false);
+  return (
+    <section className="my-6 rounded-2xl border bg-white p-5">
+      <h2 className="mb-4 text-xl font-semibold">Управление группой</h2>
+      <p className="mb-4 text-sm text-muted-foreground">
+        На проверку отправляется сохранённый черновик. После редактирования
+        сначала сохраните изменения. При паузе группа скрывается из каталога;
+        архивирование необратимо через кабинет.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {hasDraft && (
+          <Button
+            disabled={busy}
+            onClick={() => send({ action: "submit", id, version })}
+          >
+            Отправить на модерацию
+          </Button>
+        )}
+        {status === "PUBLISHED" && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => send({ action: "pause", id, version })}
+          >
+            Приостановить набор
+          </Button>
+        )}
+        {status === "PAUSED" && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => send({ action: "resume", id, version })}
+          >
+            Возобновить одобренную версию
+          </Button>
+        )}
+        {status !== "ARCHIVED" && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => setArchive(!archive)}
+          >
+            В архив
+          </Button>
+        )}
+      </div>
+      {archive && (
+        <div className="my-4 rounded-xl bg-amber-50 p-4">
+          <p className="mb-3 text-sm">
+            Группа исчезнет из каталога. История сохранится, редактирование и
+            возврат из архива недоступны.
+          </p>
+          <Button
+            disabled={busy}
+            onClick={() => send({ action: "archive", id, version })}
+          >
+            Подтвердить архивирование
+          </Button>
+        </div>
+      )}
+      {status !== "ARCHIVED" && (
+        <form
+          className="mt-6 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send({
+              action: "seats",
+              id,
+              version,
+              seats: Number(new FormData(e.currentTarget).get("seats")),
+            });
+          }}
+        >
+          <label className="text-sm">
+            Внешние занятые места (только число)
+            <input
+              name="seats"
+              type="number"
+              className={field}
+              defaultValue={seats}
+              min={0}
+              max={1000}
+              required
+            />
+          </label>
+          <Button disabled={busy} variant="outline" type="submit">
+            Обновить места
+          </Button>
+        </form>
+      )}
+      <p role="status" className="mt-4 text-sm">
+        {message}
+      </p>
+    </section>
+  );
+}
+export function PublicProfileEditor({
+  version,
+  name,
+  biography,
+  hasDraft,
+}: {
+  version: number;
+  name: string;
+  biography: string;
+  hasDraft: boolean;
+}) {
+  const { busy, message, send } = useCommand();
+  return (
+    <section className="my-10 rounded-2xl border bg-white p-6">
+      <h2 className="text-2xl font-semibold">Публичный профиль</h2>
+      <p className="my-3 text-sm text-muted-foreground">
+        Имя и биография проходят отдельную проверку. Не добавляйте телефон,
+        email, ссылки или данные детей.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          void send({
+            action: "profile-save",
+            version,
+            data: {
+              displayName: data.get("displayName"),
+              biography: data.get("biography"),
+            },
+          });
+        }}
+      >
+        <label className="block text-sm">
+          Публичное имя
+          <input
+            className={field}
+            name="displayName"
+            defaultValue={name}
+            minLength={2}
+            maxLength={100}
+            required
+          />
+        </label>
+        <label className="mt-5 block text-sm">
+          О себе и подходе к занятиям
+          <textarea
+            className={field}
+            name="biography"
+            defaultValue={biography}
+            rows={5}
+            minLength={40}
+            maxLength={5000}
+            required
+          />
+        </label>
+        <Button className="mt-4" type="submit" disabled={busy}>
+          Сохранить черновик профиля
+        </Button>
+      </form>
+      {hasDraft && (
+        <Button
+          className="mt-4"
+          variant="outline"
+          disabled={busy}
+          onClick={() => send({ action: "profile-submit", version })}
+        >
+          Отправить сохранённый профиль на проверку
+        </Button>
+      )}
+      <p role="status" className="mt-3 text-sm">
+        {message}
+      </p>
+    </section>
+  );
+}

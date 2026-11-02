@@ -173,6 +173,7 @@ model OutboxMessage {
 }
 
 model TeacherProfile {
+  version             Int                      @default(0)
   userId              String                   @id
   user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
   displayName         String
@@ -187,6 +188,7 @@ model TeacherProfile {
 
 // Публичный каталог читает только одобренную редакцию опубликованной группы.
 model Group {
+  version                 Int                       @default(0)
   id                      String                    @id @default(uuid())
   teacherId               String
   teacher                 User                      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
@@ -233,6 +235,7 @@ enum ListingStatus {
 }
 
 enum RevisionStatus {
+  SUPERSEDED
   DRAFT
   PENDING_REVIEW
   APPROVED
@@ -291,6 +294,7 @@ model ExamType {
 }
 
 model TeacherProfileRevision {
+  contactFlags          String[]        @default([])
   id                    String          @id @default(uuid())
   profileId             String
   profile               TeacherProfile  @relation("TeacherRevisions", fields: [profileId], references: [userId], onDelete: Restrict)
@@ -306,6 +310,8 @@ model TeacherProfileRevision {
 }
 
 model GroupRevision {
+  proposedCapacity      Int?
+  contactFlags          String[]        @default([])
   id                    String          @id @default(uuid())
   groupId               String
   group                 Group           @relation("GroupRevisions", fields: [groupId], references: [id], onDelete: Restrict)

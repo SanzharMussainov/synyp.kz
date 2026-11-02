@@ -1,0 +1,132 @@
+import { z } from "zod";
+import { tiyn } from "@/modules/catalog/filters";
+const id = z.string().uuid();
+const optionalId = z.union([id, z.literal("")]).transform((v) => v || null);
+const minute = z.number().int().min(0).max(1440);
+export const scheduleSchema = z
+  .array(
+    z
+      .object({
+        weekday: z.number().int().min(1).max(7),
+        startMinute: minute,
+        endMinute: minute,
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(21)
+  .superRefine((slots, ctx) => {
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i]!;
+      if (slot.endMinute <= slot.startMinute)
+        ctx.addIssue({
+          code: "custom",
+          message: "Время окончания должно быть позже начала.",
+        });
+      for (const other of slots.slice(i + 1))
+        if (
+          other.weekday === slot.weekday &&
+          slot.startMinute < other.endMinute &&
+          other.startMinute < slot.endMinute
+        )
+          ctx.addIssue({
+            code: "custom",
+            message: "Занятия в расписании пересекаются.",
+          });
+    }
+  });
+export const groupSchema = z
+  .object({
+    title: z.string().trim().min(5).max(120),
+    description: z.string().trim().min(40).max(8000),
+    subjectId: id,
+    levelId: optionalId,
+    examId: optionalId,
+    format: z.enum(["ONLINE", "OFFLINE"]),
+    cityId: optionalId,
+    venue: z.string().trim().max(200),
+    teachingLanguage: z.string().trim().min(2).max(50),
+    timezone: z.enum([
+      "Asia/Almaty",
+      "Asia/Qyzylorda",
+      "Asia/Aqtobe",
+      "Asia/Aqtau",
+      "Asia/Atyrau",
+      "Asia/Oral",
+      "Asia/Qostanay",
+    ]),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine((v) => {
+        const d = new Date(v + "T00:00:00Z");
+        return (
+          !isNaN(d.getTime()) &&
+          d.toISOString().slice(0, 10) === v &&
+          v >= "2020-01-01" &&
+          v <= "2100-12-31"
+        );
+      }),
+    monthlyPrice: z.string().refine((v) => tiyn(v) !== null),
+    capacity: z.number().int().min(1).max(1000),
+    schedule: scheduleSchema,
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.format === "OFFLINE" && !v.cityId)
+      ctx.addIssue({
+        code: "custom",
+        message: "Для офлайн-занятий выберите город.",
+      });
+    if (v.format === "ONLINE" && (v.cityId || v.venue))
+      ctx.addIssue({
+        code: "custom",
+        message: "Для онлайн-занятий город и место не указываются.",
+      });
+  });
+export type GroupInput = z.input<typeof groupSchema>;
+export const profileSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(100),
+    biography: z.string().trim().min(40).max(5000),
+  })
+  .strict();
+export const commandSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("create"), data: groupSchema }).strict(),
+  z
+    .object({
+      action: z.literal("save"),
+      id,
+      version: z.number().int().min(0),
+      data: groupSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.enum(["submit", "pause", "resume", "archive"]),
+      id,
+      version: z.number().int().min(0),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("seats"),
+      id,
+      version: z.number().int().min(0),
+      seats: z.number().int().min(0).max(1000),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("profile-save"),
+      version: z.number().int().min(0),
+      data: profileSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("profile-submit"),
+      version: z.number().int().min(0),
+    })
+    .strict(),
+]);

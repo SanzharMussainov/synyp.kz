@@ -1,0 +1,84 @@
+import { headers } from "next/headers";
+import { teachingPageUser } from "@/modules/teaching/page-user";
+import { notFound } from "next/navigation";
+import { teachingData, teachingOptions } from "@/modules/teaching/service";
+import { DomainError } from "@/modules/auth/errors";
+import { GroupEditor, GroupActions } from "@/components/teaching/forms";
+import { stateText, flagText } from "@/modules/teaching/presentation";
+import type { GroupInput } from "@/modules/teaching/validation";
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  await teachingPageUser();
+  const h = await headers();
+  const data = await teachingData(h, id).catch((error) => {
+    if (error instanceof DomainError && error.status === 404) notFound();
+    throw error;
+  });
+  const g = data.groups[0]!;
+  const r = g.revisions[0];
+  const options = await teachingOptions(h);
+  const initial: GroupInput | undefined = r
+    ? {
+        title: r.title,
+        description: r.description,
+        subjectId: r.subjectId,
+        levelId: r.levelId || "",
+        examId: r.examId || "",
+        format: r.format,
+        cityId: r.cityId || "",
+        venue: r.venue || "",
+        teachingLanguage: r.teachingLanguage as GroupInput["teachingLanguage"],
+        timezone: r.timezone as GroupInput["timezone"],
+        startDate: r.startDate.toISOString().slice(0, 10),
+        monthlyPrice: `${r.monthlyPriceTiyn / 100n}.${String(r.monthlyPriceTiyn % 100n).padStart(2, "0")}`,
+        capacity: r.proposedCapacity ?? g.capacity,
+        schedule: r.schedule.map((s) => ({
+          weekday: s.weekday,
+          startMinute: s.startMinute,
+          endMinute: s.endMinute,
+        })),
+      }
+    : undefined;
+  return (
+    <main id="main">
+      <h1 className="text-3xl font-bold">{r?.title || "Настройки группы"}</h1>
+      <p className="my-4 text-sm">
+        Группа: {stateText[g.status]} · Редакция:{" "}
+        {stateText[r?.status || "DRAFT"]}
+      </p>
+      {!!r?.contactFlags.length && (
+        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+          Обнаружены возможные контакты:{" "}
+          {r.contactFlags.map((f) => flagText[f] || f).join(", ")}. Исправьте
+          текст или отправьте на ручную проверку. Эта редакция не станет
+          публичной автоматически.
+        </p>
+      )}
+      <GroupActions
+        key={`actions-${g.version}`}
+        id={g.id}
+        version={g.version}
+        status={g.status}
+        hasDraft={r?.status === "DRAFT"}
+        seats={g.externallyOccupiedSeats}
+      />
+      {g.status !== "ARCHIVED" ? (
+        <GroupEditor
+          key={`editor-${g.version}`}
+          id={g.id}
+          version={g.version}
+          initial={initial}
+          options={options}
+        />
+      ) : (
+        <p className="rounded-xl bg-muted p-6">
+          История группы сохранена. Изменения архивной группы недоступны.
+        </p>
+      )}
+    </main>
+  );
+}

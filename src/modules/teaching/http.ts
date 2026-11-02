@@ -1,0 +1,68 @@
+import { ZodError } from "zod";
+import { DomainError } from "@/modules/auth/errors";
+import { settings } from "@/modules/auth/settings";
+import { requireUser } from "@/modules/auth/service";
+import { limit } from "@/modules/auth/rate-limit";
+import { teachingCommand } from "./service";
+const json = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
+export async function handleTeaching(request: Request) {
+  try {
+    if (request.method !== "POST")
+      return json({ message: "Метод не поддерживается." }, 405);
+    if (request.headers.get("origin") !== settings().origin)
+      throw new DomainError(403, "Недопустимый источник запроса.");
+    const user = await requireUser(request.headers, ["TEACHER"]);
+    if (!request.headers.get("content-type")?.startsWith("application/json"))
+      throw new DomainError(415, "Требуется JSON.");
+    await limit("teaching-write", user.id, 80, 900);
+    const reader = request.body?.getReader();
+    let raw = "";
+    let bytes = 0;
+    const decoder = new TextDecoder();
+    if (reader)
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        if (bytes > 49152) {
+          await reader.cancel();
+          throw new DomainError(413, "Запрос слишком большой.");
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+    raw += decoder.decode();
+    let input: unknown;
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      throw new DomainError(400, "Некорректный JSON.");
+    }
+    return json({
+      ...(await teachingCommand(request.headers, input)),
+      message: "Изменения сохранены.",
+    });
+  } catch (error) {
+    if (error instanceof DomainError)
+      return json({ message: error.message }, error.status);
+    if (error instanceof ZodError)
+      return json(
+        {
+          message:
+            "Проверьте поля: название от 5 символов, описание от 40, цену, даты и непересекающееся расписание. Неизвестные поля запрещены.",
+        },
+        400,
+      );
+    // Не логируем payload, содержимое редакций или ошибки SQL с приватными данными.
+    return json(
+      { message: "Не удалось сохранить изменения. Попробуйте позже." },
+      500,
+    );
+  }
+}

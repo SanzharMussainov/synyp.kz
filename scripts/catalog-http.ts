@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { db } from "../src/lib/db";
 import { createCatalogFixture } from "./catalog-fixture";
+import { checkTeachingHttp } from "./teaching-http";
 if (
   process.env.RUN_DB_TESTS !== "1" ||
   process.env.DATABASE_URL !==
@@ -99,6 +100,7 @@ try {
     assert.match(res.headers.get("location") || "", /\/login/);
   }
   assert.match((await page("/login")).html, /noindex/);
+  await checkTeachingHttp(base);
   await db.subject.update({
     where: { slug: "demo-math" },
     data: { description: "" },
