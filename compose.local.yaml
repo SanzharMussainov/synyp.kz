@@ -1,0 +1,20 @@
+# Только для разработки на хосте и изолированных интеграционных тестов.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"
+  test-db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: synyp_test
+      POSTGRES_USER: synyp_test
+      POSTGRES_PASSWORD: synthetic-test-only
+    ports:
+      - "127.0.0.1:5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U synyp_test -d synyp_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 10

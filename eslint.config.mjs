@@ -7,5 +7,11 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   prettier,
-  globalIgnores([".next/**", "out/**", "next-env.d.ts", ".docker-local/**"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "next-env.d.ts",
+    ".docker-local/**",
+    "src/generated/**",
+  ]),
 ]);

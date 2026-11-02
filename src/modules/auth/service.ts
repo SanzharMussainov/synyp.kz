@@ -1,0 +1,167 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import { Prisma, type Role } from "@/generated/prisma/client";
+import { auth } from "./engine";
+import { DomainError } from "./errors";
+import { hashPassword } from "./password";
+import { registerSchema, resetSchema, tokenSchema } from "./validation";
+import { queueToken } from "@/modules/notifications/outbox";
+
+export const POLICY_VERSION = "2026-11-draft-1";
+export const genericMailMessage =
+  "Если адрес подходит для этой операции, письмо будет отправлено. Проверьте почту.";
+const digest = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+async function issueToken(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  email: string,
+  purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
+) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(
+    Date.now() + (purpose === "VERIFY_EMAIL" ? 86400 : 1800) * 1000,
+  );
+  await tx.actionToken.deleteMany({ where: { userId, purpose } });
+  await tx.actionToken.create({
+    data: { userId, purpose, tokenHash: digest(token), expiresAt },
+  });
+  await queueToken(tx, email, token, purpose, expiresAt);
+}
+
+export async function register(input: unknown) {
+  const data = registerSchema.parse(input);
+  const password = await hashPassword(data.password); // одинаковая дорогая операция для существующего адреса
+  try {
+    await db.$transaction(async (tx) => {
+      const userId = randomUUID();
+      await tx.user.create({
+        data: {
+          id: userId,
+          email: data.email,
+          role: data.role,
+          name: data.role === "TEACHER" ? data.displayName! : "Родитель",
+          accounts: {
+            create: { accountId: userId, providerId: "credential", password },
+          },
+          consents: {
+            create: [
+              {
+                purpose: "PERSONAL_DATA_PROCESSING",
+                policyVersion: POLICY_VERSION,
+              },
+              { purpose: "TERMS_ACCEPTANCE", policyVersion: POLICY_VERSION },
+            ],
+          },
+          ...(data.role === "TEACHER"
+            ? { teacherProfile: { create: { displayName: data.displayName! } } }
+            : {}),
+        },
+      });
+      await issueToken(tx, userId, data.email, "VERIFY_EMAIL");
+    });
+  } catch (error) {
+    if (!(
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ))
+      throw error;
+  }
+  return genericMailMessage;
+}
+
+export async function requestToken(
+  email: string,
+  purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
+) {
+  await db.$transaction(async (tx) => {
+    const users = await tx.$queryRaw<
+      { id: string; emailVerified: boolean; suspended: boolean }[]
+    >`SELECT "id", "emailVerified", "suspended" FROM "User" WHERE "email" = ${email} FOR UPDATE`;
+    const user = users[0];
+    if (
+      !user ||
+      user.suspended ||
+      (purpose === "VERIFY_EMAIL" && user.emailVerified)
+    )
+      return;
+    await issueToken(tx, user.id, email, purpose);
+  });
+  return genericMailMessage;
+}
+
+export async function consumeToken(
+  input: unknown,
+  purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
+) {
+  const data =
+    purpose === "RESET_PASSWORD"
+      ? resetSchema.parse(input)
+      : tokenSchema.parse(input);
+  const password =
+    "password" in data && typeof data.password === "string"
+      ? await hashPassword(data.password)
+      : null;
+  await db.$transaction(async (tx) => {
+    const token = await tx.actionToken.findUnique({
+      where: { tokenHash: digest(data.token) },
+    });
+    if (!token || token.purpose !== purpose || token.expiresAt <= new Date())
+      throw new DomainError(
+        400,
+        "Ссылка недействительна или истекла. Запросите новую.",
+      );
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${token.userId} FOR UPDATE`;
+    const consumed = await tx.actionToken.deleteMany({
+      where: { id: token.id, expiresAt: { gt: new Date() } },
+    });
+    if (consumed.count !== 1)
+      throw new DomainError(400, "Ссылка уже использована.");
+    if (purpose === "VERIFY_EMAIL") {
+      await tx.user.update({
+        where: { id: token.userId },
+        data: { emailVerified: true },
+      });
+    } else {
+      await tx.account.updateMany({
+        where: { userId: token.userId, providerId: "credential" },
+        data: { password },
+      });
+      await tx.session.deleteMany({ where: { userId: token.userId } });
+      await tx.actionToken.deleteMany({
+        where: { userId: token.userId, purpose: "RESET_PASSWORD" },
+      });
+    }
+    await tx.auditEvent.create({
+      data: { actorId: token.userId, action: purpose, targetId: token.userId },
+    });
+  });
+}
+
+export async function currentUser(headers: Headers) {
+  const session = await auth().api.getSession({ headers });
+  if (!session) return null;
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      emailVerified: true,
+      phone: true,
+      city: true,
+      suspended: true,
+      deletionRequest: { select: { status: true } },
+    },
+  });
+  return user && user.emailVerified && !user.suspended ? user : null;
+}
+export async function requireUser(headers: Headers, roles?: Role[]) {
+  const user = await currentUser(headers);
+  if (!user) throw new DomainError(401, "Войдите в аккаунт.");
+  if (roles && !roles.includes(user.role))
+    throw new DomainError(403, "Недостаточно прав доступа.");
+  return user;
+}

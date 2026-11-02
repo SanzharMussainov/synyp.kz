@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  PARENT
+  TEACHER
+  ADMIN
+}
+
+enum TokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum DeletionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+model User {
+  id              String                    @id @default(uuid())
+  name            String
+  email           String                    @unique
+  emailVerified   Boolean                   @default(false)
+  image           String?
+  role            Role                      @default(PARENT)
+  phone           String?
+  city            String?
+  suspended       Boolean                   @default(false)
+  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime                  @updatedAt @db.Timestamptz(3)
+  sessions        Session[]
+  accounts        Account[]
+  consents        ConsentRecord[]
+  tokens          ActionToken[]
+  teacherProfile  TeacherProfile?
+  deletionRequest AccountDeletionRequest?
+  mfa             AdminMfaCredential?
+  groups          Group[]
+  relationships   ParentGroupRelationship[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+}
+
+model ConsentRecord {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purpose       String
+  policyVersion String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+model ActionToken {
+  id        String       @id @default(uuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime     @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model AccountDeletionRequest {
+  id        String         @id @default(uuid())
+  userId    String         @unique
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status    DeletionStatus @default(PENDING)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+}
+
+model RetentionPolicy {
+  key                 String   @id
+  days                Int?
+  legalReviewRequired Boolean  @default(true)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AdminMfaCredential {
+  userId             String    @id
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  encryptedSecret    String
+  recoveryCodeHashes String[]
+  enabledAt          DateTime? @db.Timestamptz(3)
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  targetId  String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model OutboxMessage {
+  id               String    @id @default(uuid())
+  encryptedPayload String
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt        DateTime  @db.Timestamptz(3)
+  sentAt           DateTime? @db.Timestamptz(3)
+  attempts         Int       @default(0)
+  lockedUntil      DateTime? @db.Timestamptz(3)
+
+  @@index([sentAt, expiresAt])
+}
+
+model TeacherProfile {
+  userId      String @id
+  user        User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  displayName String
+}
+
+// Только опорные связи для будущих миграций. Нет публичных API этих моделей.
+model Group {
+  id            String                    @id @default(uuid())
+  teacherId     String
+  teacher       User                      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
+  relationships ParentGroupRelationship[]
+
+  @@index([teacherId])
+}
+
+model ParentGroupRelationship {
+  id                   String   @id @default(uuid())
+  parentId             String
+  parent               User     @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  groupId              String
+  group                Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  // null до первого одобрения; после этого снимок не меняется при возвращении.
+  commissionRateBps    Int?
+  qualifyingMonthLimit Int?
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([parentId, groupId])
+}

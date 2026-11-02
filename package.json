@@ -2,6 +2,7 @@
   "name": "synyp-kz",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "engines": {
     "node": ">=22.0.0 <23"
   },
@@ -13,28 +14,51 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "setup:local": "node scripts/setup-local.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:dev": "prisma migrate dev",
+    "test": "node scripts/test-db.mjs",
+    "mail:send": "tsx --env-file=.env.local scripts/mail.ts",
+    "admin:bootstrap": "tsx --env-file=.env.local scripts/bootstrap-admin.ts",
+    "retention:cleanup": "tsx --env-file=.env.local scripts/retention.ts",
+    "retention:policy": "tsx --env-file=.env.local scripts/retention-policy.ts",
+    "test:http": "tsx --env-file=.env.local scripts/http-auth-smoke.ts"
   },
   "dependencies": {
-    "next": "16.4.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@radix-ui/react-slot": "^1.2.3",
+    "argon2": "0.45.1",
+    "better-auth": "1.7.15",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "dotenv": "18.0.9",
+    "lucide-react": "^0.468.0",
+    "next": "16.4.3",
+    "nodemailer": "10.3.1",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tailwind-merge": "^3.3.0",
-    "lucide-react": "^0.468.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
+    "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "tailwindcss": "^4.1.0",
-    "@tailwindcss/postcss": "^4.1.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.4.3",
     "eslint-config-prettier": "^10.1.0",
-    "prettier": "^3.6.0"
+    "prettier": "^3.6.0",
+    "prisma": "7.10.1",
+    "tailwindcss": "^4.1.0",
+    "tsx": "4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "5.0.5"
   }
 }

@@ -25,6 +25,14 @@ export default function Home() {
           {appConfig.brandName}
         </Link>
         <span className="text-sm text-muted-foreground">{ru.location}</span>
+        <nav
+          aria-label="Аккаунт"
+          className="flex gap-4 text-sm text-primary underline"
+        >
+          <Link href="/login">Войти</Link>
+          <Link href="/register">Регистрация</Link>
+          <Link href="/account">Профиль</Link>
+        </nav>
       </header>
       <main id="main">
         <section className="grid items-center gap-12 py-16 md:grid-cols-[1.2fr_1fr] md:py-24">
