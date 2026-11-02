@@ -173,32 +173,188 @@ model OutboxMessage {
 }
 
 model TeacherProfile {
-  userId      String @id
-  user        User   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  displayName String
+  userId              String                   @id
+  user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  displayName         String
+  slug                String?                  @unique
+  isDemo              Boolean                  @default(false)
+  publishedRevisionId String?                  @unique
+  publishedRevision   TeacherProfileRevision?  @relation("PublicTeacherRevision", fields: [publishedRevisionId, userId], references: [id, profileId], onDelete: NoAction, onUpdate: NoAction)
+  revisions           TeacherProfileRevision[] @relation("TeacherRevisions")
+
+  @@unique([publishedRevisionId, userId])
 }
 
-// Только опорные связи для будущих миграций. Нет публичных API этих моделей.
+// Публичный каталог читает только одобренную редакцию опубликованной группы.
 model Group {
-  id            String                    @id @default(uuid())
-  teacherId     String
-  teacher       User                      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
-  relationships ParentGroupRelationship[]
+  id                      String                    @id @default(uuid())
+  teacherId               String
+  teacher                 User                      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  createdAt               DateTime                  @default(now()) @db.Timestamptz(3)
+  relationships           ParentGroupRelationship[]
+  slug                    String?                   @unique
+  status                  ListingStatus             @default(DRAFT)
+  capacity                Int                       @default(1)
+  externallyOccupiedSeats Int                       @default(0)
+  isDemo                  Boolean                   @default(false)
+  publishedAt             DateTime?                 @db.Timestamptz(3)
+  updatedAt               DateTime                  @default(now()) @updatedAt @db.Timestamptz(3)
+  publishedRevisionId     String?                   @unique
+  publishedRevision       GroupRevision?            @relation("PublicGroupRevision", fields: [publishedRevisionId, id], references: [id, groupId], onDelete: NoAction, onUpdate: NoAction)
+  revisions               GroupRevision[]           @relation("GroupRevisions")
 
+  @@unique([publishedRevisionId, id])
   @@index([teacherId])
+  @@index([status, publishedAt, id])
 }
 
 model ParentGroupRelationship {
-  id                   String   @id @default(uuid())
+  id                   String       @id @default(uuid())
   parentId             String
-  parent               User     @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  parent               User         @relation(fields: [parentId], references: [id], onDelete: Restrict)
   groupId              String
-  group                Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group                Group        @relation(fields: [groupId], references: [id], onDelete: Restrict)
   // null до первого одобрения; после этого снимок не меняется при возвращении.
   commissionRateBps    Int?
   qualifyingMonthLimit Int?
-  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  createdAt            DateTime     @default(now()) @db.Timestamptz(3)
+  enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  PAUSED
+  ARCHIVED
+}
+
+enum RevisionStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum LessonFormat {
+  ONLINE
+  OFFLINE
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  CANCELLATION_REQUESTED
+  CANCELLED
+  COMPLETED
+}
+
+model Category {
+  id       String    @id @default(uuid())
+  slug     String    @unique
+  name     String
+  subjects Subject[]
+}
+
+model Subject {
+  id          String          @id @default(uuid())
+  slug        String          @unique
+  name        String
+  description String
+  categoryId  String
+  category    Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  revisions   GroupRevision[]
+}
+
+model City {
+  id          String          @id @default(uuid())
+  slug        String          @unique
+  name        String
+  description String
+  revisions   GroupRevision[]
+}
+
+model EducationLevel {
+  id        String          @id @default(uuid())
+  slug      String          @unique
+  name      String
+  revisions GroupRevision[]
+}
+
+model ExamType {
+  id        String          @id @default(uuid())
+  slug      String          @unique
+  name      String
+  revisions GroupRevision[]
+}
+
+model TeacherProfileRevision {
+  id                    String          @id @default(uuid())
+  profileId             String
+  profile               TeacherProfile  @relation("TeacherRevisions", fields: [profileId], references: [userId], onDelete: Restrict)
+  publicFor             TeacherProfile? @relation("PublicTeacherRevision")
+  displayName           String
+  biography             String
+  status                RevisionStatus  @default(DRAFT)
+  approvedAt            DateTime?       @db.Timestamptz(3)
+  contactReviewRequired Boolean         @default(false)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@unique([id, profileId])
+}
+
+model GroupRevision {
+  id                    String          @id @default(uuid())
+  groupId               String
+  group                 Group           @relation("GroupRevisions", fields: [groupId], references: [id], onDelete: Restrict)
+  publicFor             Group?          @relation("PublicGroupRevision")
+  title                 String
+  description           String
+  subjectId             String
+  subject               Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  levelId               String?
+  level                 EducationLevel? @relation(fields: [levelId], references: [id], onDelete: Restrict)
+  examId                String?
+  exam                  ExamType?       @relation(fields: [examId], references: [id], onDelete: Restrict)
+  format                LessonFormat
+  cityId                String?
+  city                  City?           @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  venue                 String?
+  teachingLanguage      String
+  timezone              String          @default("Asia/Almaty")
+  startDate             DateTime        @db.Date
+  monthlyPriceTiyn      BigInt
+  status                RevisionStatus  @default(DRAFT)
+  approvedAt            DateTime?       @db.Timestamptz(3)
+  contactReviewRequired Boolean         @default(false)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
+  schedule              GroupSchedule[]
+
+  @@unique([id, groupId])
+  @@index([subjectId, format, cityId, monthlyPriceTiyn])
+}
+
+model GroupSchedule {
+  id          String        @id @default(uuid())
+  revisionId  String
+  revision    GroupRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@unique([revisionId, weekday, startMinute])
+}
+
+// Только учёт занятости для публичного чтения; создание/управление — этап 5.
+model Enrollment {
+  id             String                  @id @default(uuid())
+  relationshipId String
+  relationship   ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  status         EnrollmentStatus        @default(ACTIVE)
+  startedAt      DateTime                @default(now()) @db.Timestamptz(3)
+  endedAt        DateTime?               @db.Timestamptz(3)
+
+  @@index([relationshipId, status])
 }

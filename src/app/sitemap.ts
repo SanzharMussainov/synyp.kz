@@ -1,0 +1,27 @@
+import type { MetadataRoute } from "next";
+import {
+  demoAllowed,
+  indexableGroups,
+  seoTaxonomies,
+} from "@/modules/catalog/service";
+import { siteOrigin } from "@/modules/catalog/seo";
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  if (demoAllowed()) return [];
+  const groups = await indexableGroups();
+  const taxonomy = await seoTaxonomies(true);
+  const paths = [
+    "/",
+    ...(groups.length ? ["/groups"] : []),
+    ...groups.map((g) => `/groups/${g.slug}`),
+    ...[...new Set(groups.map((g) => g.teacherSlug))].map(
+      (s) => `/teachers/${s}`,
+    ),
+    ...taxonomy.map(
+      (s) => `/${s.kind === "subject" ? "subjects" : "cities"}/${s.slug}`,
+    ),
+  ];
+  return [...new Set(paths)]
+    .slice(0, 50000)
+    .map((path) => ({ url: new URL(path, siteOrigin()).href }));
+}

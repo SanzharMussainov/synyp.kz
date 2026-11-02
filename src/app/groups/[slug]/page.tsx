@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { Marketplace, Breadcrumbs } from "@/components/catalog/marketplace";
+import { Button } from "@/components/ui/button";
+import { publicGroup } from "@/modules/catalog/service";
+import { publicMetadata } from "@/modules/catalog/seo";
+import {
+  priceText,
+  scheduleText,
+  dateText,
+} from "@/modules/catalog/presentation";
+export const dynamic = "force-dynamic";
+const load = cache(publicGroup);
+type Props = { params: Promise<{ slug: string }> };
+export async function generateMetadata({ params }: Props) {
+  const g = await load((await params).slug);
+  if (!g) notFound();
+  return publicMetadata(
+    g.title,
+    `${g.subjectName} · ${g.cityName || "Онлайн"} · ${g.teachingLanguage}. ${g.description.slice(0, 120)}`,
+    `/groups/${g.slug}`,
+    !g.isDemo,
+  );
+}
+export default async function Group({ params }: Props) {
+  const g = await load((await params).slug);
+  if (!g) notFound();
+  return (
+    <Marketplace>
+      <Breadcrumbs
+        items={[{ label: "Каталог", href: "/groups" }, { label: g.title }]}
+      />
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_360px]">
+        <article className="min-w-0">
+          <p className="text-sm font-semibold text-primary">
+            {g.subjectName} · {g.format === "ONLINE" ? "Онлайн" : g.cityName}
+            {g.isDemo ? " · Демо — синтетическая группа" : ""}
+          </p>
+          <h1 className="mt-4 text-3xl leading-tight font-bold sm:text-5xl">
+            {g.title}
+          </h1>
+          <p className="mt-4 text-muted-foreground">
+            {[g.levelName, g.examName].filter(Boolean).join(" · ") ||
+              "Открытый уровень"}
+          </p>
+          <section className="mt-8 rounded-2xl border bg-white p-6">
+            <h2 className="text-xl font-semibold">О занятиях</h2>
+            <p className="mt-4 whitespace-pre-line leading-relaxed break-words">
+              {g.description}
+            </p>
+          </section>
+          <section className="mt-6 rounded-2xl border bg-white p-6">
+            <h2 className="text-xl font-semibold">Расписание и формат</h2>
+            <dl className="mt-5 grid gap-5 sm:grid-cols-2">
+              {[
+                ["Расписание", scheduleText(g.schedule)],
+                ["Часовой пояс", g.timezone],
+                ["Начало", dateText(g.startDate)],
+                ["Язык преподавания", g.teachingLanguage],
+                [
+                  "Место",
+                  g.format === "ONLINE"
+                    ? "Онлайн"
+                    : `${g.cityName}${g.venue ? `, ${g.venue}` : ""}`,
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-sm text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 font-medium break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section className="mt-6 rounded-2xl bg-[#e9f1ec] p-6">
+            <h2 className="text-sm text-muted-foreground">Преподаватель</h2>
+            <Link
+              href={`/teachers/${g.teacherSlug}`}
+              className="mt-2 inline-block text-xl font-semibold text-primary underline underline-offset-4"
+            >
+              {g.teacherName} →
+            </Link>
+            <p className="mt-3 text-sm">
+              Контактные данные не публикуются в открытом доступе.
+            </p>
+          </section>
+        </article>
+        <aside className="rounded-2xl border bg-white p-6 lg:sticky lg:top-6">
+          <p className="text-sm text-muted-foreground">Стоимость в месяц</p>
+          <p className="mt-2 text-3xl font-bold">
+            {priceText(g.monthlyPriceTiyn)}
+          </p>
+          <p className="mt-5 border-t pt-5 text-sm">
+            Свободно мест: {g.availableSeats} из {g.capacity}
+          </p>
+          <Button asChild size="lg" className="mt-5 w-full">
+            <a href="#application-info">Подать заявку</a>
+          </Button>
+          <div
+            id="application-info"
+            className="mt-4 scroll-mt-6 rounded-xl bg-muted p-4 text-sm leading-relaxed"
+          >
+            <p className="font-semibold">Приём заявок пока не открыт</p>
+            <p className="mt-2">
+              Функция появится позже. Кнопка не создаёт заявку и не резервирует
+              место.
+            </p>
+            <Link
+              href="/login"
+              className="mt-3 inline-block text-primary underline"
+            >
+              Войти в аккаунт
+            </Link>
+          </div>
+        </aside>
+      </div>
+    </Marketplace>
+  );
+}

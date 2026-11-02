@@ -1,0 +1,63 @@
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import {
+  Marketplace,
+  Breadcrumbs,
+  GroupGrid,
+  Pagination,
+} from "@/components/catalog/marketplace";
+import { catalog, publicTeacher } from "@/modules/catalog/service";
+import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
+import { publicMetadata } from "@/modules/catalog/seo";
+export const dynamic = "force-dynamic";
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<SearchParams>;
+};
+const load = cache(publicTeacher);
+export async function generateMetadata({ params, searchParams }: Props) {
+  const p = await load((await params).slug);
+  if (!p) notFound();
+  const f = parseFilters(await searchParams);
+  return publicMetadata(
+    `${p.name} — преподаватель${f.page > 1 ? `, страница ${f.page}` : ""}`,
+    `${p.biography.slice(0, 140)}${f.page > 1 ? ` Страница ${f.page}.` : ""}`,
+    `/teachers/${p.slug}${f.page > 1 ? `?page=${f.page}` : ""}`,
+    !p.isDemo && !f.invalid,
+  );
+}
+export default async function Teacher({ params, searchParams }: Props) {
+  const p = await load((await params).slug);
+  if (!p) notFound();
+  const query = await searchParams;
+  const f = parseFilters(query);
+  if (f.invalid || Object.keys(query).some((k) => k !== "page")) notFound();
+  const result = await catalog(f, { teacher: p.slug });
+  if (f.page > 1 && f.page > result.pages) notFound();
+  return (
+    <Marketplace>
+      <Breadcrumbs
+        items={[{ label: "Каталог", href: "/groups" }, { label: p.name }]}
+      />
+      <section className="mb-10 rounded-3xl bg-[#e9f1ec] p-7 sm:p-10">
+        <p className="text-sm font-semibold text-primary">
+          Преподаватель{p.isDemo ? " · Демо — синтетический профиль" : ""}
+        </p>
+        <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{p.name}</h1>
+        <p className="mt-5 max-w-3xl whitespace-pre-line leading-relaxed break-words">
+          {p.biography}
+        </p>
+        <p className="mt-6 text-sm text-muted-foreground">
+          Контакты преподавателя не публикуются. Приём заявок появится позже.
+        </p>
+      </section>
+      <h2 className="mb-6 text-2xl font-semibold">Группы преподавателя</h2>
+      <GroupGrid groups={result.groups} />
+      <Pagination
+        page={f.page}
+        pages={result.pages}
+        href={(page) => `/teachers/${p.slug}${page > 1 ? `?page=${page}` : ""}`}
+      />
+    </Marketplace>
+  );
+}
