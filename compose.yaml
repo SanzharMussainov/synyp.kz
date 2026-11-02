@@ -6,7 +6,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      APP_NAME: ${APP_NAME:-TopTap}
+      APP_NAME: ${APP_NAME:-synyp.kz}
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
     volumes:
