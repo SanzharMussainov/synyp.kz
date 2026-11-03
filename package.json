@@ -26,7 +26,8 @@
     "retention:policy": "tsx --env-file=.env.local scripts/retention-policy.ts",
     "test:http": "tsx --env-file=.env.local scripts/http-auth-smoke.ts",
     "seed:demo": "tsx --env-file=.env.local scripts/seed-catalog.ts",
-    "test:catalog:http": "node scripts/test-catalog-http.mjs"
+    "test:catalog:http": "node scripts/test-catalog-http.mjs",
+    "test:e2e": "node scripts/test-e2e.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -47,6 +48,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "8.0.2",

@@ -1,0 +1,29 @@
+import { spawnSync } from "node:child_process";
+// Fixed isolation boundary: never inherit a working DATABASE_URL or .env.local.
+const env = {
+  ...process.env,
+  DATABASE_URL:
+    "postgresql://synyp_test:synthetic-test-only@127.0.0.1:5434/synyp_test",
+  RUN_DB_TESTS: "1",
+  AUTH_SECRET: "synthetic-test-secret-that-is-longer-than-32",
+  MAIL_ENCRYPTION_KEY: "a".repeat(64),
+  APP_ORIGIN: "http://127.0.0.1:3003",
+  SITE_URL: "http://127.0.0.1:3003",
+  CATALOG_DEMO_MODE: "true",
+  DEPLOYMENT_ENV: "test",
+  SMTP_MODE: "local",
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: "1025",
+};
+for (const args of [
+  ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+  ["--import", "tsx", "e2e/setup.ts"],
+  ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)],
+]) {
+  const result = spawnSync(process.execPath, args, {
+    env,
+    stdio: "inherit",
+    windowsHide: true,
+  });
+  if (result.status !== 0) process.exit(result.status || 1);
+}
