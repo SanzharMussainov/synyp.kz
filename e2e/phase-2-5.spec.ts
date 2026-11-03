@@ -456,20 +456,429 @@ test("SEO02 non-demo robots/sitemap and anonymous crawler", async ({
     await startServer();
   }
 });
-for (const scenario of [
-  "T04 pause/resume a newly published teacher group",
-  "P01 submit application and display in parent cabinet",
-  "P02 cancel pending application",
-  "P03 prevent duplicate active application",
-  "P04 hide contacts on pending real application including IDOR",
-  "P05 approve application and reveal contacts only to parties",
-  "P06 seats decrease and concurrent approvals cannot overfill",
-  "P07 cancellation confirmation and contacts hidden after participation",
-  "SEO03 real approved group appears in sitemap after moderation",
-])
-  test(scenario, () => {
-    test.skip(
-      true,
-      "BLOCKED: отсутствует административная модерация этапа 6. Демо-защита не обходится, одобрение через SQL не подделывается.",
+const adminEmail = "qa-admin@example.test",
+  secondParent = "qa-second-parent@example.test";
+let liveId = "",
+  liveSlug = "",
+  applicationId = "",
+  secondApplicationId = "";
+async function adminAction(
+  page: Page,
+  label: string,
+  reason = "APPROVED_CONTENT",
+) {
+  const form = page
+    .locator("form")
+    .filter({ has: page.getByRole("button", { name: label, exact: true }) });
+  if (await form.locator('[name="reason"]').count())
+    await form.locator('[name="reason"]').selectOption(reason);
+  await form.getByRole("checkbox").check();
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith("/api/admin") && r.request().method() === "POST",
+  );
+  await form.getByRole("button", { name: label, exact: true }).click();
+  const r = await response;
+  expect(r.status()).toBe(200);
+  await expect
+    .poll(
+      async () =>
+        (await form.count()) === 0 ||
+        (await form.getByRole("status").textContent()) ===
+          "Действие выполнено.",
+    )
+    .toBe(true);
+}
+async function apply(page: Page) {
+  await page.goto(`/parent/apply/${liveSlug}`);
+  await page.locator('[name="consent"]').check();
+  const response = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/applications") && r.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: "Отправить заявку", exact: true })
+    .click();
+  const r = await response;
+  expect(r.status()).toBe(200);
+  const body = await r.json();
+  await expect(page).toHaveURL(new RegExp(`/parent/applications/${body.id}$`));
+  return body.id as string;
+}
+async function applicationAction(page: Page, label: string, reason?: string) {
+  if (reason)
+    await page
+      .getByLabel("Причина для отмены, отклонения или завершения")
+      .selectOption(reason);
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const response = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/applications") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
+  return response;
+}
+test("T04 publish through admin UI then pause/resume a real group", async ({
+  page,
+}) => {
+  await startServer(false);
+  await verifyEmail(page, adminEmail);
+  await login(page, adminEmail);
+  await page.goto("/admin?section=taxonomy");
+  await adminAction(page, "Заполнить базовые справочники");
+  await page.context().clearCookies();
+  await register(page, secondParent, "PARENT");
+  await verifyEmail(page, secondParent);
+  await login(page, teacher);
+  await page.goto("/teacher");
+  await page
+    .locator('[name="displayName"]')
+    .fill("Проверенный QA преподаватель");
+  await page
+    .locator('[name="biography"]')
+    .fill(
+      "Синтетическая биография преподавателя для полного пользовательского сценария с модерацией.",
     );
+  expect(
+    (await teachingAction(page, "Сохранить черновик профиля")).status(),
+  ).toBe(200);
+  await expect(
+    page.getByRole("button", {
+      name: "Отправить сохранённый профиль на проверку",
+    }),
+  ).toBeVisible();
+  expect(
+    (
+      await teachingAction(page, "Отправить сохранённый профиль на проверку")
+    ).status(),
+  ).toBe(200);
+  await page.goto("/teacher/groups/new");
+  await page.locator('[name="title"]').fill("Живая синтетическая QA группа");
+  await page
+    .locator('textarea[name="description"]')
+    .fill(
+      "Синтетическая программа для проверки публикации, заявок и реального обмена контактами в тестовой среде.",
+    );
+  const subject = await db.subject.findUniqueOrThrow({
+    where: { slug: "mathematics" },
   });
+  await page.locator('[name="subjectId"]').selectOption(subject.id);
+  await page.locator('[name="startDate"]').fill("2027-03-01");
+  await page.locator('[name="monthlyPrice"]').fill("15000");
+  await page.locator('[name="capacity"]').fill("1");
+  const created = await teachingAction(page, "Сохранить черновик");
+  expect(created.status()).toBe(200);
+  liveId = (await created.json()).id;
+  await expect(page).toHaveURL(new RegExp(`/teacher/groups/${liveId}$`));
+  expect((await teachingAction(page, "Отправить на модерацию")).status()).toBe(
+    200,
+  );
+  liveSlug = (await db.group.findUniqueOrThrow({ where: { id: liveId } }))
+    .slug!;
+  expect((await page.request.get(`/groups/${liveSlug}`)).status()).toBe(404);
+  await page.context().clearCookies();
+  await login(page, adminEmail);
+  await page.goto("/admin?section=profiles");
+  await adminAction(page, "Одобрить профиль");
+  await page.goto("/admin?section=groups");
+  await adminAction(page, "Одобрить группу");
+  expect((await page.request.get(`/groups/${liveSlug}`)).status()).toBe(200);
+  await page.context().clearCookies();
+  await login(page, teacher);
+  await page.goto(`/teacher/groups/${liveId}`);
+  expect((await teachingAction(page, "Приостановить набор")).status()).toBe(
+    200,
+  );
+  await expect(
+    page.getByRole("button", { name: "Возобновить одобренную версию" }),
+  ).toBeVisible();
+  expect((await page.request.get(`/groups/${liveSlug}`)).status()).toBe(404);
+  expect(
+    (await teachingAction(page, "Возобновить одобренную версию")).status(),
+  ).toBe(200);
+  await expect(
+    page.getByRole("button", { name: "Приостановить набор" }),
+  ).toBeVisible();
+  expect((await page.request.get(`/groups/${liveSlug}`)).status()).toBe(200);
+});
+test("SEO03 real UI-approved publication appears in sitemap", async ({
+  page,
+}) => {
+  expect(liveSlug).not.toBe("");
+  const xml = await (await page.request.get("/sitemap.xml")).text();
+  expect(xml).toContain(`<loc>${origin}/groups/${liveSlug}</loc>`);
+  expect(xml).not.toContain("demo-lesson");
+  await page.goto(`/groups/${liveSlug}`);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "index, follow",
+  );
+});
+test("P01 parent finds published group, submits application and sees cabinet entry", async ({
+  page,
+}) => {
+  await login(page, parent);
+  await page.goto("/groups");
+  await page.locator("summary").click();
+  await page.locator('[name="q"]').fill("Живая синтетическая");
+  await page.getByRole("button", { name: "Показать занятия" }).click();
+  await page.locator(`article h3 a[href="/groups/${liveSlug}"]`).click();
+  await page.getByRole("link", { name: "Подать заявку", exact: true }).click();
+  applicationId = await apply(page);
+  await page.goto("/parent");
+  await expect(
+    page.locator(`a[href="/parent/applications/${applicationId}"]`).first(),
+  ).toBeVisible();
+  await page.context().clearCookies();
+  await login(page, secondParent);
+  secondApplicationId = await apply(page);
+});
+test("P03 duplicate pending application is rejected without new row", async ({
+  page,
+}) => {
+  await login(page, parent);
+  const g = await db.group.findUniqueOrThrow({ where: { id: liveId } });
+  const r = await page.request.post("/api/applications", {
+    headers: { Origin: origin },
+    data: {
+      action: "apply",
+      groupId: liveId,
+      revisionId: g.publishedRevisionId,
+      requestId: crypto.randomUUID(),
+      educationLevelId: "",
+      contactConsent: true,
+    },
+  });
+  expect(r.status()).toBe(409);
+  expect(
+    await db.application.count({
+      where: {
+        relationship: { groupId: liveId, parent: { email: parent } },
+        status: "PENDING",
+      },
+    }),
+  ).toBe(1);
+});
+test("P04 pending contacts absent from HTML/RSC and foreign IDs denied", async ({
+  page,
+}) => {
+  await login(page, parent);
+  for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
+    const r = await page.request.get(`/parent/applications/${applicationId}`, {
+      headers,
+    });
+    expect(r.status()).toBe(200);
+    expect(await r.text()).not.toContain(teacher);
+  }
+  await page.context().clearCookies();
+  await login(page, secondParent);
+  expect(
+    (await page.goto(`/parent/applications/${applicationId}`))?.status(),
+  ).toBe(404);
+  await page.context().clearCookies();
+  await login(page, other);
+  expect(
+    (await page.goto(`/teacher/applications/${applicationId}`))?.status(),
+  ).toBe(404);
+});
+test("P02 cancel pending application then submit a fresh application", async ({
+  page,
+}) => {
+  await login(page, parent);
+  await page.goto(`/parent/applications/${applicationId}`);
+  expect((await applicationAction(page, "Отменить заявку")).status()).toBe(200);
+  await expect(page.locator("main")).toContainText("Отменена родителем");
+  const old = applicationId;
+  applicationId = await apply(page);
+  expect(applicationId).not.toBe(old);
+});
+test("P05 teacher approves, contacts open, seat decreases and data survive restart", async ({
+  page,
+}) => {
+  await login(page, teacher);
+  await page.goto(`/teacher/applications/${applicationId}`);
+  expect(await page.content()).not.toContain(parent);
+  expect(
+    (await applicationAction(page, "Одобрить и выделить место")).status(),
+  ).toBe(200);
+  await expect(page.locator("main")).toContainText(parent);
+  await page.context().clearCookies();
+  await login(page, parent);
+  await page.goto(`/parent/applications/${applicationId}`);
+  await expect(page.locator("main")).toContainText(teacher);
+  await page.goto(`/groups/${liveSlug}`);
+  await expect(page.locator("main")).toContainText("Свободно мест: 0 из 1");
+  expect(await page.content()).not.toContain(teacher);
+  await startServer(false);
+  await page.goto(`/parent/applications/${applicationId}`);
+  await expect(page.locator("main")).toContainText("Участие активно");
+  await expect(page.locator("main")).toContainText(teacher);
+  const g = await db.group.findUniqueOrThrow({ where: { id: liveId } });
+  expect(
+    (
+      await page.request.post("/api/applications", {
+        headers: { Origin: origin },
+        data: {
+          action: "apply",
+          groupId: liveId,
+          revisionId: g.publishedRevisionId,
+          requestId: crypto.randomUUID(),
+          educationLevelId: "",
+          contactConsent: true,
+        },
+      })
+    ).status(),
+  ).toBe(409);
+  expect(
+    await db.enrollment.count({
+      where: { relationship: { groupId: liveId }, status: "ACTIVE" },
+    }),
+  ).toBe(1);
+});
+test("P06 second approval cannot overfill the last seat", async ({ page }) => {
+  await login(page, teacher);
+  await page.goto(`/teacher/applications/${secondApplicationId}`);
+  expect(
+    (await applicationAction(page, "Одобрить и выделить место")).status(),
+  ).toBe(409);
+  await expect(page.getByRole("status")).toContainText(
+    "Последнее место уже занято",
+  );
+  expect(
+    await db.enrollment.count({
+      where: { relationship: { groupId: liveId }, status: "ACTIVE" },
+    }),
+  ).toBe(1);
+  await page.goto(`/groups/${liveSlug}`);
+  await expect(page.locator("main")).toContainText("Свободно мест: 0 из 1");
+});
+test("P07 cancellation retains seat until teacher confirmation then hides contacts", async ({
+  page,
+}) => {
+  await login(page, parent);
+  await page.goto(`/parent/applications/${applicationId}`);
+  expect(
+    (
+      await applicationAction(
+        page,
+        "Запросить отмену участия",
+        "SCHEDULE_CHANGED",
+      )
+    ).status(),
+  ).toBe(200);
+  await expect(page.locator("main")).toContainText("Запрошена отмена участия");
+  await expect(page.locator("main")).toContainText(teacher);
+  await page.goto(`/groups/${liveSlug}`);
+  await expect(page.locator("main")).toContainText("Свободно мест: 0 из 1");
+  await page.context().clearCookies();
+  await login(page, teacher);
+  await page.goto(`/teacher/applications/${applicationId}`);
+  expect(
+    (
+      await applicationAction(
+        page,
+        "Подтвердить отмену и освободить место",
+        "NO_LONGER_NEEDED",
+      )
+    ).status(),
+  ).toBe(200);
+  await expect(page.locator("main")).toContainText("Участие отменено");
+  // router.refresh updates visible content, but original, previously authorised
+  // hydration scripts remain in the document. Check UI and fresh server payloads.
+  await expect(page.locator("main")).not.toContainText(parent);
+  for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
+    const response = await page.request.get(
+      `/teacher/applications/${applicationId}`,
+      { headers },
+    );
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toContain(parent);
+  }
+  await page.reload();
+  expect(await page.content()).not.toContain(parent);
+  await page.context().clearCookies();
+  await login(page, parent);
+  await page.goto(`/parent/applications/${applicationId}`);
+  expect(await page.content()).not.toContain(teacher);
+  await page.goto(`/groups/${liveSlug}`);
+  await expect(page.locator("main")).toContainText("Свободно мест: 1 из 1");
+});
+test("ADM01 ordinary users cannot call any admin command or read admin pages", async ({
+  page,
+}) => {
+  for (const email of [parent, teacher]) {
+    await page.context().clearCookies();
+    await login(page, email);
+    for (const section of [
+      "groups",
+      "profiles",
+      "taxonomy",
+      "users",
+      "deletions",
+      "audit",
+    ])
+      expect((await page.goto(`/admin?section=${section}`))?.status()).toBe(
+        403,
+      );
+    for (const action of [
+      "review",
+      "user-status",
+      "deletion",
+      "taxonomy-save",
+      "taxonomy-delete",
+      "seed-taxonomies",
+    ])
+      expect(
+        (
+          await page.request.post("/api/admin", {
+            headers: { Origin: origin },
+            data: { action },
+          })
+        ).status(),
+      ).toBe(403);
+  }
+});
+test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
+  page,
+}, info) => {
+  await login(page, secondParent);
+  await page.goto("/account");
+  await page.getByLabel("Подтверждаю запрос удаления своего аккаунта").check();
+  await page.getByRole("button", { name: "Запросить удаление" }).click();
+  await expect(page.locator("main")).toContainText(
+    "Запрос удаления зарегистрирован",
+  );
+  await page.context().clearCookies();
+  await login(page, adminEmail);
+  await page.goto("/admin?section=deletions");
+  await adminAction(page, "Принять в обработку", "RETENTION_PENDING");
+  await expect(page.locator("main")).toContainText("PROCESSING");
+  await page.goto("/admin?section=users");
+  const article = page.locator("article").filter({ hasText: secondParent });
+  const form = article.locator("form");
+  await form.locator('[name="reason"]').selectOption("POLICY_VIOLATION");
+  await form.getByRole("checkbox").check();
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith("/api/admin") && r.request().method() === "POST",
+  );
+  await form
+    .getByRole("button", { name: "Заблокировать", exact: true })
+    .click();
+  expect((await response).status()).toBe(200);
+  await expect(article).toContainText("Заблокирован");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: info.outputPath("admin-mobile.png"),
+    fullPage: true,
+  });
+  await page.goto("/admin?section=audit");
+  await expect(page.locator("main")).toContainText("admin.user-status");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+});

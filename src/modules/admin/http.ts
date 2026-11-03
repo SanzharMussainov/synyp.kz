@@ -1,0 +1,62 @@
+import { ZodError } from "zod";
+import { DomainError } from "@/modules/auth/errors";
+import { requireUser } from "@/modules/auth/service";
+import { settings } from "@/modules/auth/settings";
+import { limit } from "@/modules/auth/rate-limit";
+import { adminCommand } from "./service";
+const json = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+export async function handleAdmin(request: Request) {
+  try {
+    if (request.method !== "POST")
+      return json({ message: "Метод не поддерживается." }, 405);
+    if (request.headers.get("origin") !== settings().origin)
+      throw new DomainError(403, "Недопустимый источник запроса.");
+    const user = await requireUser(request.headers, ["ADMIN"]);
+    if (!request.headers.get("content-type")?.startsWith("application/json"))
+      throw new DomainError(415, "Требуется JSON.");
+    await limit("admin-write", user.id, 100, 900);
+    const reader = request.body?.getReader();
+    let raw = "",
+      bytes = 0;
+    const decoder = new TextDecoder();
+    if (reader)
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        if (bytes > 16384) {
+          await reader.cancel();
+          throw new DomainError(413, "Запрос слишком большой.");
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+    raw += decoder.decode();
+    let input: unknown;
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      throw new DomainError(400, "Некорректный JSON.");
+    }
+    return json({
+      ...(await adminCommand(request.headers, input)),
+      message: "Действие выполнено.",
+    });
+  } catch (error) {
+    if (error instanceof DomainError)
+      return json({ message: error.message }, error.status);
+    if (error instanceof ZodError)
+      return json(
+        { message: "Проверьте поля, причину и подтверждение проверки." },
+        400,
+      );
+    return json({ message: "Не удалось выполнить действие." }, 500);
+  }
+}

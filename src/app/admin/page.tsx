@@ -1,4 +1,323 @@
-import { RolePage } from "@/components/role-page";
-export default function Page() {
-  return <RolePage role="ADMIN" title="Администратор" />;
+import { headers } from "next/headers";
+import Link from "next/link";
+import { adminPageUser } from "@/modules/admin/page-user";
+import { adminData } from "@/modules/admin/service";
+import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
+import { priceText, scheduleText } from "@/modules/catalog/presentation";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await adminPageUser();
+  const q = await searchParams;
+  const section =
+    typeof q.section === "string" &&
+    ["groups", "profiles", "users", "deletions", "audit", "taxonomy"].includes(
+      q.section,
+    )
+      ? q.section
+      : "groups";
+  const page = Math.floor(Math.min(10000, Math.max(1, Number(q.page) || 1)));
+  const data = await adminData(await headers(), section, page);
+  return (
+    <main id="main">
+      <h1 className="mb-6 text-3xl font-bold">Администрирование</h1>
+      {data.kind === "groups" && (
+        <>
+          <h2 className="text-2xl">Группы на модерации</h2>
+          {!data.items.length && <p className="my-6">Очередь пуста.</p>}
+          {data.items.map((g) =>
+            g.revisions.map((r) => (
+              <article
+                key={r.id}
+                className="my-6 rounded-2xl border bg-white p-5"
+              >
+                <h3 className="text-xl font-bold">{r.title}</h3>
+                <p>
+                  Преподаватель: {g.teacher.name} · группа {g.status}
+                </p>
+                <p className="whitespace-pre-wrap my-4">{r.description}</p>
+                <p>
+                  {r.subject.name} · {r.level?.name || "Любой уровень"} ·{" "}
+                  {r.format} · {r.city?.name} · {r.venue} · {r.teachingLanguage}
+                </p>
+                <p>
+                  {priceText(r.monthlyPriceTiyn)} / месяц · вместимость{" "}
+                  {r.proposedCapacity ?? g.capacity} · внешние места{" "}
+                  {g.externallyOccupiedSeats}
+                </p>
+                <p>
+                  {scheduleText(r.schedule)} · {r.timezone} · начало{" "}
+                  {r.startDate.toISOString().slice(0, 10)}
+                </p>
+                <p className="my-3 font-semibold">
+                  Контактные признаки:{" "}
+                  {r.contactFlags.join(", ") ||
+                    "не найдены; ручная проверка обязательна"}
+                </p>
+                {g.publishedRevision && (
+                  <details className="my-4">
+                    <summary>Действующая опубликованная редакция</summary>
+                    <p>{g.publishedRevision.title}</p>
+                    <p className="whitespace-pre-wrap">
+                      {g.publishedRevision.description}
+                    </p>
+                    <p>
+                      {priceText(g.publishedRevision.monthlyPriceTiyn)} ·{" "}
+                      {scheduleText(g.publishedRevision.schedule)} · вместимость{" "}
+                      {g.capacity}
+                    </p>
+                  </details>
+                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {(["approve", "reject"] as const).map((decision) => (
+                    <AdminAction
+                      key={decision}
+                      review
+                      label={
+                        decision === "approve"
+                          ? "Одобрить группу"
+                          : "Отклонить группу"
+                      }
+                      body={{
+                        action: "review",
+                        kind: "group",
+                        id: g.id,
+                        version: g.version,
+                        revisionId: r.id,
+                        decision,
+                      }}
+                    />
+                  ))}
+                </div>
+              </article>
+            )),
+          )}
+        </>
+      )}
+      {data.kind === "profiles" && (
+        <>
+          <h2 className="text-2xl">Профили на модерации</h2>
+          {!data.items.length && <p className="my-6">Очередь пуста.</p>}
+          {data.items.map((p) =>
+            p.revisions.map((r) => (
+              <article
+                key={r.id}
+                className="my-6 rounded-2xl border bg-white p-5"
+              >
+                <h3 className="text-xl font-bold">{r.displayName}</h3>
+                <p className="whitespace-pre-wrap my-4">{r.biography}</p>
+                <p>
+                  Контактные признаки:{" "}
+                  {r.contactFlags.join(", ") || "не найдены"}
+                </p>
+                {p.publishedRevision && (
+                  <details>
+                    <summary>Действующая биография</summary>
+                    <p>{p.publishedRevision.displayName}</p>
+                    <p>{p.publishedRevision.biography}</p>
+                  </details>
+                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {(["approve", "reject"] as const).map((decision) => (
+                    <AdminAction
+                      key={decision}
+                      review
+                      label={
+                        decision === "approve"
+                          ? "Одобрить профиль"
+                          : "Отклонить профиль"
+                      }
+                      body={{
+                        action: "review",
+                        kind: "profile",
+                        id: p.userId,
+                        version: p.version,
+                        revisionId: r.id,
+                        decision,
+                      }}
+                    />
+                  ))}
+                </div>
+              </article>
+            )),
+          )}
+        </>
+      )}
+      {data.kind === "users" && (
+        <>
+          <h2 className="text-2xl">Пользователи</h2>
+          {data.items.map((u) => (
+            <article
+              key={u.id}
+              className="my-5 rounded-xl border p-5 break-words"
+            >
+              <h3>
+                {u.name} · {u.role}
+              </h3>
+              <p>{u.email}</p>
+              <p>
+                Email {u.emailVerified ? "подтверждён" : "не подтверждён"} ·{" "}
+                {u.suspended ? "Заблокирован" : "Активен"}
+              </p>
+              {u.role !== "ADMIN" && (
+                <AdminAction
+                  label={u.suspended ? "Разблокировать" : "Заблокировать"}
+                  body={{
+                    action: "user-status",
+                    id: u.id,
+                    expectedUpdatedAt: u.updatedAt.toISOString(),
+                    suspended: !u.suspended,
+                  }}
+                />
+              )}
+            </article>
+          ))}
+        </>
+      )}
+      {data.kind === "deletions" && (
+        <>
+          <h2 className="text-2xl">Запросы удаления</h2>
+          <p className="my-4">
+            Фактическое удаление и анонимизация заблокированы до согласования
+            оснований и сроков хранения. Принятие в обработку не означает
+            удаления. История участия и аудит сохраняются.
+          </p>
+          <ul>
+            {data.policies.map((p) => (
+              <li key={p.key}>
+                {p.key}: {p.days ?? "срок не задан"},{" "}
+                {p.legalReviewRequired
+                  ? "требуется правовая проверка"
+                  : "правовая проверка отмечена"}
+              </li>
+            ))}
+          </ul>
+          {data.items.map((r) => (
+            <article key={r.id} className="my-5 rounded-xl border p-5">
+              <h3 className="break-words">{r.user.email}</h3>
+              <p>
+                {r.status} · {r.createdAt.toISOString().slice(0, 10)}
+              </p>
+              {r.status !== "COMPLETED" &&
+                (r.status === "REJECTED"
+                  ? ["PENDING"]
+                  : ["PROCESSING", "REJECTED"]
+                ).map((status) => (
+                  <AdminAction
+                    key={status}
+                    label={
+                      status === "PROCESSING"
+                        ? "Принять в обработку"
+                        : status === "REJECTED"
+                          ? "Отклонить запрос"
+                          : "Вернуть на рассмотрение"
+                    }
+                    body={{
+                      action: "deletion",
+                      id: r.id,
+                      expectedUpdatedAt: r.updatedAt.toISOString(),
+                      status,
+                    }}
+                  />
+                ))}
+            </article>
+          ))}
+        </>
+      )}
+      {data.kind === "audit" && (
+        <>
+          <h2 className="text-2xl">Журнал аудита</h2>
+          <p>
+            Идентификаторы и категории действий, без содержимого контактов и
+            секретов.
+          </p>
+          {data.items.map((a) => (
+            <article
+              key={a.id}
+              className="my-3 rounded-xl border p-4 text-sm break-all"
+            >
+              <p>
+                {a.createdAt.toISOString()} · {a.action}
+              </p>
+              <p>Администратор/участник: {a.actorId || "система"}</p>
+              <p>Объект: {a.targetId || "настройка"}</p>
+            </article>
+          ))}
+        </>
+      )}
+      {data.kind === "taxonomy" && (
+        <>
+          <h2 className="text-2xl">Справочники</h2>
+          <p className="my-4">
+            Начальное заполнение добавляет только отсутствующие значения, не
+            меняет существующие. Объявления и пользователи не создаются.
+            Используемые записи удалить нельзя; slug после создания сохраняется.
+          </p>
+          <AdminAction
+            reasonRequired={false}
+            label="Заполнить базовые справочники"
+            body={{ action: "seed-taxonomies", confirm: true }}
+          />
+          {(
+            [
+              ["Category", "Категории", data.categories],
+              ["Subject", "Предметы", data.subjects],
+              ["City", "Города", data.cities],
+              ["EducationLevel", "Уровни", data.levels],
+              ["ExamType", "Экзамены", data.exams],
+            ] as const
+          ).map(([kind, label, items]) => (
+            <section key={kind} className="my-8">
+              <h3 className="text-xl">{label}</h3>
+              <details className="my-4">
+                <summary>Добавить: {label}</summary>
+                <TaxonomyForm kind={kind} categories={data.categories} />
+              </details>
+              {items.map((item) => (
+                <details key={item.id} className="my-2 rounded-xl border p-3">
+                  <summary>{item.name}</summary>
+                  <TaxonomyForm
+                    kind={kind}
+                    item={item}
+                    categories={data.categories}
+                  />
+                  <AdminAction
+                    reasonRequired={false}
+                    label="Удалить неиспользуемую запись"
+                    body={{
+                      action: "taxonomy-delete",
+                      kind,
+                      id: item.id,
+                      expectedName: item.name,
+                      expectedDescription:
+                        "description" in item ? item.description : "",
+                      expectedCategoryId:
+                        "categoryId" in item ? item.categoryId : "",
+                    }}
+                  />
+                </details>
+              ))}
+            </section>
+          ))}
+        </>
+      )}
+      {data.kind !== "taxonomy" && (
+        <nav className="mt-8 flex gap-5">
+          {page > 1 && (
+            <Link href={`/admin?section=${section}&page=${page - 1}`}>
+              Назад
+            </Link>
+          )}
+          <span>Страница {page}</span>
+          {data.items.length === 20 && (
+            <Link href={`/admin?section=${section}&page=${page + 1}`}>
+              Далее
+            </Link>
+          )}
+        </nav>
+      )}
+    </main>
+  );
 }
