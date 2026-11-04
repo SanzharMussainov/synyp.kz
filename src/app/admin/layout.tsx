@@ -33,8 +33,7 @@ export default async function Layout({
         <Link href="/admin/finance">Финансы</Link>
       </nav>
       <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm">
-        Административные данные конфиденциальны. MFA ещё не реализована;
-        публичный production-запуск заблокирован.
+        Административные данные конфиденциальны. Сессия подтверждена вторым фактором.
       </p>
       {children}
     </div>

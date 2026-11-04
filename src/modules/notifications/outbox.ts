@@ -36,6 +36,7 @@ function decrypt(payload: string): Message {
 }
 export async function queueToken(
   tx: Prisma.TransactionClient,
+  subjectId: string,
   email: string,
   token: string,
   purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
@@ -48,6 +49,7 @@ export async function queueToken(
     purpose === "VERIFY_EMAIL" ? "Подтвердите email" : "Восстановление пароля";
   await tx.outboxMessage.create({
     data: {
+      subjectId,
       encryptedPayload: encrypt({
         to: email,
         subject: `${appConfig.brandName}: ${subject}`,

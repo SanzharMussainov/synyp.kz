@@ -1,6 +1,7 @@
+import { enrollTestAdmin } from "./mfa-helper";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
-import { db } from "@/lib/db";
+import { db } from "./fixture-db";
 import { hashPassword } from "@/modules/auth/password";
 import { handleAuth } from "@/modules/auth/http";
 import { adminCommand, adminData } from "@/modules/admin/service";
@@ -66,8 +67,10 @@ beforeEach(async () => {
         .map((c) => c.split(";")[0])
         .join("; "),
     });
-    if (role === "ADMIN") admin = h;
-    else if (role === "TEACHER") {
+    if (role === "ADMIN") {
+      admin = h;
+      await enrollTestAdmin(h);
+    } else if (role === "TEACHER") {
       teacher = h;
       teacherId = u.id;
     } else {

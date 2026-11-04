@@ -1,3 +1,4 @@
+import { mfaCommand } from "./mfa";
 import { ZodError } from "zod";
 import { auth } from "./engine";
 import { DomainError } from "./errors";
@@ -60,6 +61,7 @@ export async function handleAuth(request: Request, action: string) {
     } catch {
       throw new DomainError(400, "Некорректный запрос.");
     }
+    if (action === "mfa") return json(await mfaCommand(request.headers, body));
     if (action === "register") {
       const data = registerSchema.parse(body);
       await limit("register", data.email, 3);

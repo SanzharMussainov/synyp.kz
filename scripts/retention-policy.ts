@@ -1,4 +1,12 @@
-import { db } from "../src/lib/db";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+const url = process.env.MIGRATION_DATABASE_URL;
+if (!url || new URL(url).username !== "synyp_migrator")
+  throw new Error("Требуется отдельное подключение мигратора.");
+const db = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: url }),
+  log: [],
+});
 const keys = ["ACCOUNT", "CONSENT", "AUDIT", "FINANCIAL", "BACKUP"];
 try {
   const [key, days] = process.argv.slice(2);

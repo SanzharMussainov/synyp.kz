@@ -1,3 +1,4 @@
+import { totp } from "../src/modules/auth/totp";
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { db } from "../src/lib/db";
 import { sendPendingMail } from "../src/modules/notifications/outbox";
@@ -99,6 +100,14 @@ test("A01 registration parent, email verification, login and logout", async ({
   await register(page, parent, "PARENT");
   await verifyEmail(page, parent);
   await login(page, parent);
+  const authCookies = (await page.context().cookies()).filter((c) =>
+    c.name.includes("session_token"),
+  );
+  expect(authCookies.length).toBeGreaterThan(0);
+  for (const c of authCookies) {
+    expect(c.httpOnly).toBe(true);
+    expect(c.sameSite).toBe("Lax");
+  }
   await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/parent");
@@ -109,6 +118,14 @@ test("A02 registration teachers and duplicate email", async ({ page }) => {
     await register(page, email, "TEACHER");
     await verifyEmail(page, email);
     await login(page, email);
+    const authCookies = (await page.context().cookies()).filter((c) =>
+      c.name.includes("session_token"),
+    );
+    expect(authCookies.length).toBeGreaterThan(0);
+    for (const c of authCookies) {
+      expect(c.httpOnly).toBe(true);
+      expect(c.sameSite).toBe("Lax");
+    }
     await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
     await expect(page).toHaveURL(/\/login$/);
   }
@@ -311,6 +328,14 @@ test("P00 demo applications are forbidden, parent cabinet stays empty", async ({
   });
   expect(r.status()).toBe(404);
   expect(await db.application.count()).toBe(0);
+});
+test("SEC-XSS сохранённая HTML-разметка показана как текст", async ({
+  page,
+}) => {
+  await page.goto("/groups/demo-lesson-2");
+  await expect(page.getByText(/Синтетическая проверка <img/)).toBeVisible();
+  expect(await page.locator("#qa-xss").count()).toBe(0);
+  expect(await page.locator("html").getAttribute("data-qa-xss")).toBeNull();
 });
 test("S02 public HTML, RSC and API responses do not expose private contacts", async ({
   page,
@@ -523,6 +548,26 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   await startServer(false);
   await verifyEmail(page, adminEmail);
   await login(page, adminEmail);
+  await page.goto("/admin?section=taxonomy");
+  for (const route of ["/api/admin", "/api/finance"])
+    expect(
+      (
+        await page.request.post(route, {
+          headers: { Origin: origin },
+          data: {},
+        })
+      ).status(),
+    ).toBe(403);
+  await expect(page).toHaveURL(/account\/mfa/);
+  await page
+    .getByRole("button", { name: "Настроить или подтвердить второй фактор" })
+    .click();
+  const secret = await page.getByTestId("mfa-secret").innerText();
+  await page
+    .getByLabel("Код приложения или резервный код")
+    .fill(totp(secret, Math.floor(Date.now() / 30000)));
+  await page.getByRole("button", { name: "Проверить код" }).click();
+  await expect(page.getByText("Сохраните резервные коды")).toBeVisible();
   await page.goto("/admin?section=taxonomy");
   await adminAction(page, "Заполнить базовые справочники");
   await page.context().clearCookies();

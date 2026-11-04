@@ -2,6 +2,8 @@
 
 Маркетплейс групповых занятий в Казахстане. На этапе 7 добавлены декларации, проверка оплат, ежемесячные ведомости и кредит преподавателя. Подробности и результаты проверок — в [отчёте этапа 7](docs/PHASE_7_REPORT.md). Фактическое удаление/анонимизация ждут согласования правил хранения.
 
+Этап 8 добавляет обязательную MFA администратора и проверку ограниченной роли PostgreSQL при подключении. Порядок настройки ролей и результаты проверок приведены в [отчёте этапа 8](docs/PHASE_8_REPORT.md).
+
 ## Запуск
 
 Требуются Node.js 22, npm и Docker Desktop с Linux containers. Выполните из корня:
@@ -11,7 +13,9 @@ npm ci
 npm run setup:local
 docker compose --env-file .env.docker -f compose.yaml -f compose.local.yaml up -d db test-db mailpit
 npm run db:generate
+# Для новой установки сначала настройте роли и .env.migrate.local по отчёту этапа 8.
 npm run db:migrate
+# Через соединение мигратора примените ops/postgres/runtime-grants.sql перед запуском приложения.
 npm run dev
 ```
 
@@ -45,7 +49,9 @@ npm run format:check
 
 ```powershell
 docker compose --env-file .env.docker up --build -d
-docker compose --env-file .env.docker exec app npm run db:migrate
+# Миграции выполняются отдельным процессом с .env.migrate.local.
+npm run db:migrate
+# Через соединение мигратора примените ops/postgres/runtime-grants.sql перед запуском приложения.
 docker compose --env-file .env.docker exec app npx tsx scripts/mail.ts
 ```
 
@@ -78,6 +84,6 @@ docker compose --env-file .env.docker -f compose.yaml -f compose.local.yaml down
 
 ## До публичного запуска
 
-Обязательны TOTP MFA администратора, правовая проверка Казахстана, утверждение сроков хранения/удаления, проверка backups и восстановления, защищённый SMTP, production Docker/Caddy и повторный аудит зависимостей. MFA ещё не реализована; DEPLOYMENT_ENV=production блокирует auth. Данные, резервные копии и логи должны проектироваться для размещения в Казахстане. VPS сам по себе не гарантирует юридического соответствия. Никакого production-deployment без отдельного согласования.
+Обязательны TOTP MFA администратора, правовая проверка Казахстана, утверждение сроков хранения/удаления, проверка backups и восстановления, защищённый SMTP, production Docker/Caddy и повторный аудит зависимостей. MFA реализована на этапе 8. DEPLOYMENT_ENV=production остаётся закрытым до проверки инфраструктуры и политики хранения. Данные, резервные копии и логи должны проектироваться для размещения в Казахстане. VPS сам по себе не гарантирует юридического соответствия. Никакого production-deployment без отдельного согласования.
 
 Известный принятый долг: 17 moderate в цепочке dev-инструментов ESLint/minimatch. Без force-fix, несовместимых overrides и major-обновлений без разрешения. Текущий runtime-аудит и результаты проверок отражаются в отчёте этапа 2.

@@ -23,7 +23,7 @@
     "mail:send": "tsx --env-file=.env.local scripts/mail.ts",
     "admin:bootstrap": "tsx --env-file=.env.local scripts/bootstrap-admin.ts",
     "retention:cleanup": "tsx --env-file=.env.local scripts/retention.ts",
-    "retention:policy": "tsx --env-file=.env.local scripts/retention-policy.ts",
+    "retention:policy": "tsx --env-file=.env.migrate.local scripts/retention-policy.ts",
     "test:http": "tsx --env-file=.env.local scripts/http-auth-smoke.ts",
     "seed:demo": "tsx --env-file=.env.local scripts/seed-catalog.ts",
     "test:catalog:http": "node scripts/test-catalog-http.mjs",

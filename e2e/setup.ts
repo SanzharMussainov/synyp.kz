@@ -1,6 +1,6 @@
 import { guard } from "./guard";
 guard();
-const { db } = await import("../src/lib/db");
+const { db } = await import("../tests/fixture-db");
 const { createCatalogFixture } = await import("../scripts/catalog-fixture");
 const { bootstrapAdmin } = await import("../src/modules/auth/bootstrap");
 try {
@@ -8,6 +8,16 @@ try {
     'TRUNCATE "User", "Category", "City", "EducationLevel", "ExamType", "RateLimitBucket", "AuditEvent", "OutboxMessage" CASCADE',
   );
   const fixture = await createCatalogFixture();
+  const xssGroup = await db.group.findUniqueOrThrow({
+    where: { slug: "demo-lesson-2" },
+  });
+  await db.groupRevision.update({
+    where: { id: xssGroup.publishedRevisionId! },
+    data: {
+      description:
+        'Синтетическая проверка <img id="qa-xss" src=x onerror="document.documentElement.dataset.qaXss=1">',
+    },
+  });
   // Keep isDemo=true. No manufactured real publication or approval workflow.
   await db.group.create({
     data: {

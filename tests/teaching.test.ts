@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, afterAll, it, expect, describe } from "vitest";
-import { db } from "@/lib/db";
+import { db } from "./fixture-db";
 import { createCatalogFixture } from "../scripts/catalog-fixture";
 import { hashPassword } from "@/modules/auth/password";
 import { handleAuth } from "@/modules/auth/http";

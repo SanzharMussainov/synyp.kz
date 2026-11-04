@@ -1,0 +1,16 @@
+-- Run as schema owner after each successful migration. All grants are explicit.
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO synyp_runtime;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,synyp_runtime;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,synyp_runtime;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,synyp_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
+GRANT SELECT, INSERT ON "AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
+GRANT SELECT, INSERT, UPDATE ON "User","Account","AccountDeletionRequest","AdminMfaCredential","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "Session","ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
+-- Only these trigger functions acquire row locks on immutable financial tables.
+-- Trigger return type precludes ordinary invocation; no runtime EXECUTE or TRIGGER grants.
+ALTER FUNCTION public.synyp_credit_allocation() SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp;
+ALTER FUNCTION public.synyp_finance_source_guard() SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp;
+

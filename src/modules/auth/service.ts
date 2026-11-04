@@ -1,3 +1,4 @@
+import { verifiedAdminSession } from "./mfa";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { Prisma, type Role } from "@/generated/prisma/client";
@@ -27,7 +28,7 @@ async function issueToken(
   await tx.actionToken.create({
     data: { userId, purpose, tokenHash: digest(token), expiresAt },
   });
-  await queueToken(tx, email, token, purpose, expiresAt);
+  await queueToken(tx, userId, email, token, purpose, expiresAt);
 }
 
 export async function register(input: unknown) {
@@ -163,5 +164,7 @@ export async function requireUser(headers: Headers, roles?: Role[]) {
   if (!user) throw new DomainError(401, "Войдите в аккаунт.");
   if (roles && !roles.includes(user.role))
     throw new DomainError(403, "Недостаточно прав доступа.");
+  if (user.role === "ADMIN" && !(await verifiedAdminSession(headers)))
+    throw new DomainError(403, "Требуется подтверждение MFA.");
   return user;
 }

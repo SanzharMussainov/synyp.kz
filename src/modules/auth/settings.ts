@@ -5,9 +5,9 @@ export function settings() {
     throw new Error("Не настроен AUTH_SECRET (минимум 32 символа).");
   const url = new URL(origin);
   if (process.env.DEPLOYMENT_ENV === "production") {
-    // MFA пока не реализована: public production запрещён независимо от наличия таблицы.
+    // Публичный запуск ожидает проверки deployment и политики хранения.
     throw new Error(
-      "Публичный запуск заблокирован до реализации и проверки MFA администратора.",
+      "Публичный запуск заблокирован до допуска production-окружения и проверки политики хранения.",
     );
   }
   return { secret, origin: url.origin, secure: url.protocol === "https:" };

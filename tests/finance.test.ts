@@ -1,6 +1,7 @@
+import { enrollTestAdmin } from "./mfa-helper";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
-import { db } from "@/lib/db";
+import { db } from "./fixture-db";
 import { createCatalogFixture } from "../scripts/catalog-fixture";
 import { hashPassword } from "@/modules/auth/password";
 import { handleAuth } from "@/modules/auth/http";
@@ -76,7 +77,7 @@ async function enroll() {
 }
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE "User","Category","City","EducationLevel","ExamType","RateLimitBucket","AuditEvent" CASCADE',
+    'TRUNCATE "OutboxMessage","User","Category","City","EducationLevel","ExamType","RateLimitBucket","AuditEvent" CASCADE',
   );
   process.env.CATALOG_DEMO_MODE = "false";
   await db.commissionPolicy.update({
@@ -99,8 +100,10 @@ beforeEach(async () => {
       },
     });
     const h = await login(u.id, email);
-    if (role === "ADMIN") admin = h;
-    else if (role === "PARENT") parent = h;
+    if (role === "ADMIN") {
+      admin = h;
+      await enrollTestAdmin(h);
+    } else if (role === "PARENT") parent = h;
     else outsider = h;
   }
   const g = await db.group.findUniqueOrThrow({
@@ -644,4 +647,44 @@ it("одновременные выпуск и возврат дают согл�
   const d = await data();
   expect(d.statements.reduce((v, s) => v + s.amountTiyn, 0n)).toBe(80000n);
   expect(d.statements.reduce((v, s) => v + s.dueTiyn, 0n)).toBe(80000n);
+});
+
+it("PRIV-ERASE: репетиция обезличивания сохраняет финансовые строки и откатывает изменения", async () => {
+  const { rehearseParentDeletion } =
+    await import("@/modules/users/deletion-rehearsal");
+  await payment();
+  await issue();
+  const rel = await db.parentGroupRelationship.findFirstOrThrow({
+    where: { groupId },
+  });
+  const request = await db.accountDeletionRequest.create({
+    data: { userId: rel.parentId, status: "PROCESSING" },
+  });
+  await expect(rehearseParentDeletion(request.id)).rejects.toMatchObject({
+    status: 409,
+  });
+  await applicationCommand(teacher, {
+    action: "complete",
+    id: applicationId,
+    version: 1,
+    reason: "COURSE_COMPLETED",
+  });
+  const before = await db.user.findUniqueOrThrow({
+    where: { id: rel.parentId },
+  });
+  const legacy = await db.outboxMessage.create({
+    data: { encryptedPayload: "synthetic-unattributed", expiresAt: new Date() },
+  });
+  await expect(rehearseParentDeletion(request.id)).rejects.toMatchObject({
+    status: 409,
+  });
+  await db.outboxMessage.delete({ where: { id: legacy.id } });
+  expect(await rehearseParentDeletion(request.id)).toEqual({
+    profileScrubbed: true,
+    retainedLines: 1,
+  });
+  expect(
+    await db.user.findUniqueOrThrow({ where: { id: rel.parentId } }),
+  ).toEqual(before);
+  expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
 });

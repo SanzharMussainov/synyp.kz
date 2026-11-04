@@ -53,15 +53,16 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(uuid())
-  token     String   @unique
-  expiresAt DateTime @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mfaVerifiedAt DateTime? @db.Timestamptz(3)
+  id            String    @id @default(uuid())
+  token         String    @unique
+  expiresAt     DateTime  @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  ipAddress     String?
+  userAgent     String?
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
@@ -147,6 +148,8 @@ model RetentionPolicy {
 }
 
 model AdminMfaCredential {
+  lastStep           BigInt?
+  pendingSessionId   String?
   userId             String    @id
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   encryptedSecret    String
@@ -165,6 +168,7 @@ model AuditEvent {
 }
 
 model OutboxMessage {
+  subjectId        String?
   id               String    @id @default(uuid())
   encryptedPayload String
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
@@ -173,6 +177,7 @@ model OutboxMessage {
   attempts         Int       @default(0)
   lockedUntil      DateTime? @db.Timestamptz(3)
 
+  @@index([subjectId])
   @@index([sentAt, expiresAt])
 }
 

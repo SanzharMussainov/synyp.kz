@@ -1,6 +1,7 @@
+import { enrollTestAdmin } from "./mfa-helper";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createDecipheriv, createHash } from "node:crypto";
-import { db } from "@/lib/db";
+import { db } from "./fixture-db";
 import { handleAuth } from "@/modules/auth/http";
 import { requireUser } from "@/modules/auth/service";
 import { verifyPassword } from "@/modules/auth/password";
@@ -302,14 +303,14 @@ describe("Серверные права и профиль", () => {
         })
       ).status,
     ).toBe(200);
-    expect(
-      (
-        await requireUser(
-          new Headers({ Cookie: await login("admin@example.test") }),
-          ["ADMIN"],
-        )
-      ).role,
-    ).toBe("ADMIN");
+    const adminHeaders = new Headers({
+      Cookie: await login("admin@example.test"),
+    });
+    await expect(requireUser(adminHeaders, ["ADMIN"])).rejects.toMatchObject({
+      status: 403,
+    });
+    await enrollTestAdmin(adminHeaders);
+    expect((await requireUser(adminHeaders, ["ADMIN"])).role).toBe("ADMIN");
     await expect(
       bootstrapAdmin("other@example.test", password),
     ).rejects.toMatchObject({ status: 409 });
@@ -435,4 +436,54 @@ describe("Защита HTTP и почта", () => {
     ).rejects.toThrow();
     expect(await db.parentGroupRelationship.count()).toBe(1);
   });
+});
+
+it("MFA-SESSION: новый вход требует второго фактора, повтор TOTP и резервного кода запрещён", async () => {
+  const address = "synthetic-mfa@example.test";
+  await bootstrapAdmin(address, password);
+  await post("verify-email", { token: await latestToken(address) });
+  const first = await login(address),
+    h = new Headers({ Cookie: first });
+  const { secret, code, codes } = await enrollTestAdmin(h);
+  const stored = await db.adminMfaCredential.findFirstOrThrow();
+  expect(stored.encryptedSecret).not.toContain(secret);
+  expect(stored.recoveryCodeHashes).not.toContain(codes[0]);
+  const next = await login(address),
+    fresh = new Headers({ Cookie: next });
+  await expect(requireUser(fresh, ["ADMIN"])).rejects.toMatchObject({
+    status: 403,
+  });
+  expect((await post("mfa", { action: "verify", code }, next)).status).toBe(
+    403,
+  );
+  expect(
+    (
+      await post(
+        "mfa",
+        { action: "verify", code: codes[0] },
+        next,
+        "http://invalid.test",
+      )
+    ).status,
+  ).toBe(403);
+  const parallel = await Promise.all(
+    [1, 2].map(() => post("mfa", { action: "verify", code: codes[0] }, next)),
+  );
+  expect(parallel.map((r) => r.status).sort()).toEqual([200, 403]);
+  expect((await requireUser(fresh, ["ADMIN"])).role).toBe("ADMIN");
+  expect(await (await post("mfa", { action: "start" }, next)).json()).toEqual({
+    configured: true,
+  });
+  for (let n = 0; n < 10; n++)
+    await post("mfa", { action: "verify", code: "invalid" }, next);
+  expect(
+    (await post("mfa", { action: "verify", code: codes[1] }, next)).status,
+  ).toBe(429);
+});
+
+it("MFA-RFC: совместимость с 30-секундным TOTP SHA-1 аутентификатора", async () => {
+  const { totp } = await import("@/modules/auth/totp");
+  const key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  expect(totp(key, 1)).toBe("287082");
+  expect(totp(key, Math.floor(1111111109 / 30))).toBe("081804");
 });

@@ -1,3 +1,4 @@
+import { setupRoles } from "./security-test-env.mjs";
 import { spawnSync } from "node:child_process";
 // Fixed isolation boundary: never inherit a working DATABASE_URL or .env.local.
 const env = {
@@ -15,8 +16,8 @@ const env = {
   SMTP_HOST: "127.0.0.1",
   SMTP_PORT: "1025",
 };
+await setupRoles(env);
 for (const args of [
-  ["node_modules/prisma/build/index.js", "migrate", "deploy"],
   ["--import", "tsx", "e2e/setup.ts"],
   ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)],
 ]) {

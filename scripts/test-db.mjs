@@ -1,3 +1,4 @@
+import { setupRoles } from "./security-test-env.mjs";
 import { spawnSync } from "node:child_process";
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
@@ -23,10 +24,8 @@ const env = {
   APP_ORIGIN: "http://127.0.0.1:3000",
   SMTP_MODE: "local",
 };
-for (const args of [
-  ["node_modules/prisma/build/index.js", "migrate", "deploy"],
-  ["node_modules/vitest/vitest.mjs", "run"],
-]) {
+await setupRoles(env);
+for (const args of [["node_modules/vitest/vitest.mjs", "run"]]) {
   const result = spawnSync(process.execPath, args, { env, stdio: "inherit" });
   if (result.status !== 0) process.exit(result.status || 1);
 }

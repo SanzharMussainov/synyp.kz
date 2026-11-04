@@ -31,7 +31,13 @@ export async function startServer(demo = true) {
       "3003",
     ],
     {
-      env: { ...process.env, CATALOG_DEMO_MODE: String(demo) },
+      env: {
+        ...process.env,
+        FIXTURE_DATABASE_URL: "",
+        TEST_DATABASE_URL: "",
+        MIGRATION_DATABASE_URL: "",
+        CATALOG_DEMO_MODE: String(demo),
+      },
       stdio: "ignore",
       windowsHide: true,
     },
