@@ -1,0 +1,443 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { forbidden, notFound } from "next/navigation";
+import { pageUser } from "@/modules/auth/page-user";
+import { financeData } from "@/modules/finance/service";
+import { DomainError } from "@/modules/auth/errors";
+import { money } from "@/modules/finance/calculation";
+import { FinanceForm } from "./form";
+const amount = {
+  name: "amountKzt",
+  label: "Сумма, ₸ (до двух знаков после запятой)",
+};
+const month = {
+  name: "serviceMonth",
+  label: "Месяц услуги",
+  type: "month" as const,
+};
+export async function FinancePage({
+  role,
+  teacherId,
+}: {
+  role: "TEACHER" | "ADMIN";
+  teacherId?: string;
+}) {
+  const user = await pageUser();
+  if (user.role !== role) forbidden();
+  const d = await financeData(await headers(), teacherId).catch((e) => {
+    if (e instanceof DomainError && e.status === 404) notFound();
+    throw e;
+  });
+  if (d.kind === "teachers")
+    return (
+      <main id="main">
+        <h1 className="text-3xl font-bold">Финансы преподавателей</h1>
+        <ul className="my-6 space-y-4">
+          {d.items.map((t) => (
+            <li key={t.id}>
+              <Link
+                className="text-primary underline"
+                href={`/admin/finance?teacher=${t.id}`}
+              >
+                {t.name} · {t.id.slice(0, 8)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </main>
+    );
+  const isAdmin = role === "ADMIN",
+    pending = d.events.filter((e) => !e.review).length;
+  return (
+    <main id="main" className="space-y-8">
+      <h1 className="text-3xl font-bold">Финансы · {d.owner.name}</h1>
+      <p>
+        Декларации — сведения преподавателя о получении оплаты напрямую.
+        Проверка декларации не подтверждает банковский перевод платформе. Данные
+        детей не указывайте.
+      </p>
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl bg-muted p-5">
+          К оплате по ведомостям
+          <p className="text-xl font-bold">
+            {money(d.statements.reduce((s, x) => s + x.dueTiyn, 0n))}
+          </p>
+        </div>
+        <div className="rounded-xl bg-muted p-5">
+          Доступный кредит
+          <p className="text-xl font-bold" data-testid="finance-credit">
+            {money(d.creditTiyn)}
+          </p>
+        </div>
+        <div className="rounded-xl bg-muted p-5">
+          Предварительная разница к следующей ведомости
+          <p className="text-xl font-bold">
+            {money(d.preview.reduce((s, x) => s + x.amountTiyn, 0n))}
+          </p>
+          <p className="text-xs">Включая ещё не проверенные операции.</p>
+        </div>
+      </section>
+      {!isAdmin && (
+        <section>
+          <h2 className="text-2xl font-semibold">
+            Декларировать оплату родителя
+          </h2>
+          <p className="my-3 text-sm">
+            Только зачисления через платформу. Возвращение в ту же группу не
+            сбрасывает комиссионный период. Для исправления суммы используйте
+            возврат и новую декларацию; исходная запись не редактируется.
+          </p>
+          {d.enrollments.length ? (
+            <FinanceForm
+              label="Записать оплату"
+              repeatable
+              body={{ action: "declare", reason: "PAYMENT_RECEIVED" }}
+              fields={[
+                {
+                  name: "enrollmentId",
+                  label: "Платформенное зачисление",
+                  options: d.enrollments.map((e) => ({
+                    value: e.id,
+                    label: `${e.application?.revision.title || "Группа"} · ${e.id.slice(0, 8)}`,
+                  })),
+                },
+                month,
+                amount,
+              ]}
+            />
+          ) : (
+            <p>Платформенных зачислений пока нет.</p>
+          )}
+        </section>
+      )}
+      <section>
+        <h2 className="text-2xl font-semibold">Декларации и корректировки</h2>
+        <p className="my-3">
+          Ожидают проверки: {pending}. Возврат привязан к исходной оплате и её
+          месяцу услуги.
+        </p>
+        {d.events.map((e) => (
+          <article
+            key={e.id}
+            data-event-id={e.id}
+            className="my-4 rounded-2xl border p-5"
+          >
+            <h3 className="font-semibold">
+              {e.kind === "PAYMENT"
+                ? "Оплата"
+                : e.kind === "REFUND"
+                  ? "Возврат"
+                  : "Сторно отклонённой декларации"}{" "}
+              · {e.serviceMonth} · {money(e.amountTiyn)}
+            </h3>
+            <p className="text-xs break-all">
+              Операция {e.id} · зачисление {e.enrollmentId}
+              {e.originalId ? ` · исходная операция ${e.originalId}` : ""}
+            </p>
+            <p>
+              {e.review
+                ? e.review.decision === "APPROVED"
+                  ? "Проверена"
+                  : "Отклонена, записано сторно"
+                : "Ожидает проверки"}
+            </p>
+            {isAdmin && !e.review && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <FinanceForm
+                  label="Подтвердить декларацию"
+                  body={{
+                    action: "review",
+                    eventId: e.id,
+                    decision: "APPROVED",
+                    reason: "VERIFIED",
+                  }}
+                />
+                <FinanceForm
+                  label="Отклонить декларацию"
+                  body={{
+                    action: "review",
+                    eventId: e.id,
+                    decision: "REJECTED",
+                  }}
+                  fields={[
+                    {
+                      name: "reason",
+                      label: "Причина",
+                      options: [
+                        { value: "NOT_CONFIRMED", label: "Не подтверждена" },
+                        {
+                          value: "DECLARATION_ERROR",
+                          label: "Ошибка декларации",
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </div>
+            )}
+            {!isAdmin &&
+              e.kind === "PAYMENT" &&
+              e.review?.decision === "APPROVED" && (
+                <details className="mt-3">
+                  <summary>Записать возврат / исправление</summary>
+                  <FinanceForm
+                    label="Записать возврат"
+                    repeatable
+                    body={{ action: "refund", originalId: e.id }}
+                    fields={[
+                      amount,
+                      {
+                        name: "reason",
+                        label: "Причина",
+                        options: [
+                          {
+                            value: "REFUND_TO_PARENT",
+                            label: "Возврат родителю",
+                          },
+                          {
+                            value: "DECLARATION_ERROR",
+                            label: "Исправление ошибочной суммы",
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                </details>
+              )}
+          </article>
+        ))}
+      </section>
+      <section>
+        <h2 className="text-2xl font-semibold">Предварительный расчёт</h2>
+        <p className="my-3 text-sm">
+          10% за первые 3 месяца с положительным нетто для стандартных связей.
+          Используется ставка и лимит, сохранённые при первом зачислении;
+          округление — один раз по итогу месяца.
+        </p>
+        {d.preview.map((l) => (
+          <div
+            key={l.relationshipId + l.serviceMonth}
+            className="my-2 rounded-xl border p-4"
+          >
+            <p>
+              {l.serviceMonth} · связь {l.relationshipId.slice(0, 8)} ·
+              комиссионный месяц {l.qualifyingPosition ?? "нет оплаты"} /{" "}
+              {l.monthLimit}
+            </p>
+            <p>
+              Нетто {money(l.netTiyn)} · комиссия {money(l.targetTiyn)} · ранее
+              выставлено {money(l.previousTiyn)} · разница {money(l.amountTiyn)}
+            </p>
+          </div>
+        ))}
+        {isAdmin && (
+          <>
+            <p>
+              Выпуск возможен после проверки всех деклараций. Уже выпущенная
+              ведомость и её строки не изменяются. Для последующих корректировок
+              укажите новый месяц выставления.
+            </p>
+            <FinanceForm
+              label="Выпустить ведомость"
+              repeatable
+              body={{ action: "issue", teacherId: d.owner.id }}
+              fields={[
+                {
+                  name: "billingMonth",
+                  label: "Месяц выставления",
+                  type: "month",
+                },
+              ]}
+            />
+          </>
+        )}
+      </section>
+      <section>
+        <h2 className="text-2xl font-semibold">
+          Ведомости и банковские переводы
+        </h2>
+        <p className="my-3 text-sm">
+          Одна консолидированная ведомость на месяц. Это внутренний документ, не
+          фискальный чек. Кредит автоматически засчитывается в старейший
+          непогашенный долг. Заявленный перевод не считается полученным до
+          подтверждения администратором.
+        </p>
+        {!isAdmin && (
+          <p className="rounded-xl bg-muted p-4 whitespace-pre-wrap">
+            {process.env.PLATFORM_BANK_PAYMENT_DETAILS ||
+              "Банковские реквизиты пока не настроены. Реальный перевод по тестовой ведомости не выполняйте."}
+          </p>
+        )}
+        {d.statements.map((s) => (
+          <article
+            key={s.id}
+            data-statement-id={s.id}
+            className="my-6 rounded-2xl border bg-white p-5"
+          >
+            <h3 className="text-xl font-bold">Ведомость {s.billingMonth}</h3>
+            <p className="text-xs break-all">{s.id}</p>
+            <p>
+              Выставлено: {money(s.amountTiyn)} · зачтено: {money(s.paidTiyn)} ·
+              к оплате: <strong>{money(s.dueTiyn)}</strong>
+            </p>
+            <p>
+              {s.cancelled
+                ? "Отменена"
+                : s.dueTiyn === 0n
+                  ? "Закрыта"
+                  : s.paidTiyn > 0n
+                    ? "Частично оплачена"
+                    : s.transfers.some((t) => !t.decision)
+                      ? "Перевод заявлен, ожидает подтверждения"
+                      : "Выставлена"}
+              {s.disputed ? " · Открыт спор" : ""}
+            </p>
+            <a
+              href={`/api/finance/export?id=${s.id}`}
+              className="text-primary underline"
+            >
+              Скачать внутреннюю ведомость CSV
+            </a>
+            <details className="my-3">
+              <summary>Неизменяемые строки и источники</summary>
+              {s.lines.map((l) => (
+                <div key={l.id} className="my-2 border-t py-2 text-sm">
+                  <p>
+                    {l.serviceMonth} · связь {l.relationshipId.slice(0, 8)} ·
+                    строка {money(l.amountTiyn)}
+                  </p>
+                  <p>
+                    Нетто {money(l.netTiyn)} · целевая комиссия{" "}
+                    {money(l.targetTiyn)} · ранее {money(l.previousTiyn)} ·
+                    ставка {l.rateBps} bps
+                  </p>
+                  <p className="break-all">
+                    Источники: {l.sources.map((x) => x.eventId).join(", ")}
+                  </p>
+                  {l.compensations.length > 0 && (
+                    <p>
+                      Отмена зафиксирована отдельной компенсирующей записью.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </details>
+            {!s.cancelled && !isAdmin && s.amountTiyn > 0n && (
+              <FinanceForm
+                label="Сообщить о банковском переводе"
+                repeatable
+                body={{ action: "report-transfer", statementId: s.id }}
+                fields={[
+                  amount,
+                  { name: "paymentDate", label: "Дата перевода", type: "date" },
+                ]}
+              />
+            )}
+            {s.transfers.map((t) => (
+              <div
+                key={t.id}
+                data-transfer-id={t.id}
+                className="my-4 rounded-xl bg-muted p-4"
+              >
+                <p>
+                  Заявлен перевод {money(t.amountTiyn)} от {t.paymentDate}:{" "}
+                  {t.decision
+                    ? t.decision.decision === "APPROVED"
+                      ? "Получение подтверждено"
+                      : "Отклонён"
+                    : "Ожидает подтверждения банка администратором"}
+                </p>
+                {isAdmin && !t.decision && (
+                  <>
+                    <FinanceForm
+                      label="Подтвердить поступление платформе"
+                      body={{
+                        action: "review-transfer",
+                        transferId: t.id,
+                        decision: "APPROVED",
+                        reason: "BANK_RECEIPT",
+                      }}
+                      fields={[
+                        {
+                          name: "bankReference",
+                          label:
+                            "Уникальный идентификатор банковского поступления (без персональных данных)",
+                        },
+                      ]}
+                    />
+                    <FinanceForm
+                      label="Отклонить сообщение о переводе"
+                      body={{
+                        action: "review-transfer",
+                        transferId: t.id,
+                        decision: "REJECTED",
+                        reason: "NOT_CONFIRMED",
+                        bankReference: "",
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+            ))}
+            {!s.cancelled && (
+              <div className="grid gap-3 md:grid-cols-2">
+                {!s.disputed ? (
+                  <FinanceForm
+                    label="Открыть спор"
+                    body={{
+                      action: "statement-action",
+                      statementId: s.id,
+                      kind: "DISPUTE",
+                      reason: "AMOUNT_DISAGREEMENT",
+                    }}
+                  />
+                ) : isAdmin ? (
+                  <FinanceForm
+                    label="Закрыть рассмотренный спор"
+                    body={{
+                      action: "statement-action",
+                      statementId: s.id,
+                      kind: "RESOLVE",
+                      reason: "REVIEW_COMPLETED",
+                    }}
+                  />
+                ) : null}
+                {isAdmin && (
+                  <details>
+                    <summary>Отмена с компенсирующими записями</summary>
+                    <p className="text-sm">
+                      Начисления будут заново доступны для следующей ведомости.
+                      Зачтённые средства вернутся в кредит. Отмена кредитовой
+                      ведомости с уже использованным кредитом запрещена.
+                    </p>
+                    <FinanceForm
+                      label="Отменить ведомость"
+                      body={{
+                        action: "statement-action",
+                        statementId: s.id,
+                        kind: "CANCEL",
+                      }}
+                      fields={[
+                        {
+                          name: "reason",
+                          label: "Причина",
+                          options: [
+                            {
+                              value: "DUPLICATE_STATEMENT",
+                              label: "Ошибочный выпуск",
+                            },
+                            { value: "WRONG_PERIOD", label: "Неверный период" },
+                          ],
+                        },
+                      ]}
+                    />
+                  </details>
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+    </main>
+  );
+}

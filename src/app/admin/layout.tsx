@@ -30,6 +30,7 @@ export default async function Layout({
           </Link>
         ))}
         <Link href="/account">Мой профиль</Link>
+        <Link href="/admin/finance">Финансы</Link>
       </nav>
       <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm">
         Административные данные конфиденциальны. MFA ещё не реализована;

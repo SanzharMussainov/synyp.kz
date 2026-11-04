@@ -21,6 +21,7 @@ export default async function Layout({
       >
         <Link href="/teacher">Мои группы</Link>
         <Link href="/teacher/applications">Заявки и участники</Link>
+        <Link href="/teacher/finance">Финансы</Link>
         <Link href="/teacher/groups/new">Создать группу</Link>
         <Link href="/account">Личные данные</Link>
         <Link href="/groups">Публичный каталог</Link>

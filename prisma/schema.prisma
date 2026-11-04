@@ -26,26 +26,30 @@ enum DeletionStatus {
 }
 
 model User {
-  id              String                    @id @default(uuid())
-  name            String
-  email           String                    @unique
-  emailVerified   Boolean                   @default(false)
-  image           String?
-  role            Role                      @default(PARENT)
-  phone           String?
-  city            String?
-  suspended       Boolean                   @default(false)
-  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime                  @updatedAt @db.Timestamptz(3)
-  sessions        Session[]
-  accounts        Account[]
-  consents        ConsentRecord[]
-  tokens          ActionToken[]
-  teacherProfile  TeacherProfile?
-  deletionRequest AccountDeletionRequest?
-  mfa             AdminMfaCredential?
-  groups          Group[]
-  relationships   ParentGroupRelationship[]
+  financeEvents     TuitionEvent[]
+  financeStatements FinanceStatement[]
+  financeRequests   FinanceRequest[]
+  financeCredits    FinanceCredit[]
+  id                String                    @id @default(uuid())
+  name              String
+  email             String                    @unique
+  emailVerified     Boolean                   @default(false)
+  image             String?
+  role              Role                      @default(PARENT)
+  phone             String?
+  city              String?
+  suspended         Boolean                   @default(false)
+  createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                  @updatedAt @db.Timestamptz(3)
+  sessions          Session[]
+  accounts          Account[]
+  consents          ConsentRecord[]
+  tokens            ActionToken[]
+  teacherProfile    TeacherProfile?
+  deletionRequest   AccountDeletionRequest?
+  mfa               AdminMfaCredential?
+  groups            Group[]
+  relationships     ParentGroupRelationship[]
 }
 
 model Session {
@@ -211,16 +215,18 @@ model Group {
 }
 
 model ParentGroupRelationship {
+  tuitionEvents        TuitionEvent[]
+  financeLines         FinanceLine[]
   applications         Application[]
-  id                   String        @id @default(uuid())
+  id                   String         @id @default(uuid())
   parentId             String
-  parent               User          @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  parent               User           @relation(fields: [parentId], references: [id], onDelete: Restrict)
   groupId              String
-  group                Group         @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group                Group          @relation(fields: [groupId], references: [id], onDelete: Restrict)
   // null до первого одобрения; после этого снимок не меняется при возвращении.
   commissionRateBps    Int?
   qualifyingMonthLimit Int?
-  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+  createdAt            DateTime       @default(now()) @db.Timestamptz(3)
   enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
@@ -358,6 +364,7 @@ model GroupSchedule {
 
 // Только учёт занятости для публичного чтения; создание/управление — этап 5.
 model Enrollment {
+  tuitionEvents      TuitionEvent[]
   applicationId      String?                 @unique
   application        Application?            @relation(fields: [applicationId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
   events             EnrollmentEvent[]
@@ -371,6 +378,7 @@ model Enrollment {
   endedAt            DateTime?               @db.Timestamptz(3)
 
   @@unique([applicationId, relationshipId])
+  @@unique([id, relationshipId])
   @@index([relationshipId, status])
 }
 
@@ -430,4 +438,208 @@ model CommissionPolicy {
   rateBps              Int      @default(1000)
   qualifyingMonthLimit Int      @default(3)
   updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+}
+
+enum TuitionKind {
+  PAYMENT
+  REFUND
+  REVERSAL
+}
+
+enum FinanceDecision {
+  APPROVED
+  REJECTED
+}
+
+enum StatementActionKind {
+  DISPUTE
+  RESOLVE
+  CANCEL
+}
+
+model TuitionEvent {
+  id             String                  @id @default(uuid())
+  teacherId      String
+  teacher        User                    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  relationshipId String
+  relationship   ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  enrollmentId   String
+  enrollment     Enrollment              @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
+  serviceMonth   String                  @db.VarChar(7)
+  kind           TuitionKind
+  amountTiyn     BigInt
+  originalId     String?
+  original       TuitionEvent?           @relation("TuitionOriginal", fields: [originalId], references: [id], onDelete: Restrict)
+  corrections    TuitionEvent[]          @relation("TuitionOriginal")
+  reason         String
+  createdAt      DateTime                @default(now()) @db.Timestamptz(3)
+  review         TuitionReview?
+  sources        FinanceLineSource[]
+
+  @@index([teacherId, serviceMonth])
+  @@index([originalId])
+  @@index([relationshipId, serviceMonth])
+}
+
+model TuitionReview {
+  id        String          @id @default(uuid())
+  eventId   String          @unique
+  event     TuitionEvent    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  actorId   String
+  decision  FinanceDecision
+  reason    String
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+}
+
+model FinanceRequest {
+  id          String   @id @default(uuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  requestId   String
+  fingerprint String
+  resultId    String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([actorId, requestId])
+}
+
+model FinanceStatement {
+  id           String                   @id @default(uuid())
+  teacherId    String
+  teacher      User                     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  billingMonth String                   @db.VarChar(7)
+  amountTiyn   BigInt
+  issuedBy     String
+  createdAt    DateTime                 @default(now()) @db.Timestamptz(3)
+  lines        FinanceLine[]
+  actions      FinanceStatementAction[]
+  transfers    FinanceTransfer[]
+  credits      FinanceCredit[]
+  allocations  FinanceAllocation[]
+
+  @@unique([teacherId, billingMonth])
+}
+
+model FinanceLine {
+  id                 String                  @id @default(uuid())
+  statementId        String
+  statement          FinanceStatement        @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  relationshipId     String
+  relationship       ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  serviceMonth       String                  @db.VarChar(7)
+  netTiyn            BigInt
+  targetTiyn         BigInt
+  previousTiyn       BigInt
+  amountTiyn         BigInt
+  rateBps            Int
+  monthLimit         Int
+  qualifyingPosition Int?
+  sources            FinanceLineSource[]
+  compensations      FinanceCompensation[]
+
+  @@unique([statementId, relationshipId, serviceMonth])
+}
+
+model FinanceLineSource {
+  lineId  String
+  line    FinanceLine  @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  eventId String
+  event   TuitionEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@id([lineId, eventId])
+}
+
+model FinanceStatementAction {
+  id              String                  @id @default(uuid())
+  statementId     String
+  statement       FinanceStatement        @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  kind            StatementActionKind
+  actorId         String
+  reason          String
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  compensations   FinanceCompensation[]
+  credits         FinanceCredit[]
+  creditReversals FinanceCreditReversal[]
+
+  @@index([statementId, createdAt])
+}
+
+model FinanceCompensation {
+  id         String                 @id @default(uuid())
+  lineId     String                 @unique
+  line       FinanceLine            @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  actionId   String
+  action     FinanceStatementAction @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  amountTiyn BigInt
+}
+
+model FinanceTransfer {
+  id          String                   @id @default(uuid())
+  statementId String
+  statement   FinanceStatement         @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  amountTiyn  BigInt
+  paymentDate String                   @db.VarChar(10)
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  decision    FinanceTransferDecision?
+  receipt     FinanceReceipt?
+}
+
+model FinanceTransferDecision {
+  id         String          @id @default(uuid())
+  transferId String          @unique
+  transfer   FinanceTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  decision   FinanceDecision
+  actorId    String
+  reason     String
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+}
+
+model FinanceReceipt {
+  id            String          @id @default(uuid())
+  transferId    String          @unique
+  transfer      FinanceTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  bankReference String          @unique
+  amountTiyn    BigInt
+  actorId       String
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  credit        FinanceCredit?
+}
+
+model FinanceCredit {
+  id          String                  @id @default(uuid())
+  teacherId   String
+  teacher     User                    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  amountTiyn  BigInt
+  receiptId   String?                 @unique
+  receipt     FinanceReceipt?         @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  statementId String?                 @unique
+  statement   FinanceStatement?       @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  actionId    String?                 @unique
+  action      FinanceStatementAction? @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  allocations FinanceAllocation[]
+  reversal    FinanceCreditReversal?
+
+  @@index([teacherId, createdAt])
+}
+
+model FinanceCreditReversal {
+  id         String                 @id @default(uuid())
+  creditId   String                 @unique
+  credit     FinanceCredit          @relation(fields: [creditId], references: [id], onDelete: Restrict)
+  actionId   String
+  action     FinanceStatementAction @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  amountTiyn BigInt
+}
+
+model FinanceAllocation {
+  id          String           @id @default(uuid())
+  creditId    String
+  credit      FinanceCredit    @relation(fields: [creditId], references: [id], onDelete: Restrict)
+  statementId String
+  statement   FinanceStatement @relation(fields: [statementId], references: [id], onDelete: Restrict)
+  amountTiyn  BigInt
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([creditId, statementId])
 }

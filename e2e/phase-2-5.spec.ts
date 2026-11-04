@@ -882,3 +882,65 @@ test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
     /noindex/,
   );
 });
+
+test("FIN01 декларация → проверка → ведомость → подтверждение перевода и кредит", async ({
+  page,
+}) => {
+  async function submit(label: string, fields: Record<string, string> = {}) {
+    const button = page.getByRole("button", { name: label, exact: true });
+    const form = page.locator("form").filter({ has: button });
+    for (const [name, value] of Object.entries(fields)) {
+      const field = form.locator('[name="' + name + '"]');
+      if (name === "enrollmentId") await field.selectOption({ index: 1 });
+      else await field.fill(value);
+    }
+    await form.getByRole("checkbox").check();
+    const response = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && r.url().endsWith("/api/finance"),
+    );
+    await button.click();
+    expect((await response).status()).toBe(200);
+  }
+  const owner = await db.user.findUniqueOrThrow({
+    where: { email: teacher },
+    select: { id: true },
+  });
+  const adminPath = "/admin/finance?teacher=" + owner.id;
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  await submit("Записать оплату", {
+    enrollmentId: "first",
+    serviceMonth: "2027-02",
+    amountKzt: "25000",
+  });
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit("Подтвердить декларацию");
+  await page.reload();
+  await submit("Выпустить ведомость", { billingMonth: "2027-02" });
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  const bill = page.locator("[data-statement-id]");
+  await expect(bill.locator("strong").first()).toHaveText("2 500,00 ₸");
+  await submit("Сообщить о банковском переводе", {
+    paymentDate: "2027-02-28",
+    amountKzt: "3000",
+  });
+  await expect(bill).toContainText("ожидает подтверждения");
+  await expect(bill.locator("strong").first()).toHaveText("2 500,00 ₸");
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit("Подтвердить поступление платформе", {
+    bankReference: "SYNTHETIC-E2E-0001",
+  });
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  await expect(page.getByTestId("finance-credit")).toHaveText("500,00 ₸");
+  await expect(bill.locator("strong").first()).toHaveText("0,00 ₸");
+  const csv = await page.request.get(
+    (await bill.getByRole("link", { name: /CSV/ }).getAttribute("href"))!,
+  );
+  expect(csv.status()).toBe(200);
+  expect(await csv.text()).toContain('"250000"');
+});

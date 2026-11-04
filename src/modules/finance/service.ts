@@ -1,0 +1,563 @@
+import { createHash } from "node:crypto";
+import { db } from "@/lib/db";
+import { Prisma } from "@/generated/prisma/client";
+import { requireUser } from "@/modules/auth/service";
+import { DomainError } from "@/modules/auth/errors";
+import { financeSchema } from "./validation";
+import { calculate } from "./calculation";
+type Tx = Prisma.TransactionClient;
+const conflict = (m = "Финансовые данные изменились. Обновите страницу.") =>
+  new DomainError(409, m);
+async function calculation(tx: Tx, teacherId: string) {
+  const events = await tx.tuitionEvent.findMany({
+    where: { teacherId },
+    include: { review: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const terms = await tx.parentGroupRelationship.findMany({
+    where: { group: { teacherId } },
+  });
+  const targets = calculate(events, terms);
+  const previous = await tx.financeLine.findMany({
+    where: { statement: { teacherId } },
+    include: { compensations: true },
+  });
+  return {
+    events,
+    lines: targets.map((a) => {
+      const billed = previous
+        .filter(
+          (p) =>
+            p.relationshipId === a.relationshipId &&
+            p.serviceMonth === a.serviceMonth,
+        )
+        .reduce(
+          (s, p) =>
+            s +
+            p.amountTiyn +
+            p.compensations.reduce((v, c) => v + c.amountTiyn, 0n),
+          0n,
+        );
+      return { ...a, previousTiyn: billed, amountTiyn: a.targetTiyn - billed };
+    }),
+  };
+}
+async function settle(tx: Tx, teacherId: string) {
+  const statements = await tx.financeStatement.findMany({
+    where: { teacherId, amountTiyn: { gt: 0 } },
+    include: { actions: true, allocations: true },
+    orderBy: [{ billingMonth: "asc" }, { id: "asc" }],
+  });
+  const credits = await tx.financeCredit.findMany({
+    where: { teacherId },
+    include: { allocations: true, reversal: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  for (const credit of credits) {
+    let available =
+      credit.amountTiyn -
+      credit.allocations.reduce((s, a) => s + a.amountTiyn, 0n) -
+      (credit.reversal?.amountTiyn || 0n);
+    for (const statement of statements) {
+      if (available <= 0n) break;
+      if (statement.actions.some((a) => a.kind === "CANCEL")) continue;
+      const due =
+        statement.amountTiyn -
+        statement.allocations.reduce((s, a) => s + a.amountTiyn, 0n);
+      if (due <= 0n) continue;
+      const used = due < available ? due : available;
+      const entry = await tx.financeAllocation.create({
+        data: {
+          creditId: credit.id,
+          statementId: statement.id,
+          amountTiyn: used,
+        },
+      });
+      statement.allocations.push(entry);
+      available -= used;
+    }
+  }
+}
+export async function financeCommand(headers: Headers, input: unknown) {
+  const actor = await requireUser(headers, ["TEACHER", "ADMIN"]),
+    c = financeSchema.parse(input);
+  const adminAction =
+    ["review", "issue", "review-transfer"].includes(c.action) ||
+    (c.action === "statement-action" && c.kind !== "DISPUTE");
+  if (adminAction && actor.role !== "ADMIN")
+    throw new DomainError(403, "Требуется администратор.");
+  if (
+    ["declare", "refund", "report-transfer"].includes(c.action) &&
+    actor.role !== "TEACHER"
+  )
+    throw new DomainError(403, "Декларацию подаёт преподаватель.");
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(c).sort(([a], [b]) => a.localeCompare(b)),
+        ),
+      ),
+    )
+    .digest("hex");
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        const users = await tx.$queryRaw<
+          { role: string }[]
+        >`SELECT "role" FROM "User" WHERE "id"=${actor.id} AND "suspended"=false AND "emailVerified"=true FOR SHARE`;
+        if (users[0]?.role !== actor.role)
+          throw new DomainError(403, "Доступ запрещён.");
+        // Actor idempotency serialisation is taken before the teacher settlement lock.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"finance-request:" + actor.id},0))`;
+        const replay = await tx.financeRequest.findUnique({
+          where: {
+            actorId_requestId: { actorId: actor.id, requestId: c.requestId },
+          },
+        });
+        if (replay) {
+          if (replay.fingerprint !== fingerprint)
+            throw conflict("Ключ запроса уже использован с другими данными.");
+          return { id: replay.resultId };
+        }
+        let teacherId: string | undefined;
+        if (c.action === "declare") {
+          const e = await tx.enrollment.findUnique({
+            where: { id: c.enrollmentId },
+            include: {
+              relationship: { include: { group: true } },
+              application: true,
+            },
+          });
+          if (
+            e?.application?.status === "APPROVED" &&
+            e.relationship.commissionRateBps !== null
+          )
+            teacherId = e.relationship.group.teacherId;
+        } else if (c.action === "refund" || c.action === "review") {
+          const e = await tx.tuitionEvent.findUnique({
+            where: { id: c.action === "refund" ? c.originalId : c.eventId },
+          });
+          teacherId = e?.teacherId;
+        } else if (c.action === "issue") teacherId = c.teacherId;
+        else if (c.action === "review-transfer")
+          teacherId = (
+            await tx.financeTransfer.findUnique({
+              where: { id: c.transferId },
+              include: { statement: true },
+            })
+          )?.statement.teacherId;
+        else
+          teacherId = (
+            await tx.financeStatement.findUnique({
+              where: { id: c.statementId },
+            })
+          )?.teacherId;
+        if (!teacherId || (actor.role === "TEACHER" && teacherId !== actor.id))
+          throw new DomainError(404, "Финансовая запись не найдена.");
+        const teacherRows = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT "id" FROM "User" WHERE "id"=${teacherId} AND "role"='TEACHER' FOR SHARE`;
+        if (!teacherRows.length)
+          throw new DomainError(404, "Преподаватель не найден.");
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"finance-teacher:" + teacherId},0))`;
+        let resultId = "";
+        if (c.action === "declare") {
+          const e = await tx.enrollment.findUniqueOrThrow({
+            where: { id: c.enrollmentId },
+            include: { relationship: true },
+          });
+          await tx.$queryRaw`SELECT "id" FROM "ParentGroupRelationship" WHERE "id"=${e.relationshipId} FOR UPDATE`;
+          resultId = (
+            await tx.tuitionEvent.create({
+              data: {
+                teacherId,
+                relationshipId: e.relationshipId,
+                enrollmentId: e.id,
+                serviceMonth: c.serviceMonth,
+                kind: "PAYMENT",
+                amountTiyn: BigInt(c.amountKzt),
+                reason: c.reason,
+              },
+            })
+          ).id;
+        } else if (c.action === "refund") {
+          const original = await tx.tuitionEvent.findUniqueOrThrow({
+            where: { id: c.originalId },
+            include: {
+              review: true,
+              corrections: { include: { corrections: true } },
+            },
+          });
+          if (
+            original.kind !== "PAYMENT" ||
+            original.review?.decision !== "APPROVED"
+          )
+            throw conflict("Возврат возможен только по проверенной оплате.");
+          const refunded = original.corrections
+            .filter((e) => e.kind === "REFUND")
+            .reduce(
+              (s, e) =>
+                s +
+                e.amountTiyn -
+                e.corrections
+                  .filter((r) => r.kind === "REVERSAL")
+                  .reduce((v, r) => v + r.amountTiyn, 0n),
+              0n,
+            );
+          if (BigInt(c.amountKzt) > original.amountTiyn - refunded)
+            throw conflict(
+              "Возврат превышает невозвращённую сумму (включая ожидающие возвраты).",
+            );
+          resultId = (
+            await tx.tuitionEvent.create({
+              data: {
+                teacherId,
+                relationshipId: original.relationshipId,
+                enrollmentId: original.enrollmentId,
+                serviceMonth: original.serviceMonth,
+                kind: "REFUND",
+                originalId: original.id,
+                amountTiyn: BigInt(c.amountKzt),
+                reason: c.reason,
+              },
+            })
+          ).id;
+        } else if (c.action === "review") {
+          const e = await tx.tuitionEvent.findUniqueOrThrow({
+            where: { id: c.eventId },
+            include: { review: true },
+          });
+          if (e.review || e.kind === "REVERSAL")
+            throw conflict("Декларация уже проверена.");
+          if (c.decision === "APPROVED" && c.reason !== "VERIFIED")
+            throw new DomainError(400, "Подтвердите проверку декларации.");
+          if (c.decision === "REJECTED" && c.reason === "VERIFIED")
+            throw new DomainError(400, "Укажите причину отклонения.");
+          await tx.tuitionReview.create({
+            data: {
+              eventId: e.id,
+              actorId: actor.id,
+              decision: c.decision,
+              reason: c.reason,
+            },
+          });
+          if (c.decision === "REJECTED")
+            await tx.tuitionEvent.create({
+              data: {
+                teacherId,
+                relationshipId: e.relationshipId,
+                enrollmentId: e.enrollmentId,
+                serviceMonth: e.serviceMonth,
+                kind: "REVERSAL",
+                originalId: e.id,
+                amountTiyn: e.amountTiyn,
+                reason: c.reason,
+                review: {
+                  create: {
+                    actorId: actor.id,
+                    decision: "APPROVED",
+                    reason: "AUTOMATIC_REVERSAL",
+                  },
+                },
+              },
+            });
+          resultId = e.id;
+        } else if (c.action === "issue") {
+          const latest = await tx.financeStatement.findFirst({
+            where: { teacherId },
+            orderBy: { billingMonth: "desc" },
+          });
+          if (latest && c.billingMonth <= latest.billingMonth)
+            throw conflict(
+              "Одна ведомость в месяц; корректировки выпускаются в следующем месяце.",
+            );
+          const calc = await calculation(tx, teacherId);
+          if (calc.events.some((e) => !e.review))
+            throw conflict(
+              "Сначала проверьте все декларации и возвраты преподавателя.",
+            );
+          const changed = calc.lines.filter((l) => l.amountTiyn !== 0n);
+          if (!changed.length)
+            throw conflict("Нет новых начислений или корректировок.");
+          const total = changed.reduce((s, l) => s + l.amountTiyn, 0n);
+          const statement = await tx.financeStatement.create({
+            data: {
+              teacherId,
+              billingMonth: c.billingMonth,
+              amountTiyn: total,
+              issuedBy: actor.id,
+            },
+          });
+          for (const l of changed)
+            await tx.financeLine.create({
+              data: {
+                statementId: statement.id,
+                relationshipId: l.relationshipId,
+                serviceMonth: l.serviceMonth,
+                netTiyn: l.netTiyn,
+                targetTiyn: l.targetTiyn,
+                previousTiyn: l.previousTiyn,
+                amountTiyn: l.amountTiyn,
+                rateBps: l.rateBps,
+                monthLimit: l.monthLimit,
+                qualifyingPosition: l.qualifyingPosition,
+                sources: { create: l.eventIds.map((eventId) => ({ eventId })) },
+              },
+            });
+          if (total < 0n)
+            await tx.financeCredit.create({
+              data: {
+                teacherId,
+                statementId: statement.id,
+                amountTiyn: -total,
+              },
+            });
+          await settle(tx, teacherId);
+          resultId = statement.id;
+        } else if (c.action === "report-transfer") {
+          const s = await tx.financeStatement.findUniqueOrThrow({
+            where: { id: c.statementId },
+            include: { actions: true },
+          });
+          if (s.amountTiyn <= 0n || s.actions.some((a) => a.kind === "CANCEL"))
+            throw conflict("По этой ведомости перевод не принимается.");
+          resultId = (
+            await tx.financeTransfer.create({
+              data: {
+                statementId: s.id,
+                amountTiyn: BigInt(c.amountKzt),
+                paymentDate: c.paymentDate,
+              },
+            })
+          ).id;
+        } else if (c.action === "review-transfer") {
+          const transfer = await tx.financeTransfer.findUniqueOrThrow({
+            where: { id: c.transferId },
+            include: {
+              decision: true,
+              statement: { include: { actions: true } },
+            },
+          });
+          if (transfer.decision) throw conflict("Перевод уже рассмотрен.");
+          if (c.decision === "APPROVED") {
+            if (c.bankReference.length < 6 || c.reason !== "BANK_RECEIPT")
+              throw new DomainError(
+                400,
+                "Укажите уникальный идентификатор фактического банковского поступления.",
+              );
+            if (transfer.statement.actions.some((a) => a.kind === "CANCEL"))
+              throw conflict(
+                "Ведомость отменена. Уточните назначение платежа.",
+              );
+            const receipt = await tx.financeReceipt.create({
+              data: {
+                transferId: transfer.id,
+                bankReference: c.bankReference,
+                amountTiyn: transfer.amountTiyn,
+                actorId: actor.id,
+              },
+            });
+            await tx.financeCredit.create({
+              data: {
+                teacherId,
+                receiptId: receipt.id,
+                amountTiyn: receipt.amountTiyn,
+              },
+            });
+          } else if (c.reason !== "NOT_CONFIRMED")
+            throw new DomainError(400, "Укажите причину отказа.");
+          await tx.financeTransferDecision.create({
+            data: {
+              transferId: transfer.id,
+              decision: c.decision,
+              actorId: actor.id,
+              reason: c.reason,
+            },
+          });
+          await settle(tx, teacherId);
+          resultId = transfer.id;
+        } else {
+          const s = await tx.financeStatement.findUniqueOrThrow({
+            where: { id: c.statementId },
+            include: {
+              actions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+              lines: true,
+              allocations: true,
+              credits: { include: { allocations: true } },
+            },
+          });
+          if (s.actions.some((a) => a.kind === "CANCEL"))
+            throw conflict("Ведомость отменена.");
+          const disputed =
+            s.actions.find((a) => a.kind === "DISPUTE" || a.kind === "RESOLVE")
+              ?.kind === "DISPUTE";
+          if (
+            c.kind === "DISPUTE" &&
+            (disputed || c.reason !== "AMOUNT_DISAGREEMENT")
+          )
+            throw conflict("Спор уже открыт или причина неверна.");
+          if (
+            c.kind === "RESOLVE" &&
+            (!disputed || c.reason !== "REVIEW_COMPLETED")
+          )
+            throw conflict("Нет открытого спора.");
+          if (
+            c.kind === "CANCEL" &&
+            !["DUPLICATE_STATEMENT", "WRONG_PERIOD"].includes(c.reason)
+          )
+            throw new DomainError(400, "Укажите причину отмены ведомости.");
+          if (
+            c.kind === "CANCEL" &&
+            s.credits.some((x) => x.allocations.length)
+          )
+            throw conflict(
+              "Кредит этой ведомости уже использован. Нужна корректировка деклараций в новой ведомости.",
+            );
+          const action = await tx.financeStatementAction.create({
+            data: {
+              statementId: s.id,
+              actorId: actor.id,
+              kind: c.kind,
+              reason: c.reason,
+            },
+          });
+          if (c.kind === "CANCEL") {
+            for (const line of s.lines)
+              await tx.financeCompensation.create({
+                data: {
+                  lineId: line.id,
+                  actionId: action.id,
+                  amountTiyn: -line.amountTiyn,
+                },
+              });
+            for (const credit of s.credits)
+              await tx.financeCreditReversal.create({
+                data: {
+                  creditId: credit.id,
+                  actionId: action.id,
+                  amountTiyn: credit.amountTiyn,
+                },
+              });
+            const paid = s.allocations.reduce((v, a) => v + a.amountTiyn, 0n);
+            if (paid > 0n)
+              await tx.financeCredit.create({
+                data: { teacherId, actionId: action.id, amountTiyn: paid },
+              });
+            await settle(tx, teacherId);
+          }
+          resultId = action.id;
+        }
+        await tx.auditEvent.create({
+          data: {
+            actorId: actor.id,
+            targetId: resultId,
+            action: `finance.${c.action}${"reason" in c ? "." + c.reason : ""}`,
+          },
+        });
+        await tx.financeRequest.create({
+          data: {
+            actorId: actor.id,
+            requestId: c.requestId,
+            fingerprint,
+            resultId,
+          },
+        });
+        return { id: resultId };
+      },
+      { timeout: 30000 },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      ["P2002", "P2034"].includes(error.code)
+    )
+      throw conflict(
+        "Повторный перевод, запрос или конфликт изменения данных.",
+      );
+    throw error;
+  }
+}
+export async function financeData(headers: Headers, teacherId?: string) {
+  const user = await requireUser(headers, ["TEACHER", "ADMIN"]);
+  if (user.role === "TEACHER" && teacherId && teacherId !== user.id)
+    throw new DomainError(403, "Доступ запрещён.");
+  const id = user.role === "TEACHER" ? user.id : teacherId;
+  if (!id)
+    return {
+      kind: "teachers" as const,
+      items: await db.user.findMany({
+        where: { role: "TEACHER" },
+        select: { id: true, name: true },
+        orderBy: { createdAt: "desc" },
+      }),
+    };
+  const owner = await db.user.findFirst({
+    where: { id, role: "TEACHER" },
+    select: { id: true, name: true },
+  });
+  if (!owner) throw new DomainError(404, "Преподаватель не найден.");
+  return db.$transaction(
+    async (tx) => {
+      const calc = await calculation(tx, id);
+      const statements = await tx.financeStatement.findMany({
+        where: { teacherId: id },
+        include: {
+          lines: { include: { sources: true, compensations: true } },
+          actions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+          allocations: true,
+          transfers: { include: { decision: true, receipt: true } },
+        },
+        orderBy: { billingMonth: "desc" },
+      });
+      const credits = await tx.financeCredit.findMany({
+        where: { teacherId: id },
+        include: { allocations: true, reversal: true },
+      });
+      const balance = credits.reduce(
+        (s, c) =>
+          s +
+          c.amountTiyn -
+          c.allocations.reduce((v, a) => v + a.amountTiyn, 0n) -
+          (c.reversal?.amountTiyn || 0n),
+        0n,
+      );
+      const enrollments = await tx.enrollment.findMany({
+        where: {
+          relationship: { group: { teacherId: id } },
+          application: { status: "APPROVED" },
+        },
+        select: {
+          id: true,
+          relationshipId: true,
+          application: { select: { revision: { select: { title: true } } } },
+        },
+        orderBy: { startedAt: "desc" },
+      });
+      return {
+        kind: "finance" as const,
+        owner,
+        role: user.role,
+        events: calc.events,
+        preview: calc.lines,
+        creditTiyn: balance,
+        enrollments,
+        statements: statements.map((s) => {
+          const cancelled = s.actions.some((a) => a.kind === "CANCEL"),
+            paid = s.allocations.reduce((v, a) => v + a.amountTiyn, 0n);
+          return {
+            ...s,
+            paidTiyn: paid,
+            dueTiyn: cancelled || s.amountTiyn <= 0n ? 0n : s.amountTiyn - paid,
+            disputed:
+              s.actions.find(
+                (a) => a.kind === "DISPUTE" || a.kind === "RESOLVE",
+              )?.kind === "DISPUTE",
+            cancelled,
+          };
+        }),
+      };
+    },
+    { isolationLevel: "RepeatableRead", timeout: 30000 },
+  );
+}
