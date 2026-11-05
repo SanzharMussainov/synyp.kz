@@ -40,7 +40,7 @@
 
 Дополнительные завершённые проверки:
 
-- `$env:POSTGRES_PASSWORD='[удалено]'; docker compose up --build -d` — код 0, образ собран, приложение и PostgreSQL запущены.
+- `$env:POSTGRES_PASSWORD='[удалённый локальный пароль]'; docker compose up --build -d` — код 0, образ собран, приложение и PostgreSQL запущены.
 - `docker compose ps` с тем же окружением — оба контейнера `healthy`; приложение опубликовано только на 127.0.0.1:3000, порт PostgreSQL на хост не опубликован.
 - `docker compose exec -T db pg_isready -U toptap_dev -d toptap_dev` — код 0, accepting connections.
 - `npm run test:smoke` против Docker на порту 3000 — код 0.
