@@ -135,6 +135,13 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
           <dt className="sr-only">Расписание</dt>
           <dd>
             {scheduleText(g.schedule)}
+            <span className="block text-xs">
+              Занятий в неделю: {g.schedule.length} · длительность:{" "}
+              {[
+                ...new Set(g.schedule.map((s) => s.endMinute - s.startMinute)),
+              ].join(" / ")}{" "}
+              мин.
+            </span>
             <span className="block text-xs text-muted-foreground">
               {g.timezone}
             </span>
@@ -152,6 +159,11 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
       </dl>
       <div className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t pt-5">
         <p className="text-xl font-bold">
+          {g.lessonPriceTiyn && (
+            <span className="block text-sm">
+              {priceText(g.lessonPriceTiyn)} за занятие
+            </span>
+          )}
           {priceText(g.monthlyPriceTiyn)}
           <span className="ml-1 text-xs font-normal text-muted-foreground">
             / месяц

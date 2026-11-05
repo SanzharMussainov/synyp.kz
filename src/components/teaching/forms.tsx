@@ -76,6 +76,7 @@ export function GroupEditor({
       teachingLanguage: text("teachingLanguage"),
       timezone: text("timezone"),
       startDate: text("startDate"),
+      lessonPrice: text("lessonPrice") || undefined,
       monthlyPrice: text("monthlyPrice"),
       capacity: Number(f.get("capacity")),
       schedule: slots,
@@ -236,6 +237,16 @@ export function GroupEditor({
               min="2020-01-01"
               max="2100-12-31"
               required
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Стоимость одного занятия, ₸
+            <input
+              name="lessonPrice"
+              className={field}
+              defaultValue={initial?.lessonPrice}
+              inputMode="decimal"
+              pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
             />
           </label>
           <label className="text-sm font-medium">

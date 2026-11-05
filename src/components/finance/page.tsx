@@ -48,6 +48,16 @@ export async function FinancePage({
     );
   const isAdmin = role === "ADMIN",
     pending = d.events.filter((e) => !e.review).length;
+  const weekly = d.enrollments.filter(
+    (e) =>
+      d.terms.find((t) => t.id === e.relationshipId)?.tariff ===
+      "ONE_WEEK_LESSON_VALUE",
+  );
+  const legacy = d.enrollments.filter(
+    (e) =>
+      d.terms.find((t) => t.id === e.relationshipId)?.tariff ===
+      "LEGACY_THREE_MONTH_PERCENT",
+  );
   return (
     <main id="main" className="space-y-8">
       <h1 className="text-3xl font-bold">Финансы · {d.owner.name}</h1>
@@ -77,6 +87,131 @@ export async function FinancePage({
           <p className="text-xs">Включая ещё не проверенные операции.</p>
         </div>
       </section>
+      <section>
+        <h2 className="text-2xl font-semibold">Первая комиссионная неделя</h2>
+        <p>
+          Комиссия Synyp — стоимость первой недели фактически проведённых и
+          оплаченных занятий каждого ученика, которого привела платформа.
+          Оплачивается один раз.
+        </p>
+        <p>
+          Три занятия по 3 000 ₸ в понедельник, среду и пятницу дают комиссию 9
+          000 ₸. Со второй недели дополнительных начислений за этого ученика
+          нет.
+        </p>
+        {!isAdmin && weekly.length > 0 && (
+          <FinanceForm
+            label="Записать занятие"
+            repeatable
+            body={{ action: "lesson" }}
+            fields={[
+              {
+                name: "enrollmentId",
+                label: "Зачисление",
+                options: weekly.map((e) => ({
+                  value: e.id,
+                  label:
+                    (e.application?.revision.title || "Группа") +
+                    " · " +
+                    e.id.slice(0, 8),
+                })),
+              },
+              {
+                name: "localDate",
+                label: "Дата занятия в часовом поясе группы",
+                type: "date",
+              },
+              { name: "startTime", label: "Время начала (ЧЧ:ММ)" },
+              {
+                name: "priceBasis",
+                label: "Основание цены",
+                options: [
+                  { value: "ENROLLMENT_TERMS", label: "Условия зачисления" },
+                  {
+                    value: "WRITTEN_AGREEMENT",
+                    label:
+                      "Письменное соглашение с родителем, доступно для проверки",
+                  },
+                ],
+              },
+              amount,
+              {
+                name: "status",
+                label: "Состояние занятия",
+                options: [
+                  { value: "PAID", label: "Проведено и оплачено" },
+                  { value: "UNPAID", label: "Проведено, оплата ожидается" },
+                  { value: "CANCELLED", label: "Отменено" },
+                ],
+              },
+            ]}
+          />
+        )}
+        {d.terms
+          .filter((t) => t.tariff === "ONE_WEEK_LESSON_VALUE")
+          .map((t) => (
+            <div key={t.id} className="my-4">
+              <strong>Связь {t.id.slice(0, 8)}</strong>
+              <p>
+                {t.weekStart
+                  ? "Начало недели: " + t.weekStart.toISOString().slice(0, 10)
+                  : "Первая оплата ожидает подтверждения"}{" "}
+                · {t.agreedTimezone}
+              </p>
+              {d.weeklyEstimates.has(t.id) && (
+                <p>
+                  По {d.weeklyEstimates.get(t.id)!.end} включительно ·
+                  предварительно{" "}
+                  {money(d.weeklyEstimates.get(t.id)!.preliminary)} ·
+                  подтверждено {money(d.weeklyEstimates.get(t.id)!.confirmed)}
+                  {isAdmin && d.weeklyEstimates.get(t.id)!.confirmed === 0n && (
+                    <strong>
+                      {" "}
+                      · Полный возврат недели требует проверки администратора.
+                    </strong>
+                  )}
+                </p>
+              )}
+              {d.lessons
+                .filter((l) => l.relationshipId === t.id)
+                .map((l) => (
+                  <div key={l.id}>
+                    {l.localDate.toISOString().slice(0, 10)} ·{" "}
+                    {money(l.priceTiyn)} ·{" "}
+                    {l.conducted ? "Проведено" : "Отменено"} ·{" "}
+                    {l.priceSource === "AGREED_OVERRIDE"
+                      ? "Индивидуальная цена"
+                      : "Цена при зачислении"}
+                    {d.events
+                      .filter(
+                        (e) => e.lessonId === l.id && e.kind !== "REVERSAL",
+                      )
+                      .map((e) => (
+                        <p key={e.id}>
+                          {e.kind === "REFUND" ? "Возврат" : "Оплата"}{" "}
+                          {money(e.amountTiyn)} ·{" "}
+                          {e.review
+                            ? e.review.decision === "APPROVED"
+                              ? "Подтверждено"
+                              : "Отклонено"
+                            : "На проверке"}
+                        </p>
+                      ))}
+                    {!isAdmin &&
+                      l.conducted &&
+                      !d.events.some(
+                        (e) => e.lessonId === l.id && e.kind === "PAYMENT",
+                      ) && (
+                        <FinanceForm
+                          label="Подтвердить получение оплаты"
+                          body={{ action: "pay-lesson", lessonId: l.id }}
+                        />
+                      )}
+                  </div>
+                ))}
+            </div>
+          ))}
+      </section>
       {!isAdmin && (
         <section>
           <h2 className="text-2xl font-semibold">
@@ -87,7 +222,7 @@ export async function FinancePage({
             сбрасывает комиссионный период. Для исправления суммы используйте
             возврат и новую декларацию; исходная запись не редактируется.
           </p>
-          {d.enrollments.length ? (
+          {legacy.length ? (
             <FinanceForm
               label="Записать оплату"
               repeatable
@@ -96,7 +231,7 @@ export async function FinancePage({
                 {
                   name: "enrollmentId",
                   label: "Платформенное зачисление",
-                  options: d.enrollments.map((e) => ({
+                  options: legacy.map((e) => ({
                     value: e.id,
                     label: `${e.application?.revision.title || "Группа"} · ${e.id.slice(0, 8)}`,
                   })),
@@ -132,6 +267,10 @@ export async function FinancePage({
             </h3>
             <p className="text-xs break-all">
               Операция {e.id} · зачисление {e.enrollmentId}
+              {e.lessonId &&
+                d.lessons.find((l) => l.id === e.lessonId)?.priceSource ===
+                  "AGREED_OVERRIDE" &&
+                " · Индивидуальная цена: сверьте письменное соглашение с родителем."}
               {e.originalId ? ` · исходная операция ${e.originalId}` : ""}
             </p>
             <p>
@@ -210,9 +349,8 @@ export async function FinancePage({
       <section>
         <h2 className="text-2xl font-semibold">Предварительный расчёт</h2>
         <p className="my-3 text-sm">
-          10% за первые 3 месяца с положительным нетто для стандартных связей.
-          Используется ставка и лимит, сохранённые при первом зачислении;
-          округление — один раз по итогу месяца.
+          Условия прежних зачислений сохранены. Подтверждённые начисления
+          преподавателя объединяются в одну месячную ведомость.
         </p>
         {d.preview.map((l) => (
           <div
@@ -221,8 +359,13 @@ export async function FinancePage({
           >
             <p>
               {l.serviceMonth} · связь {l.relationshipId.slice(0, 8)} ·
-              комиссионный месяц {l.qualifyingPosition ?? "нет оплаты"} /{" "}
-              {l.monthLimit}
+              {d.terms.find((t) => t.id === l.relationshipId)?.tariff ===
+              "ONE_WEEK_LESSON_VALUE"
+                ? "Комиссия первой недели"
+                : "Исторический тариф · месяц " +
+                  (l.qualifyingPosition ?? "—") +
+                  " / " +
+                  l.monthLimit}
             </p>
             <p>
               Нетто {money(l.netTiyn)} · комиссия {money(l.targetTiyn)} · ранее
@@ -309,7 +452,9 @@ export async function FinancePage({
                   <p>
                     Нетто {money(l.netTiyn)} · целевая комиссия{" "}
                     {money(l.targetTiyn)} · ранее {money(l.previousTiyn)} ·
-                    ставка {l.rateBps} bps
+                    {l.tariff === "ONE_WEEK_LESSON_VALUE"
+                      ? "Стоимость занятий первой недели"
+                      : "Историческая ставка " + l.rateBps + " bps"}
                   </p>
                   <p className="break-all">
                     Источники: {l.sources.map((x) => x.eventId).join(", ")}

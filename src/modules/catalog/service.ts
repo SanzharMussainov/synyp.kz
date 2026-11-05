@@ -29,6 +29,7 @@ export type PublicGroup = {
   timezone: string;
   startDate: Date;
   monthlyPriceTiyn: bigint;
+  lessonPriceTiyn: bigint | null;
   capacity: number;
   availableSeats: number;
   teacherSlug: string;
@@ -60,7 +61,7 @@ export function publicCte(realOnly = false) {
     s."slug" AS "subjectSlug", s."name" AS "subjectName", c."slug" AS "categorySlug", c."name" AS "categoryName",
     l."slug" AS "levelSlug", l."name" AS "levelName", e."slug" AS "examSlug", e."name" AS "examName",
     r."format", city."slug" AS "citySlug", city."name" AS "cityName", r."venue", r."teachingLanguage",
-    r."timezone", r."startDate", r."monthlyPriceTiyn", g."capacity",
+    r."timezone", r."startDate", r."monthlyPriceTiyn", r."lessonPriceTiyn", g."capacity",
     GREATEST(g."capacity" - g."externallyOccupiedSeats" - (
       SELECT COUNT(*) FROM "Enrollment" en JOIN "ParentGroupRelationship" rel ON rel."id" = en."relationshipId"
       WHERE rel."groupId" = g."id" AND en."status" IN ('ACTIVE','CANCELLATION_REQUESTED')
@@ -151,6 +152,7 @@ function safeGroup(row: PublicGroup): PublicGroup {
     timezone: row.timezone,
     startDate: row.startDate,
     monthlyPriceTiyn: row.monthlyPriceTiyn,
+    lessonPriceTiyn: row.lessonPriceTiyn,
     capacity: row.capacity,
     availableSeats: row.availableSeats,
     teacherSlug: row.teacherSlug,

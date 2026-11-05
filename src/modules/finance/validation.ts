@@ -29,6 +29,23 @@ const reason = z.enum(reasons),
 export const financeSchema = z.discriminatedUnion("action", [
   z
     .object({
+      action: z.literal("lesson"),
+      requestId,
+      enrollmentId: id,
+      localDate: z.iso.date(),
+      startTime: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+      amountKzt: amount,
+      priceBasis: z
+        .enum(["ENROLLMENT_TERMS", "WRITTEN_AGREEMENT"])
+        .default("ENROLLMENT_TERMS"),
+      status: z.enum(["PAID", "UNPAID", "CANCELLED"]),
+    })
+    .strict(),
+  z
+    .object({ action: z.literal("pay-lesson"), requestId, lessonId: id })
+    .strict(),
+  z
+    .object({
       action: z.literal("declare"),
       requestId,
       enrollmentId: id,

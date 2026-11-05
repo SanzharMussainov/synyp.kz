@@ -6,7 +6,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,synyp_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
-GRANT SELECT, INSERT ON "AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
+GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE ON "User","Account","AccountDeletionRequest","AdminMfaCredential","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "Session","ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
 -- Only these trigger functions acquire row locks on immutable financial tables.

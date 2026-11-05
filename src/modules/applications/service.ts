@@ -69,9 +69,19 @@ export async function applicationCommand(headers: Headers, input: unknown) {
         !(await tx.educationLevel.count({ where: { id: c.educationLevelId } }))
       )
         throw new DomainError(400, "Выберите существующий уровень.");
+      const revision = await tx.groupRevision.findUniqueOrThrow({
+        where: { id: c.revisionId },
+        select: { lessonPriceTiyn: true, timezone: true },
+      });
       const rel = await tx.parentGroupRelationship.upsert({
         where: { parentId_groupId: { parentId: user.id, groupId: c.groupId } },
-        create: { parentId: user.id, groupId: c.groupId },
+        create: {
+          parentId: user.id,
+          groupId: c.groupId,
+          agreedLessonTiyn: revision.lessonPriceTiyn,
+          agreedTimezone: revision.timezone,
+          termsAppliedAt: new Date(),
+        },
         update: {},
       });
       if (
@@ -123,7 +133,7 @@ export async function applicationCommand(headers: Headers, input: unknown) {
     });
     if (!app) throw new DomainError(404, "Заявка не найдена.");
     if (c.action === "approve" && app.status === "APPROVED")
-      return { id: app.id }; // повтор не создаёт зачисление
+      return { id: app.id }; // Повтор не создаёт зачисление или письмо.
     if (app.version !== c.version) throw conflict();
     const group = app.relationship.group;
     if (c.action === "approve") {
@@ -145,7 +155,23 @@ export async function applicationCommand(headers: Headers, input: unknown) {
         },
       });
       if (active) throw conflict("Участие уже активно.");
-      if (app.relationship.commissionRateBps === null) {
+      if (
+        app.relationship.tariff === "ONE_WEEK_LESSON_VALUE" &&
+        app.relationship.agreedLessonTiyn === null
+      ) {
+        const revision = await tx.groupRevision.findUniqueOrThrow({
+          where: { id: app.revisionId },
+        });
+        if (revision.lessonPriceTiyn)
+          await tx.parentGroupRelationship.update({
+            where: { id: app.relationshipId },
+            data: { agreedLessonTiyn: revision.lessonPriceTiyn },
+          });
+      }
+      if (
+        app.relationship.tariff === "LEGACY_THREE_MONTH_PERCENT" &&
+        app.relationship.commissionRateBps === null
+      ) {
         const policy = await tx.commissionPolicy.findUniqueOrThrow({
           where: { key: "default" },
         });

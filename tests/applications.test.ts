@@ -204,8 +204,9 @@ describe("Заявки и зачисления — PostgreSQL", () => {
       include: { enrollments: true },
     });
     expect(relationships).toHaveLength(1);
-    expect(relationships[0]?.commissionRateBps).toBe(1000);
-    expect(relationships[0]?.qualifyingMonthLimit).toBe(3);
+    expect(relationships[0]?.tariff).toBe("ONE_WEEK_LESSON_VALUE");
+    expect(relationships[0]?.commissionRateBps).toBeNull();
+    expect(relationships[0]?.qualifyingMonthLimit).toBeNull();
     expect(relationships[0]?.enrollments).toHaveLength(2);
     const another = await apply(second);
     await approve(another.id);
@@ -220,8 +221,8 @@ describe("Заявки и зачисления — PostgreSQL", () => {
             ).relationshipId,
           },
         })
-      ).commissionRateBps,
-    ).toBe(2500);
+      ).tariff,
+    ).toBe("ONE_WEEK_LESSON_VALUE");
     expect((await applicationDetail(parent, first.id)).contact).toBeNull();
   });
   it("два преподавательских одобрения не занимают одно последнее место", async () => {

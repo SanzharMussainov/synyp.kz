@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 const synthetic = process.argv[2] === "--synthetic";
-if (!synthetic && process.argv[2] !== "--stopped-local-copy")
+const archived = process.argv[2] === "--archived-local-copy";
+if (!archived && !synthetic && process.argv[2] !== "--stopped-local-copy")
   throw Error("Select an explicit rehearsal source");
 const tag = randomBytes(5).toString("hex"),
   target = "synyp-restore-" + tag,
@@ -46,7 +47,57 @@ const manifest = readFileSync("ops/postgres/business-manifest.sql");
 const created = [];
 let stage = "preflight";
 try {
-  if (!synthetic) {
+  if (archived) {
+    stage = "isolated restore of Windows CurrentUser archive";
+    const file = process.argv[3];
+    if (!file || !file.endsWith(".dump.dpapi"))
+      throw Error("DPAPI backup required");
+    docker([
+      "run",
+      "-d",
+      "--name",
+      clone,
+      "--network",
+      "none",
+      "--tmpfs",
+      "/var/lib/postgresql/data",
+      "-e",
+      "POSTGRES_USER=toptap_dev",
+      "-e",
+      "POSTGRES_PASSWORD",
+      "postgres:17-bookworm",
+    ]);
+    created.push(clone);
+    await ready(clone, sourceUser, sourceDb);
+    const base64 = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser')))",
+      ],
+      {
+        input: readFileSync(file).toString("base64"),
+        stdio: "pipe",
+        maxBuffer: 256 * 1024 * 1024,
+      },
+    );
+    run(
+      clone,
+      [
+        "pg_restore",
+        "--exit-on-error",
+        "--no-owner",
+        "--no-privileges",
+        "-U",
+        sourceUser,
+        "-d",
+        sourceDb,
+      ],
+      Buffer.from(base64.toString(), "base64"),
+    );
+  } else if (!synthetic) {
     const info = JSON.parse(docker(["inspect", "toptap-dev-db-1"]))[0];
     const volume = info.Mounts.find(
       (m) =>
@@ -268,7 +319,51 @@ try {
       throw Error("Migration count mismatch");
     migrateImage(dbname);
     console.log("PASS migration image: fresh database and restored copy");
-  } else
+  } else {
+    const empty = "synyp_migration_check";
+    sql(
+      target,
+      "postgres",
+      "postgres",
+      "CREATE DATABASE " + empty + " OWNER synyp_owner",
+    );
+    sql(
+      target,
+      "postgres",
+      "postgres",
+      "ALTER ROLE synyp_migrator IN DATABASE " +
+        empty +
+        " SET role TO synyp_owner",
+    );
+    execFileSync(
+      process.execPath,
+      ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+      {
+        env: {
+          ...env,
+          MIGRATION_DATABASE_URL: url(
+            "synyp_migrator",
+            migrationSecret,
+          ).replace(dbname, empty),
+        },
+        stdio: "pipe",
+      },
+    );
+    if (
+      sql(
+        target,
+        "postgres",
+        empty,
+        `select count(*) from "_prisma_migrations" where finished_at is not null`,
+      ) !==
+      String(
+        readdirSync("prisma/migrations", { withFileTypes: true }).filter((d) =>
+          d.isDirectory(),
+        ).length,
+      )
+    )
+      throw Error("Clean migration count mismatch");
+    console.log("PASS clean database migration");
     execFileSync(
       process.execPath,
       ["node_modules/prisma/build/index.js", "migrate", "deploy"],
@@ -280,6 +375,7 @@ try {
         stdio: "pipe",
       },
     );
+  }
   const grants = readFileSync("ops/postgres/runtime-grants.sql");
   run(
     target,

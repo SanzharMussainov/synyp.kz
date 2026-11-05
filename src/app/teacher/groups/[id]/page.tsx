@@ -34,6 +34,7 @@ export default async function Page({
         teachingLanguage: r.teachingLanguage as GroupInput["teachingLanguage"],
         timezone: r.timezone as GroupInput["timezone"],
         startDate: r.startDate.toISOString().slice(0, 10),
+        lessonPrice: r.lessonPriceTiyn ? `${r.lessonPriceTiyn / 100n}.${String(r.lessonPriceTiyn % 100n).padStart(2, "0")}` : undefined,
         monthlyPrice: `${r.monthlyPriceTiyn / 100n}.${String(r.monthlyPriceTiyn % 100n).padStart(2, "0")}`,
         capacity: r.proposedCapacity ?? g.capacity,
         schedule: r.schedule.map((s) => ({

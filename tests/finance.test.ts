@@ -111,6 +111,17 @@ beforeEach(async () => {
   });
   groupId = g.id;
   revisionId = g.publishedRevisionId!;
+  // Existing relationships keep the historical policy when the weekly tariff is introduced.
+  const historicalParent = await db.user.findUniqueOrThrow({
+    where: { email: "finance-parent@example.test" },
+  });
+  await db.parentGroupRelationship.create({
+    data: {
+      parentId: historicalParent.id,
+      groupId,
+      tariff: "LEGACY_THREE_MONTH_PERCENT",
+    },
+  });
   await enroll();
 });
 afterAll(async () => {
@@ -597,6 +608,12 @@ it("две группы одного родителя имеют независ�
   });
   groupId = g.id;
   revisionId = g.publishedRevisionId!;
+  const u = await db.user.findUniqueOrThrow({
+    where: { email: "finance-parent@example.test" },
+  });
+  await db.parentGroupRelationship.create({
+    data: { groupId, parentId: u.id, tariff: "LEGACY_THREE_MONTH_PERCENT" },
+  });
   await enroll();
   await payment("2026-04");
   await issue();
@@ -687,4 +704,228 @@ it("PRIV-ERASE: репетиция обезличивания сохраняет
     await db.user.findUniqueOrThrow({ where: { id: rel.parentId } }),
   ).toEqual(before);
   expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
+});
+async function weeklyEnrollment(slug = "demo-lesson-3", price = 300000n) {
+  const g = await db.group.findUniqueOrThrow({ where: { slug } });
+  groupId = g.id;
+  revisionId = g.publishedRevisionId!;
+  await db.groupRevision.update({
+    where: { id: revisionId },
+    data: { lessonPriceTiyn: price },
+  });
+  await enroll();
+  await db.enrollment.update({
+    where: { id: enrollmentId },
+    data: { startedAt: new Date("2026-01-01T00:00:00Z") },
+  });
+  return enrollmentId;
+}
+const weeklyPayload = (
+  en: string,
+  day: number,
+  status = "PAID",
+  price = "3000",
+) => ({
+  action: "lesson",
+  enrollmentId: en,
+  localDate: "2026-01-" + String(day).padStart(2, "0"),
+  startTime: "10:00",
+  amountKzt: price,
+  priceBasis: price === "3000" ? "ENROLLMENT_TERMS" : "WRITTEN_AGREEMENT",
+  status,
+});
+
+it.each([1, 2, 3, 4])(
+  "WEEK-COUNT %i: одобренные занятия образуют одну строку ведомости",
+  async (n) => {
+    const en = await weeklyEnrollment();
+    for (let day = 10; day < 10 + n; day++)
+      await review((await cmd(teacher, weeklyPayload(en, day))).id);
+    await issue();
+    const bill = (await data()).statements[0]!;
+    expect(bill.lines).toHaveLength(1);
+    expect(bill.lines[0]!.tariff).toBe("ONE_WEEK_LESSON_VALUE");
+    expect(bill.amountTiyn).toBe(BigInt(n) * 300000n);
+  },
+);
+
+it("WEEK-REFUND: отмена, поздняя оплата, частичный и полный возврат после банковской оплаты", async () => {
+  const en = await weeklyEnrollment();
+  const canceled = await cmd(teacher, weeklyPayload(en, 9, "CANCELLED"));
+  await expect(
+    cmd(teacher, { action: "pay-lesson", lessonId: canceled.id }),
+  ).rejects.toMatchObject({ status: 409 });
+  const p = await cmd(teacher, weeklyPayload(en, 10));
+  await expect(issue()).rejects.toMatchObject({ status: 409 });
+  await review(p.id);
+  const unpaid = await cmd(teacher, weeklyPayload(en, 16, "UNPAID", "4000"));
+  await review((await cmd(teacher, weeklyPayload(en, 17))).id);
+  const original = await issue("2026-01");
+  await confirm((await transfer(original.id, "3000")).id);
+  const late = await cmd(teacher, {
+    action: "pay-lesson",
+    lessonId: unpaid.id,
+  });
+  await review(late.id);
+  await refund(p.id, "1500");
+  await issue("2026-02");
+  expect(
+    (await data()).statements.find((x) => x.id === original.id)?.amountTiyn,
+  ).toBe(300000n);
+  expect(
+    (await data()).statements.find((x) => x.billingMonth === "2026-02")
+      ?.amountTiyn,
+  ).toBe(250000n);
+  await refund(p.id, "1500");
+  await refund(late.id, "4000");
+  await issue("2026-03");
+  expect(
+    (await data()).statements.find((x) => x.billingMonth === "2026-03")
+      ?.amountTiyn,
+  ).toBe(-550000n);
+  expect(
+    (await data()).terms
+      .find((x) => x.tariff === "ONE_WEEK_LESSON_VALUE")
+      ?.weekStart?.toISOString()
+      .slice(0, 10),
+  ).toBe("2026-01-10");
+  await expect(issue("2026-04")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REPLAY: конкуренция, чужой преподаватель, снимок цены и отсутствие второй недели при возвращении", async () => {
+  const en = await weeklyEnrollment();
+  const request = { ...weeklyPayload(en, 10), requestId: randomUUID() };
+  await expect(financeCommand(outsider, request)).rejects.toMatchObject({
+    status: 404,
+  });
+  const [a, b] = await Promise.all([
+    financeCommand(teacher, request),
+    financeCommand(teacher, request),
+  ]);
+  expect(a.id).toBe(b.id);
+  await review(a.id);
+  await expect(cmd(teacher, weeklyPayload(en, 10))).rejects.toMatchObject({
+    status: 409,
+  });
+  await db.groupRevision.update({
+    where: { id: revisionId },
+    data: { lessonPriceTiyn: 990000n },
+  });
+  await applicationCommand(teacher, {
+    action: "complete",
+    id: applicationId,
+    version: 1,
+    reason: "COURSE_COMPLETED",
+  });
+  await enroll();
+  await db.enrollment.update({
+    where: { id: enrollmentId },
+    data: { startedAt: new Date("2026-01-20T00:00:00Z") },
+  });
+  await review((await cmd(teacher, weeklyPayload(enrollmentId, 21))).id);
+  await issue();
+  const d = await data();
+  expect(d.statements[0]!.amountTiyn).toBe(300000n);
+  expect(
+    d.terms.find((x) => x.tariff === "ONE_WEEK_LESSON_VALUE")?.agreedLessonTiyn,
+  ).toBe(300000n);
+});
+it("WEEK-CONSOLIDATED: пять связей в двух группах, 36 000 ₸ одной ведомостью и зачёты банковских переводов", async () => {
+  const originalParent = parent;
+  const groupSlugs = [
+    "demo-lesson-3",
+    "demo-lesson-3",
+    "demo-lesson-3",
+    "demo-lesson-4",
+    "demo-lesson-4",
+  ];
+  const counts = [2, 2, 3, 2, 3];
+  try {
+    for (const [i, slug] of groupSlugs.entries()) {
+      const u = await db.user.create({
+        data: {
+          email: "weekly-" + i + "@example.test",
+          name: "Synthetic parent",
+          phone: "+70000000001",
+          emailVerified: true,
+          role: "PARENT",
+        },
+      });
+      parent = await login(u.id, u.email);
+      const group = await db.group.findUniqueOrThrow({ where: { slug } });
+      await db.group.update({
+        where: { id: group.id },
+        data: { capacity: 50, externallyOccupiedSeats: 0 },
+      });
+      const en = await weeklyEnrollment(slug);
+      for (let day = 10; day < 10 + counts[i]!; day++)
+        await review((await cmd(teacher, weeklyPayload(en, day))).id);
+    }
+    const bill = await issue();
+    const original = (await data()).statements[0]!;
+    expect(original.amountTiyn).toBe(3600000n);
+    expect(original.lines).toHaveLength(5);
+    await confirm((await transfer(bill.id, "1000")).id, "WEEK-PARTIAL");
+    expect((await data()).statements[0]!.dueTiyn).toBe(3500000n);
+    await confirm((await transfer(bill.id, "36000")).id, "WEEK-FINAL");
+    expect((await data()).statements[0]!.dueTiyn).toBe(0n);
+    expect((await data()).creditTiyn).toBe(100000n);
+  } finally {
+    parent = originalParent;
+  }
+});
+it("WEEK-GATES: границы участия, срок выпуска, проверка оснований цены, внешнее место и права runtime", async () => {
+  const en = await weeklyEnrollment();
+  await expect(
+    cmd(teacher, {
+      ...weeklyPayload(en, 12),
+      priceBasis: "ENROLLMENT_TERMS",
+      amountKzt: "3999",
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    cmd(teacher, { ...weeklyPayload(en, 12), localDate: "2025-12-31" }),
+  ).rejects.toMatchObject({ status: 409 });
+  const relationship = (
+    await db.enrollment.findUniqueOrThrow({ where: { id: en } })
+  ).relationshipId;
+  const external = await db.enrollment.create({
+    data: { relationshipId: relationship, status: "COMPLETED", endedAt: new Date() },
+  });
+  await expect(
+    cmd(teacher, weeklyPayload(external.id, 12)),
+  ).rejects.toMatchObject({ status: 404 });
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Almaty",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const p = await cmd(teacher, { ...weeklyPayload(en, 12), localDate: today });
+  await review(p.id);
+  await expect(issue()).rejects.toMatchObject({ status: 409 });
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    expect(
+      (await client.query("select current_user")).rows[0].current_user,
+    ).toBe("synyp_runtime");
+    for (const query of [
+      'UPDATE "CommissionLesson" SET "priceTiyn"=1 WHERE false',
+      'DELETE FROM "CommissionLesson" WHERE false',
+      'TRUNCATE "CommissionLesson"',
+    ]) {
+      await client.query("BEGIN");
+      try {
+        await expect(client.query(query)).rejects.toMatchObject({
+          code: "42501",
+        });
+      } finally {
+        await client.query("ROLLBACK");
+      }
+    }
+  } finally {
+    await client.end();
+  }
 });

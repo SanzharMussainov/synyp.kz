@@ -43,7 +43,8 @@ async function taxonomy(
     throw new DomainError(400, "Выберите существующие значения справочников.");
 }
 function revisionData(data: ReturnType<typeof groupSchema.parse>) {
-  const { capacity, monthlyPrice, startDate, schedule, ...rest } = data;
+  const { capacity, monthlyPrice, lessonPrice, startDate, schedule, ...rest } =
+    data;
   const flags = contactFlags(
     data.title,
     data.description,
@@ -54,6 +55,7 @@ function revisionData(data: ReturnType<typeof groupSchema.parse>) {
     ...rest,
     venue: rest.venue || null,
     proposedCapacity: capacity,
+    lessonPriceTiyn: lessonPrice ? tiyn(lessonPrice) : null,
     monthlyPriceTiyn: tiyn(monthlyPrice)!,
     startDate: new Date(startDate + "T00:00:00Z"),
     contactFlags: flags,

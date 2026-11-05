@@ -182,7 +182,7 @@ export async function ApplicationPage({
         <p className="mt-6 text-xs text-muted-foreground">
           Условия связи: {a.commissionRateBps / 100}% за первые{" "}
           {a.qualifyingMonthLimit} подходящих месяца. Повторное зачисление не
-          сбрасывает период. Финансовые расчёты пока не включены.
+          сбрасывает период исторического тарифа.
         </p>
       )}
     </main>

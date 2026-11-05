@@ -67,6 +67,10 @@ export const groupSchema = z
           v <= "2100-12-31"
         );
       }),
+    lessonPrice: z
+      .string()
+      .refine((v) => (tiyn(v) ?? 0n) > 0n)
+      .optional(),
     monthlyPrice: z.string().refine((v) => tiyn(v) !== null),
     capacity: z.number().int().min(1).max(1000),
     schedule: scheduleSchema,

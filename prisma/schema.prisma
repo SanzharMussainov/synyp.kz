@@ -219,19 +219,30 @@ model Group {
   @@index([status, publishedAt, id])
 }
 
+enum CommissionTariff {
+  LEGACY_THREE_MONTH_PERCENT
+  ONE_WEEK_LESSON_VALUE
+}
+
 model ParentGroupRelationship {
+  tariff               CommissionTariff @default(ONE_WEEK_LESSON_VALUE)
+  agreedLessonTiyn     BigInt?
+  agreedTimezone       String?
+  termsAppliedAt       DateTime?        @db.Timestamptz(3)
+  currency             String           @default("KZT") @db.VarChar(3)
+  weekStart            DateTime?        @db.Date
   tuitionEvents        TuitionEvent[]
   financeLines         FinanceLine[]
   applications         Application[]
-  id                   String         @id @default(uuid())
+  id                   String           @id @default(uuid())
   parentId             String
-  parent               User           @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  parent               User             @relation(fields: [parentId], references: [id], onDelete: Restrict)
   groupId              String
-  group                Group          @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group                Group            @relation(fields: [groupId], references: [id], onDelete: Restrict)
   // null до первого одобрения; после этого снимок не меняется при возвращении.
   commissionRateBps    Int?
   qualifyingMonthLimit Int?
-  createdAt            DateTime       @default(now()) @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
   enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
@@ -323,6 +334,7 @@ model TeacherProfileRevision {
 }
 
 model GroupRevision {
+  lessonPriceTiyn       BigInt?
   applications          Application[]
   proposedCapacity      Int?
   contactFlags          String[]        @default([])
@@ -369,6 +381,7 @@ model GroupSchedule {
 
 // Только учёт занятости для публичного чтения; создание/управление — этап 5.
 model Enrollment {
+  lessons            CommissionLesson[]
   tuitionEvents      TuitionEvent[]
   applicationId      String?                 @unique
   application        Application?            @relation(fields: [applicationId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
@@ -462,7 +475,26 @@ enum StatementActionKind {
   CANCEL
 }
 
+model CommissionLesson {
+  id             String         @id @default(uuid())
+  relationshipId String
+  enrollmentId   String
+  enrollment     Enrollment     @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
+  localDate      DateTime       @db.Date
+  startMinute    Int
+  priceTiyn      BigInt
+  conducted      Boolean
+  priceSource    String
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  events         TuitionEvent[]
+
+  @@unique([relationshipId, localDate, startMinute])
+  @@unique([id, relationshipId, enrollmentId])
+}
+
 model TuitionEvent {
+  lessonId       String?
+  lesson         CommissionLesson?       @relation(fields: [lessonId, relationshipId, enrollmentId], references: [id, relationshipId, enrollmentId], onDelete: Restrict, onUpdate: NoAction)
   id             String                  @id @default(uuid())
   teacherId      String
   teacher        User                    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
@@ -526,6 +558,7 @@ model FinanceStatement {
 }
 
 model FinanceLine {
+  tariff             CommissionTariff        @default(LEGACY_THREE_MONTH_PERCENT)
   id                 String                  @id @default(uuid())
   statementId        String
   statement          FinanceStatement        @relation(fields: [statementId], references: [id], onDelete: Restrict)

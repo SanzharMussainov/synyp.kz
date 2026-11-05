@@ -4,6 +4,11 @@ import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
 import { DomainError } from "@/modules/auth/errors";
 import { financeSchema } from "./validation";
+import {
+  commissionWeek,
+  localLessonDate,
+  weeklyLessonTarget,
+} from "./weekly-calculation";
 import { calculate } from "./calculation";
 type Tx = Prisma.TransactionClient;
 const conflict = (m = "Финансовые данные изменились. Обновите страницу.") =>
@@ -17,13 +22,96 @@ async function calculation(tx: Tx, teacherId: string) {
   const terms = await tx.parentGroupRelationship.findMany({
     where: { group: { teacherId } },
   });
-  const targets = calculate(events, terms);
+  const targets = calculate(
+    events,
+    terms.filter((t) => t.tariff === "LEGACY_THREE_MONTH_PERCENT"),
+  );
+  const lessons = await tx.commissionLesson.findMany({
+    where: { enrollment: { relationship: { group: { teacherId } } } },
+    orderBy: [{ localDate: "asc" }, { startMinute: "asc" }],
+  });
+  const weeklyEstimates = new Map<
+    string,
+    { preliminary: bigint; confirmed: bigint; end: string }
+  >();
+  for (const t of terms) {
+    if (
+      t.tariff !== "ONE_WEEK_LESSON_VALUE" ||
+      !t.weekStart ||
+      !t.agreedTimezone
+    )
+      continue;
+    const anchor = t.weekStart.toISOString().slice(0, 10),
+      week = commissionWeek(anchor);
+    const sources: string[] = [];
+    const rows = lessons
+      .filter((l) => l.relationshipId === t.id)
+      .map((l) => {
+        const date = l.localDate.toISOString().slice(0, 10);
+        const approved = events.filter(
+          (e) =>
+            e.lessonId === l.id &&
+            e.review?.decision === "APPROVED" &&
+            e.kind !== "REVERSAL",
+        );
+        if (date >= week.start && date <= week.end)
+          sources.push(...approved.map((e) => e.id));
+        return {
+          id: l.id,
+          localDate: date,
+          conducted: l.conducted,
+          approvedPaidTiyn: approved
+            .filter((e) => e.kind === "PAYMENT")
+            .reduce((v, e) => v + e.amountTiyn, 0n),
+          approvedRefundTiyn: approved
+            .filter((e) => e.kind === "REFUND")
+            .reduce((v, e) => v + e.amountTiyn, 0n),
+        };
+      });
+    const net = weeklyLessonTarget(anchor, rows);
+    const preliminary = weeklyLessonTarget(
+      anchor,
+      lessons
+        .filter((l) => l.relationshipId === t.id)
+        .map((l) => {
+          const declared = events.filter(
+            (e) => e.lessonId === l.id && e.review?.decision !== "REJECTED",
+          );
+          return {
+            id: l.id,
+            localDate: l.localDate.toISOString().slice(0, 10),
+            conducted: l.conducted,
+            approvedPaidTiyn: declared
+              .filter((e) => e.kind === "PAYMENT")
+              .reduce((sum, e) => sum + e.amountTiyn, 0n),
+            approvedRefundTiyn: declared
+              .filter((e) => e.kind === "REFUND")
+              .reduce((sum, e) => sum + e.amountTiyn, 0n),
+          };
+        }),
+    );
+    weeklyEstimates.set(t.id, { preliminary, confirmed: net, end: week.end });
+    if (week.end < localLessonDate(new Date(), t.agreedTimezone))
+      targets.push({
+        relationshipId: t.id,
+        serviceMonth: anchor.slice(0, 7),
+        netTiyn: net,
+        targetTiyn: net,
+        rateBps: 0,
+        monthLimit: 1,
+        qualifyingPosition: null,
+        eventIds: sources,
+      });
+  }
   const previous = await tx.financeLine.findMany({
     where: { statement: { teacherId } },
     include: { compensations: true },
   });
   return {
     events,
+    lessons,
+    terms,
+    weeklyEstimates,
     lines: targets.map((a) => {
       const billed = previous
         .filter(
@@ -87,7 +175,9 @@ export async function financeCommand(headers: Headers, input: unknown) {
   if (adminAction && actor.role !== "ADMIN")
     throw new DomainError(403, "Требуется администратор.");
   if (
-    ["declare", "refund", "report-transfer"].includes(c.action) &&
+    ["lesson", "pay-lesson", "declare", "refund", "report-transfer"].includes(
+      c.action,
+    ) &&
     actor.role !== "TEACHER"
   )
     throw new DomainError(403, "Декларацию подаёт преподаватель.");
@@ -121,7 +211,7 @@ export async function financeCommand(headers: Headers, input: unknown) {
           return { id: replay.resultId };
         }
         let teacherId: string | undefined;
-        if (c.action === "declare") {
+        if (c.action === "declare" || c.action === "lesson") {
           const e = await tx.enrollment.findUnique({
             where: { id: c.enrollmentId },
             include: {
@@ -131,9 +221,27 @@ export async function financeCommand(headers: Headers, input: unknown) {
           });
           if (
             e?.application?.status === "APPROVED" &&
-            e.relationship.commissionRateBps !== null
+            (c.action === "lesson"
+              ? e.relationship.tariff === "ONE_WEEK_LESSON_VALUE"
+              : e.relationship.tariff === "LEGACY_THREE_MONTH_PERCENT" &&
+                e.relationship.commissionRateBps !== null)
           )
             teacherId = e.relationship.group.teacherId;
+        } else if (c.action === "pay-lesson") {
+          teacherId = (
+            await tx.commissionLesson.findUnique({
+              where: { id: c.lessonId },
+              select: {
+                enrollment: {
+                  select: {
+                    relationship: {
+                      select: { group: { select: { teacherId: true } } },
+                    },
+                  },
+                },
+              },
+            })
+          )?.enrollment.relationship.group.teacherId;
         } else if (c.action === "refund" || c.action === "review") {
           const e = await tx.tuitionEvent.findUnique({
             where: { id: c.action === "refund" ? c.originalId : c.eventId },
@@ -162,7 +270,93 @@ export async function financeCommand(headers: Headers, input: unknown) {
           throw new DomainError(404, "Преподаватель не найден.");
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"finance-teacher:" + teacherId},0))`;
         let resultId = "";
-        if (c.action === "declare") {
+        if (c.action === "lesson" || c.action === "pay-lesson") {
+          let lesson;
+          if (c.action === "lesson") {
+            const en = await tx.enrollment.findUniqueOrThrow({
+              where: { id: c.enrollmentId },
+              include: { relationship: true },
+            });
+            let terms = en.relationship;
+            if (terms.agreedLessonTiyn === null) {
+              const group = await tx.group.findUniqueOrThrow({
+                where: { id: terms.groupId },
+                select: {
+                  publishedRevision: {
+                    select: { id: true, status: true, lessonPriceTiyn: true },
+                  },
+                },
+              });
+              const revision = group.publishedRevision;
+              if (revision?.status === "APPROVED" && revision.lessonPriceTiyn) {
+                terms = await tx.parentGroupRelationship.update({
+                  where: { id: terms.id },
+                  data: { agreedLessonTiyn: revision.lessonPriceTiyn },
+                });
+                await tx.auditEvent.create({
+                  data: {
+                    actorId: actor.id,
+                    action: "finance.terms.approved-revision." + revision.id,
+                    targetId: terms.id,
+                  },
+                });
+              }
+            }
+            if (!terms.agreedLessonTiyn || !terms.agreedTimezone)
+              throw conflict("Сначала укажите согласованную цену занятия.");
+            if (
+              c.localDate <
+                localLessonDate(en.startedAt, terms.agreedTimezone) ||
+              c.localDate >
+                localLessonDate(en.endedAt ?? new Date(), terms.agreedTimezone)
+            )
+              throw conflict("Дата занятия за пределами участия.");
+            if (
+              BigInt(c.amountKzt) !== terms.agreedLessonTiyn &&
+              c.priceBasis !== "WRITTEN_AGREEMENT"
+            )
+              throw conflict(
+                "Для индивидуальной цены требуется согласованное письменное основание.",
+              );
+            const [h, m] = c.startTime.split(":").map(Number);
+            lesson = await tx.commissionLesson.create({
+              data: {
+                enrollmentId: en.id,
+                relationshipId: terms.id,
+                localDate: new Date(c.localDate + "T00:00:00Z"),
+                startMinute: h! * 60 + m!,
+                priceTiyn: BigInt(c.amountKzt),
+                conducted: c.status !== "CANCELLED",
+                priceSource:
+                  BigInt(c.amountKzt) === terms.agreedLessonTiyn
+                    ? "ENROLLMENT_TERMS"
+                    : "AGREED_OVERRIDE",
+              },
+            });
+          } else
+            lesson = await tx.commissionLesson.findUniqueOrThrow({
+              where: { id: c.lessonId },
+            });
+          if (!lesson.conducted && c.action === "pay-lesson")
+            throw conflict("Отменённое занятие нельзя оплатить.");
+          resultId = lesson.id;
+          if (c.action === "pay-lesson" || c.status === "PAID") {
+            resultId = (
+              await tx.tuitionEvent.create({
+                data: {
+                  teacherId,
+                  relationshipId: lesson.relationshipId,
+                  enrollmentId: lesson.enrollmentId,
+                  lessonId: lesson.id,
+                  serviceMonth: lesson.localDate.toISOString().slice(0, 7),
+                  amountTiyn: lesson.priceTiyn,
+                  kind: "PAYMENT",
+                  reason: "PAYMENT_RECEIVED",
+                },
+              })
+            ).id;
+          }
+        } else if (c.action === "declare") {
           const e = await tx.enrollment.findUniqueOrThrow({
             where: { id: c.enrollmentId },
             include: { relationship: true },
@@ -215,6 +409,7 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 teacherId,
                 relationshipId: original.relationshipId,
                 enrollmentId: original.enrollmentId,
+                lessonId: original.lessonId,
                 serviceMonth: original.serviceMonth,
                 kind: "REFUND",
                 originalId: original.id,
@@ -242,12 +437,43 @@ export async function financeCommand(headers: Headers, input: unknown) {
               reason: c.reason,
             },
           });
+          if (c.decision === "APPROVED" && e.kind === "PAYMENT" && e.lessonId) {
+            const lesson = await tx.commissionLesson.findUniqueOrThrow({
+              where: { id: e.lessonId },
+            });
+            const rel = await tx.parentGroupRelationship.findUniqueOrThrow({
+              where: { id: e.relationshipId },
+            });
+            if (
+              !rel.weekStart &&
+              (await tx.tuitionEvent.count({
+                where: {
+                  relationshipId: e.relationshipId,
+                  kind: "PAYMENT",
+                  review: null,
+                  lesson: { localDate: { lt: lesson.localDate } },
+                },
+              }))
+            )
+              throw conflict(
+                "Сначала проверьте более раннюю декларацию занятия.",
+              );
+            await tx.parentGroupRelationship.updateMany({
+              where: {
+                id: e.relationshipId,
+                tariff: "ONE_WEEK_LESSON_VALUE",
+                weekStart: null,
+              },
+              data: { weekStart: lesson.localDate },
+            });
+          }
           if (c.decision === "REJECTED")
             await tx.tuitionEvent.create({
               data: {
                 teacherId,
                 relationshipId: e.relationshipId,
                 enrollmentId: e.enrollmentId,
+                lessonId: e.lessonId,
                 serviceMonth: e.serviceMonth,
                 kind: "REVERSAL",
                 originalId: e.id,
@@ -262,6 +488,18 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 },
               },
             });
+          if (c.decision === "APPROVED" && e.kind === "REFUND" && e.lessonId) {
+            const state = await calculation(tx, teacherId);
+            if (state.weeklyEstimates.get(e.relationshipId)?.confirmed === 0n) {
+              await tx.auditEvent.create({
+                data: {
+                  actorId: actor.id,
+                  action: "finance.week.fully-refunded-review",
+                  targetId: e.relationshipId,
+                },
+              });
+            }
+          }
           resultId = e.id;
         } else if (c.action === "issue") {
           const latest = await tx.financeStatement.findFirst({
@@ -299,6 +537,8 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 targetTiyn: l.targetTiyn,
                 previousTiyn: l.previousTiyn,
                 amountTiyn: l.amountTiyn,
+                tariff: calc.terms.find((t) => t.id === l.relationshipId)!
+                  .tariff,
                 rateBps: l.rateBps,
                 monthLimit: l.monthLimit,
                 qualifyingPosition: l.qualifyingPosition,
@@ -539,6 +779,9 @@ export async function financeData(headers: Headers, teacherId?: string) {
         owner,
         role: user.role,
         events: calc.events,
+        lessons: calc.lessons,
+        terms: calc.terms,
+        weeklyEstimates: calc.weeklyEstimates,
         preview: calc.lines,
         creditTiyn: balance,
         enrollments,

@@ -224,6 +224,7 @@ test("T01 create, persist and edit a draft", async ({ page }) => {
     .locator('[name="subjectId"]')
     .selectOption({ label: "Математика" });
   await page.locator('[name="startDate"]').fill("2027-02-01");
+  await page.locator('[name="lessonPrice"]').fill("2500");
   await page.locator('[name="monthlyPrice"]').fill("15000");
   await page.locator('[name="capacity"]').fill("3");
   const created = await teachingAction(page, "Сохранить черновик");
@@ -609,6 +610,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   await page.locator('[name="subjectId"]').selectOption(subject.id);
   await page.locator('[name="startDate"]').fill("2027-03-01");
   await page.locator('[name="monthlyPrice"]').fill("15000");
+  await page.locator('[name="lessonPrice"]').fill("2500");
   await page.locator('[name="capacity"]').fill("1");
   const created = await teachingAction(page, "Сохранить черновик");
   expect(created.status()).toBe(200);
@@ -931,12 +933,18 @@ test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
 test("FIN01 декларация → проверка → ведомость → подтверждение перевода и кредит", async ({
   page,
 }) => {
-  async function submit(label: string, fields: Record<string, string> = {}) {
+  async function submit(
+    label: string,
+    fields: Record<string, string> = {},
+    expectedStatus = 200,
+  ) {
     const button = page.getByRole("button", { name: label, exact: true });
     const form = page.locator("form").filter({ has: button });
     for (const [name, value] of Object.entries(fields)) {
       const field = form.locator('[name="' + name + '"]');
       if (name === "enrollmentId") await field.selectOption({ index: 1 });
+      else if (name === "status" || name === "priceBasis")
+        await field.selectOption(value);
       else await field.fill(value);
     }
     await form.getByRole("checkbox").check();
@@ -945,7 +953,7 @@ test("FIN01 декларация → проверка → ведомость →
         r.request().method() === "POST" && r.url().endsWith("/api/finance"),
     );
     await button.click();
-    expect((await response).status()).toBe(200);
+    expect((await response).status()).toBe(expectedStatus);
   }
   const owner = await db.user.findUniqueOrThrow({
     where: { email: teacher },
@@ -954,10 +962,18 @@ test("FIN01 декларация → проверка → ведомость →
   const adminPath = "/admin/finance?teacher=" + owner.id;
   await login(page, teacher);
   await page.goto("/teacher/finance");
-  await submit("Записать оплату", {
+  // Move only the synthetic enrollment's dates so seven calendar days elapse without a week-long browser run.
+  await db.enrollment.updateMany({
+    where: { relationship: { groupId: liveId } },
+    data: { startedAt: new Date("2026-01-01T00:00:00Z") },
+  });
+  await submit("Записать занятие", {
     enrollmentId: "first",
-    serviceMonth: "2027-02",
-    amountKzt: "25000",
+    priceBasis: "ENROLLMENT_TERMS",
+    localDate: "2026-01-10",
+    startTime: "10:00",
+    amountKzt: "2500",
+    status: "PAID",
   });
   await login(page, adminEmail);
   await page.goto(adminPath);
@@ -988,4 +1004,29 @@ test("FIN01 декларация → проверка → ведомость →
   );
   expect(csv.status()).toBe(200);
   expect(await csv.text()).toContain('"250000"');
+  await startServer(false);
+  await page.goto("/teacher/finance");
+  await expect(page.getByTestId("finance-credit")).toHaveText("500,00 ₸");
+  await expect(bill.locator("strong").first()).toHaveText("0,00 ₸");
+  await submit("Записать занятие", {
+    enrollmentId: "first",
+    priceBasis: "ENROLLMENT_TERMS",
+    localDate: "2026-01-17",
+    startTime: "10:00",
+    amountKzt: "2500",
+    status: "PAID",
+  });
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit("Подтвердить декларацию");
+  await page.reload();
+  await submit("Выпустить ведомость", { billingMonth: "2027-03" }, 409);
+  await expect(page.locator("[data-statement-id]")).toHaveCount(1);
+  expect(
+    (
+      await db.financeLine.findMany({
+        where: { statement: { teacherId: owner.id } },
+      })
+    ).map((x) => x.amountTiyn),
+  ).toEqual([250000n]);
 });
