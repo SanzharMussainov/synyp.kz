@@ -1,0 +1,38 @@
+param([Parameter(Mandatory)][ValidateSet('start','stop','status')][string]$Action)
+$ErrorActionPreference = 'Stop'
+$release = Join-Path $env:LOCALAPPDATA 'Synyp\releases\44c9b8113faacc90323cbe6d011661556dc33e88'
+$oldLauncher = Join-Path $release 'start-local-weekly.cjs'
+$launcher = Join-Path $PSScriptRoot 'local-server.mjs'
+$root = Split-Path -Parent $PSScriptRoot
+$appDirectory = if (Test-Path -LiteralPath $oldLauncher) { $release } else { $root }
+$port = 3001
+$listener = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $port)
+if ($listener.Count) {
+    if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Unexpected listener; refusing to operate.' }
+    $ownerId = $listener[0].OwningProcess
+    $process = Get-Process -Id $ownerId
+    $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$ownerId").CommandLine
+    $absolute = $command -match ([regex]::Escape('"' + $launcher + '"') + '$')
+    # Earlier cutover started node with a relative launcher. Require a native module loaded from that exact release too.
+    $legacy = $command -match '\sstart-local-weekly\.cjs$' -and @($process.Modules | Where-Object { $_.FileName.StartsWith($release + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    if ($process.ProcessName -ne 'node' -or -not ($absolute -or $legacy)) { throw 'Port 3001 belongs to an unverified process. It was left running.' }
+    if ($Action -eq 'stop') { Stop-Process -InputObject $process; $process.WaitForExit(10000) | Out-Null; if (-not $process.HasExited) {throw 'Stop timed out'}; 'Synyp stopped'; return }
+    $health = Invoke-RestMethod -TimeoutSec 5 -Uri "http://127.0.0.1:$port/api/health"
+    if (-not $health.ready) { throw 'Synyp is running but not ready' }
+    "Synyp ready: http://127.0.0.1:$port (PID $ownerId)"
+    return
+}
+if ($Action -ne 'start') { 'Synyp stopped'; return }
+if (-not (Test-Path -LiteralPath (Join-Path $appDirectory '.next/BUILD_ID') -PathType Leaf)) { throw 'Build the application with npm run build before starting.' }
+$env:SYNYP_CONFIG_FILE = (Resolve-Path -LiteralPath (Join-Path $root '.env.local')).Path
+$process = Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $appDirectory -ArgumentList ('"' + $launcher + '"') -WindowStyle Hidden -PassThru
+for ($i = 0; $i -lt 30; $i++) {
+    if ($process.HasExited) { throw 'Synyp exited before health became ready' }
+    try {
+        $health = Invoke-RestMethod -TimeoutSec 2 -Uri "http://127.0.0.1:$port/api/health"
+        if ($health.ready -and (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port).OwningProcess -eq $process.Id) { "Synyp ready: http://127.0.0.1:$port"; return }
+    } catch { }
+    Start-Sleep -Seconds 1
+}
+if (-not $process.HasExited) { Stop-Process -InputObject $process }
+throw 'Health timeout. Check the existing local PostgreSQL container and runtime configuration.'

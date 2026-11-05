@@ -33,7 +33,12 @@ for (const p of [".env.local", ".env.docker", ".env.migrate.local"]) {
 const needles = [...values].map((v) => Buffer.from(v)),
   overlap = Math.max(256, ...needles.map((b) => b.length));
 if (!needles.length) throw Error("No configured comparison material");
-for (const image of ["synyp-runtime:phase9", "synyp-migrator:phase9"]) {
+const images = process.argv.slice(2);
+for (const image of images.length
+  ? images
+  : ["synyp-runtime:44c9b811", "synyp-migrator:44c9b811"]) {
+  if (!/^synyp-(runtime|migrator):[A-Za-z0-9_.-]+$/.test(image))
+    throw Error("Expected a local Synyp image tag");
   const dir = mkdtempSync(join(tmpdir(), "synyp-image-check-")),
     archive = join(dir, "image.tar");
   let fd;

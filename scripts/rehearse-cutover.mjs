@@ -281,7 +281,7 @@ try {
           "container:" + target,
           "-e",
           "MIGRATION_DATABASE_URL",
-          "synyp-migrator:phase9",
+          process.env.REHEARSAL_MIGRATOR_IMAGE || "synyp-migrator:44c9b811",
         ]);
       } finally {
         delete env.MIGRATION_DATABASE_URL;
@@ -479,7 +479,7 @@ try {
         "MAIL_ENCRYPTION_KEY",
         "MFA_ENCRYPTION_KEY",
       ].flatMap((k) => ["-e", k]),
-      "synyp-runtime:phase9",
+      process.env.REHEARSAL_RUNTIME_IMAGE || "synyp-runtime:44c9b811",
     ]);
     created.push(app);
     let healthy = false;

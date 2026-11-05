@@ -71,7 +71,7 @@ export async function startServer(demo = true) {
           "SMTP_PORT",
           "CATALOG_DEMO_MODE",
         ].flatMap((k) => ["-e", k]),
-        process.env.E2E_RUNTIME_IMAGE || "synyp-runtime:phase9",
+        process.env.E2E_RUNTIME_IMAGE || "synyp-runtime:44c9b811",
       ],
       { env, stdio: "pipe" },
     );
