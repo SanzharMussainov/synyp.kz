@@ -1,0 +1,4 @@
+-- Emit SQL over the original columns. Later additive migrations must preserve these values.
+SELECT format('SELECT %L || ''|'' || count(*) || ''|'' || encode(sha256(convert_to(coalesce(string_agg(h,'''' ORDER BY h COLLATE "C"),''''),''UTF8'')),''hex'') FROM (SELECT encode(sha256(convert_to(to_jsonb(old_row)::text,''UTF8'')),''hex'') h FROM (SELECT %s FROM public.%I %s) old_row) x;', c.relname, string_agg(format('%I',a.attname),',' ORDER BY a.attnum), c.relname, CASE WHEN c.relname='_prisma_migrations' THEN format('WHERE id=ANY(%L::text[])',(SELECT array_agg(id) FROM public."_prisma_migrations")) ELSE '' END)
+FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' GROUP BY c.relname ORDER BY c.relname COLLATE "C";

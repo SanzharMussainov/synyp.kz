@@ -36,7 +36,7 @@ export async function setupRoles(env) {
       "ALTER ROLE synyp_migrator IN DATABASE synyp_test SET role TO synyp_owner",
     );
     await admin.query(
-      "REVOKE ALL ON DATABASE synyp_test FROM PUBLIC; GRANT CONNECT ON DATABASE synyp_test TO synyp_migrator,synyp_runtime; ALTER SCHEMA public OWNER TO synyp_owner; REVOKE ALL ON SCHEMA public FROM PUBLIC",
+      "ALTER DATABASE synyp_test OWNER TO synyp_owner; REVOKE ALL ON DATABASE synyp_test FROM PUBLIC; GRANT CONNECT ON DATABASE synyp_test TO synyp_migrator,synyp_runtime; ALTER SCHEMA public OWNER TO synyp_owner; REVOKE ALL ON SCHEMA public FROM PUBLIC",
     );
     // Adopt only objects of the isolated application schema from older owner-based test runs.
     await admin.query(`DO $$ DECLARE r record; BEGIN

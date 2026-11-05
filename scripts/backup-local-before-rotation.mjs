@@ -47,7 +47,7 @@ try {
   stage = "restore from persisted backup";
   exec(target,["createdb","-U","postgres","rotation_check"]);
   exec(target,["pg_restore","--exit-on-error","--no-owner","--no-privileges","-U","postgres","-d","rotation_check"],dpapi("Unprotect",readFileSync(path)));
-  const manifest = readFileSync("ops/postgres/business-manifest.sql");
+  const manifest = readFileSync("ops/postgres/all-table-manifest.sql");
   const digest = (name,user,db) => exec(name,["psql","-XqAt","-U",user,"-d",db],manifest);
   const before = digest(source,"toptap_dev","toptap_dev");
   if (!before.equals(digest(target,"postgres","rotation_check"))) throw Error();
