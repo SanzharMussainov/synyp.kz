@@ -1,3 +1,4 @@
+import { queueApplicationUpdate } from "@/modules/notifications/outbox";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
@@ -115,6 +116,11 @@ export async function applicationCommand(headers: Headers, input: unknown) {
           targetId: app.id,
         },
       });
+      const owner = await tx.group.findUniqueOrThrow({
+        where: { id: c.groupId },
+        select: { teacherId: true },
+      });
+      await queueApplicationUpdate(tx, owner.teacherId, c.action);
       return { id: app.id };
     }
     const scope =
@@ -292,6 +298,13 @@ export async function applicationCommand(headers: Headers, input: unknown) {
         },
       });
     }
+    await queueApplicationUpdate(
+      tx,
+      parentAction
+        ? app.relationship.group.teacherId
+        : app.relationship.parentId,
+      c.action,
+    );
     return { id: app.id };
   });
 }

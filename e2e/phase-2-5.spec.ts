@@ -224,7 +224,7 @@ test("T01 create, persist and edit a draft", async ({ page }) => {
     .locator('[name="subjectId"]')
     .selectOption({ label: "Математика" });
   await page.locator('[name="startDate"]').fill("2027-02-01");
-  await page.locator('[name="lessonPrice"]').fill("2500");
+  await page.locator('[name="lessonPrice"]').fill("3000");
   await page.locator('[name="monthlyPrice"]').fill("15000");
   await page.locator('[name="capacity"]').fill("3");
   const created = await teachingAction(page, "Сохранить черновик");
@@ -610,7 +610,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   await page.locator('[name="subjectId"]').selectOption(subject.id);
   await page.locator('[name="startDate"]').fill("2027-03-01");
   await page.locator('[name="monthlyPrice"]').fill("15000");
-  await page.locator('[name="lessonPrice"]').fill("2500");
+  await page.locator('[name="lessonPrice"]').fill("3000");
   await page.locator('[name="capacity"]').fill("1");
   const created = await teachingAction(page, "Сохранить черновик");
   expect(created.status()).toBe(200);
@@ -937,13 +937,16 @@ test("FIN01 декларация → проверка → ведомость →
     label: string,
     fields: Record<string, string> = {},
     expectedStatus = 200,
+    scope = page.locator("main"),
   ) {
-    const button = page.getByRole("button", { name: label, exact: true });
-    const form = page.locator("form").filter({ has: button });
+    const button = scope.getByRole("button", { name: label, exact: true });
+    const form = scope
+      .locator("form")
+      .filter({ has: page.getByRole("button", { name: label, exact: true }) });
     for (const [name, value] of Object.entries(fields)) {
       const field = form.locator('[name="' + name + '"]');
       if (name === "enrollmentId") await field.selectOption({ index: 1 });
-      else if (name === "status" || name === "priceBasis")
+      else if (name === "status" || name === "priceBasis" || name === "reason")
         await field.selectOption(value);
       else await field.fill(value);
     }
@@ -967,29 +970,48 @@ test("FIN01 декларация → проверка → ведомость →
     where: { relationship: { groupId: liveId } },
     data: { startedAt: new Date("2026-01-01T00:00:00Z") },
   });
-  await submit("Записать занятие", {
-    enrollmentId: "first",
-    priceBasis: "ENROLLMENT_TERMS",
-    localDate: "2026-01-10",
-    startTime: "10:00",
-    amountKzt: "2500",
-    status: "PAID",
-  });
+  for (const localDate of ["2026-01-10", "2026-01-12", "2026-01-14"]) {
+    await page.reload();
+    await submit("Записать занятие", {
+      enrollmentId: "first",
+      priceBasis: "ENROLLMENT_TERMS",
+      localDate,
+      startTime: "10:00",
+      amountKzt: "3000",
+      status: "PAID",
+    });
+  }
   await login(page, adminEmail);
   await page.goto(adminPath);
-  await submit("Подтвердить декларацию");
+  for (let i = 0; i < 3; i++) {
+    await submit(
+      "Подтвердить декларацию",
+      {},
+      200,
+      page
+        .locator("[data-event-id]")
+        .filter({
+          has: page.getByRole("button", {
+            name: "Подтвердить декларацию",
+            exact: true,
+          }),
+        })
+        .first(),
+    );
+    await page.reload();
+  }
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-02" });
   await login(page, teacher);
   await page.goto("/teacher/finance");
   const bill = page.locator("[data-statement-id]");
-  await expect(bill.locator("strong").first()).toHaveText("2 500,00 ₸");
+  await expect(bill.locator("strong").first()).toHaveText("9 000,00 ₸");
   await submit("Сообщить о банковском переводе", {
     paymentDate: "2027-02-28",
-    amountKzt: "3000",
+    amountKzt: "9500",
   });
   await expect(bill).toContainText("ожидает подтверждения");
-  await expect(bill.locator("strong").first()).toHaveText("2 500,00 ₸");
+  await expect(bill.locator("strong").first()).toHaveText("9 000,00 ₸");
   await login(page, adminEmail);
   await page.goto(adminPath);
   await submit("Подтвердить поступление платформе", {
@@ -999,11 +1021,27 @@ test("FIN01 декларация → проверка → ведомость →
   await page.goto("/teacher/finance");
   await expect(page.getByTestId("finance-credit")).toHaveText("500,00 ₸");
   await expect(bill.locator("strong").first()).toHaveText("0,00 ₸");
+  const immutableId = (await bill.getAttribute("data-statement-id"))!;
+  const snapshot = () =>
+    db.financeStatement.findUniqueOrThrow({
+      where: { id: immutableId },
+      include: {
+        lines: {
+          orderBy: { id: "asc" },
+          include: { sources: { orderBy: { eventId: "asc" } } },
+        },
+        allocations: { orderBy: { id: "asc" } },
+      },
+    });
+  const before = await snapshot();
+  expect(before.lines.map((l) => [l.tariff, l.amountTiyn])).toEqual([
+    ["ONE_WEEK_LESSON_VALUE", 900000n],
+  ]);
   const csv = await page.request.get(
     (await bill.getByRole("link", { name: /CSV/ }).getAttribute("href"))!,
   );
   expect(csv.status()).toBe(200);
-  expect(await csv.text()).toContain('"250000"');
+  expect(await csv.text()).toContain('"900000"');
   await startServer(false);
   await page.goto("/teacher/finance");
   await expect(page.getByTestId("finance-credit")).toHaveText("500,00 ₸");
@@ -1013,7 +1051,7 @@ test("FIN01 декларация → проверка → ведомость →
     priceBasis: "ENROLLMENT_TERMS",
     localDate: "2026-01-17",
     startTime: "10:00",
-    amountKzt: "2500",
+    amountKzt: "3000",
     status: "PAID",
   });
   await login(page, adminEmail);
@@ -1028,5 +1066,34 @@ test("FIN01 декларация → проверка → ведомость →
         where: { statement: { teacherId: owner.id } },
       })
     ).map((x) => x.amountTiyn),
-  ).toEqual([250000n]);
+  ).toEqual([900000n]);
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  const first = await db.tuitionEvent.findFirstOrThrow({
+    where: {
+      teacherId: owner.id,
+      kind: "PAYMENT",
+      lesson: { localDate: new Date("2026-01-10T00:00:00Z") },
+    },
+  });
+  const event = page.locator('[data-event-id="' + first.id + '"]');
+  await event.locator("summary").click();
+  await submit(
+    "Записать возврат",
+    { amountKzt: "1500", reason: "REFUND_TO_PARENT" },
+    200,
+    event,
+  );
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit("Подтвердить декларацию");
+  await page.reload();
+  await submit("Выпустить ведомость", { billingMonth: "2027-03" });
+  const correction = await db.financeStatement.findFirstOrThrow({
+    where: { teacherId: owner.id, billingMonth: "2027-03" },
+    include: { lines: true },
+  });
+  expect(correction.amountTiyn).toBe(-150000n);
+  expect(correction.lines[0]?.targetTiyn).toBe(750000n);
+  expect(await snapshot()).toEqual(before);
 });

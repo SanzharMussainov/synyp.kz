@@ -59,23 +59,85 @@ export async function queueToken(
     },
   });
 }
+export async function queueApplicationUpdate(
+  tx: Prisma.TransactionClient,
+  subjectId: string,
+  action:
+    | "apply"
+    | "approve"
+    | "reject"
+    | "cancel-pending"
+    | "request-cancellation"
+    | "confirm-cancellation"
+    | "complete",
+) {
+  const recipient = await tx.user.findFirst({
+    where: { id: subjectId, suspended: false, emailVerified: true },
+    select: { email: true },
+  });
+  if (!recipient) return;
+  const subjects = {
+    apply: "Новая заявка",
+    approve: "Заявка одобрена",
+    reject: "Заявка отклонена",
+    "cancel-pending": "Заявка отменена",
+    "request-cancellation": "Запрошена отмена участия",
+    "confirm-cancellation": "Участие отменено",
+    complete: "Участие завершено",
+  };
+  await tx.outboxMessage.create({
+    data: {
+      subjectId,
+      expiresAt: new Date(Date.now() + 86400000),
+      encryptedPayload: encrypt({
+        to: recipient.email,
+        subject: appConfig.brandName + " · " + subjects[action],
+        text:
+          subjects[action] +
+          ". Подробности доступны после входа в личный кабинет: " +
+          settings().origin +
+          "/account",
+      }),
+    },
+  });
+}
 export async function sendPendingMail() {
   const host = process.env.SMTP_HOST || "127.0.0.1";
-  if (
-    !["127.0.0.1", "localhost", "mailpit"].includes(host) ||
-    process.env.SMTP_MODE !== "local"
-  )
-    throw new Error(
-      "Реальный SMTP не разрешён. Используйте локальный Mailpit.",
+  const local =
+    process.env.SMTP_MODE === "local" &&
+    ["127.0.0.1", "localhost", "mailpit"].includes(host);
+  const external =
+    process.env.SMTP_MODE === "approved-tls" &&
+    process.env.SMTP_PROVIDER_APPROVED === "yes" &&
+    process.env.DEPLOYMENT_ENV === "production";
+  if (!local && !external)
+    throw Error(
+      "Реальный SMTP не разрешён. Требуется согласование провайдера.",
     );
+  if (external) {
+    settings();
+    if (
+      !process.env.SMTP_USER ||
+      !process.env.SMTP_PASSWORD ||
+      !process.env.SMTP_FROM ||
+      !process.env.SMTP_HOST
+    )
+      throw Error("Проверьте настройки SMTP.");
+  }
   const transport = nodemailer.createTransport({
     host,
-    port: Number(process.env.SMTP_PORT || 1025),
-    secure: false,
-    ignoreTLS: true,
+    port: Number(process.env.SMTP_PORT || (local ? 1025 : 465)),
+    secure: external && Number(process.env.SMTP_PORT || 465) === 465,
+    requireTLS: external,
+    ignoreTLS: local,
+    tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
+    auth: external
+      ? { user: process.env.SMTP_USER!, pass: process.env.SMTP_PASSWORD! }
+      : undefined,
     logger: false,
     debug: false,
     connectionTimeout: 5000,
+    socketTimeout: 30000,
   });
   let sent = 0;
   for (let i = 0; i < 50; i++) {
@@ -89,7 +151,7 @@ export async function sendPendingMail() {
       const message = decrypt(row.encryptedPayload);
       await transport.sendMail({
         ...message,
-        from: "synyp.kz <noreply@synyp.local>",
+        from: local ? "synyp.kz <noreply@synyp.local>" : process.env.SMTP_FROM!,
         messageId: `<${row.id}@synyp.local>`,
       });
       await db.outboxMessage.update({

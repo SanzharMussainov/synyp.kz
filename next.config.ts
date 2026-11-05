@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.SYNYP_STANDALONE === "1"
+    ? { output: "standalone" as const }
+    : {}),
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: { authInterrupts: true },

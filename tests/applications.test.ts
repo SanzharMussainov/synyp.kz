@@ -421,3 +421,23 @@ describe("Заявки и зачисления — PostgreSQL", () => {
     expect((await handleApplications(req(payload()))).status).toBe(429);
   });
 });
+
+it("MAIL-STATE: повтор заявки и её одобрения не дублирует зашифрованное уведомление", async () => {
+  const snapshot = await db.outboxMessage.findMany({ select: { id: true } });
+  const request = payload();
+  const { id } = await applicationCommand(parent, request);
+  await applicationCommand(parent, request);
+  await approve(id);
+  await approve(id);
+  const notices = await db.outboxMessage.findMany({
+    where: { id: { notIn: snapshot.map((r) => r.id) } },
+    select: { subjectId: true, encryptedPayload: true },
+  });
+  expect(notices.map((r) => r.subjectId).sort()).toEqual(
+    [teacherId, parentId].sort(),
+  );
+  for (const notice of notices)
+    expect(notice.encryptedPayload).not.toMatch(
+      /@|Новая заявка|Заявка одобрена/,
+    );
+});
