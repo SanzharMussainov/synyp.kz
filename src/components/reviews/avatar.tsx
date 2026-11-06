@@ -1,0 +1,40 @@
+"use client";
+import Image from "next/image";
+import { useState } from "react";
+export function Avatar({
+  id,
+  name,
+  size = 42,
+}: {
+  id: string | null;
+  name: string;
+  size?: number;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!id || failed === id)
+    return (
+      <span
+        aria-label={"Аватар: " + name}
+        style={{ width: size, height: size }}
+        className="inline-grid shrink-0 place-items-center rounded-full bg-muted font-semibold"
+      >
+        {name
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join("")}
+      </span>
+    );
+  return (
+    <Image
+      unoptimized
+      src={"/api/avatars/" + id}
+      width={size}
+      height={size}
+      alt={"Фото: " + name}
+      className="shrink-0 rounded-full"
+      onError={() => setFailed(id)}
+    />
+  );
+}

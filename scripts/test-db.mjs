@@ -25,7 +25,9 @@ const env = {
   SMTP_MODE: "local",
 };
 await setupRoles(env);
-for (const args of [["node_modules/vitest/vitest.mjs", "run"]]) {
+for (const args of [
+  ["node_modules/vitest/vitest.mjs", "run", ...process.argv.slice(2)],
+]) {
   const result = spawnSync(process.execPath, args, { env, stdio: "inherit" });
   if (result.status !== 0) process.exit(result.status || 1);
 }

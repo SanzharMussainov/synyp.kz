@@ -14,3 +14,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON "Session","ActionToken","OutboxMessage",
 ALTER FUNCTION public.synyp_credit_allocation() SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp;
 ALTER FUNCTION public.synyp_finance_source_guard() SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp;
 
+GRANT SELECT, INSERT ON "TeacherContribution","ContributionComplaint" TO synyp_runtime;
+GRANT UPDATE (status,reason,"decidedAt") ON "TeacherContribution" TO synyp_runtime;
+GRANT UPDATE ("resolvedAt") ON "ContributionComplaint" TO synyp_runtime;
+GRANT SELECT, INSERT ON "ReviewReminder","LessonConcern" TO synyp_runtime;
+GRANT UPDATE ("resolvedAt") ON "LessonConcern" TO synyp_runtime;

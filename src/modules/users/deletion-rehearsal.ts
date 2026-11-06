@@ -58,6 +58,12 @@ async function scrubParent(tx: Prisma.TransactionClient, requestId: string) {
       suspended: true,
     },
   });
+  // Remove public contributions during the rollback-only deletion rehearsal.
+  // Historical text retention requires the separately approved legal policy.
+  await tx.teacherContribution.updateMany({
+    where: { parentId: r.userId, status: { in: ["PENDING", "APPROVED"] } },
+    data: { status: "RETIRED" },
+  });
   return {
     profileScrubbed:
       user.suspended && user.phone === null && !user.emailVerified,

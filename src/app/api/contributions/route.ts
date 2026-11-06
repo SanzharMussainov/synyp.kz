@@ -1,0 +1,73 @@
+import { limit } from "@/modules/auth/rate-limit";
+import { requireUser } from "@/modules/auth/service";
+import { settings } from "@/modules/auth/settings";
+import { contribute } from "@/modules/reviews/service";
+import { DomainError } from "@/modules/auth/errors";
+let activeRequests = 0;
+const responseHeaders = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex",
+};
+export async function POST(request: Request) {
+  if (activeRequests >= 4)
+    return Response.json(
+      { message: "Повторите запрос позже." },
+      { status: 429, headers: responseHeaders },
+    );
+  activeRequests++;
+  try {
+    if (request.headers.get("origin") !== settings().origin)
+      throw new DomainError(403, "Недопустимый источник.");
+    const user = await requireUser(request.headers);
+    await limit("contribution-http", user.id, 100, 900);
+    const reader = request.body?.getReader();
+    if (!reader) throw new DomainError(400, "Пустой запрос.");
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    let size = 0;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      void reader.cancel().catch(() => {});
+    }, 20000);
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > (user.role === "TEACHER" ? 5300000 : 16384)) {
+          await reader.cancel();
+          throw new DomainError(413, "Превышен размер запроса.");
+        }
+        parts.push(new Uint8Array(value));
+      }
+      if (timedOut) throw new DomainError(408, "Время загрузки истекло.");
+    } finally {
+      clearTimeout(timeout);
+      reader.releaseLock();
+    }
+    const form = await new Response(new Blob(parts), {
+      headers: { "content-type": request.headers.get("content-type") || "" },
+    }).formData();
+    await contribute(request.headers, form);
+    return Response.json(
+      { message: "Сохранено." },
+      { headers: responseHeaders },
+    );
+  } catch (error) {
+    return Response.json(
+      {
+        message:
+          error instanceof DomainError
+            ? error.message
+            : "Проверьте введённые данные или формат фотографии.",
+      },
+      {
+        status: error instanceof DomainError ? error.status : 400,
+        headers: responseHeaders,
+      },
+    );
+  } finally {
+    activeRequests--;
+  }
+}

@@ -1,3 +1,4 @@
+import { TeacherBadge } from "@/components/reviews/badge";
 import Link from "next/link";
 import {
   BookOpen,
@@ -122,6 +123,7 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
           {g.teacherName}
         </Link>
       </p>
+      <TeacherBadge group={g} />
       <dl className="mt-5 space-y-3 text-sm">
         <div className="flex gap-2">
           <MapPin size={17} className="shrink-0 text-primary" aria-hidden />

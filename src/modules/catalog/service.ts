@@ -34,6 +34,9 @@ export type PublicGroup = {
   availableSeats: number;
   teacherSlug: string;
   teacherName: string;
+  avatarId: string | null;
+  ratingSum: number;
+  reviewCount: number;
   isDemo: boolean;
   publishedAt: Date;
   updatedAt: Date;
@@ -66,6 +69,9 @@ export function publicCte(realOnly = false) {
       SELECT COUNT(*) FROM "Enrollment" en JOIN "ParentGroupRelationship" rel ON rel."id" = en."relationshipId"
       WHERE rel."groupId" = g."id" AND en."status" IN ('ACTIVE','CANCELLATION_REQUESTED')
     ), 0)::int AS "availableSeats",
+    (SELECT id FROM "TeacherContribution" WHERE "teacherId"=p."userId" AND kind='AVATAR' AND status='APPROVED') AS "avatarId",
+    (SELECT COALESCE(sum(stars),0)::int FROM "TeacherContribution" WHERE "teacherId"=p."userId" AND kind='REVIEW' AND status='APPROVED') AS "ratingSum",
+    (SELECT count(*)::int FROM "TeacherContribution" WHERE "teacherId"=p."userId" AND kind='REVIEW' AND status='APPROVED') AS "reviewCount",
     p."slug" AS "teacherSlug", t."displayName" AS "teacherName", (g."isDemo" OR p."isDemo") AS "isDemo", g."publishedAt", g."updatedAt",
     COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday', sc."weekday", 'startMinute', sc."startMinute", 'endMinute', sc."endMinute") ORDER BY sc."weekday", sc."startMinute") FROM "GroupSchedule" sc WHERE sc."revisionId" = r."id"), '[]'::jsonb) AS "schedule"
   FROM "Group" g JOIN "GroupRevision" r ON r."id" = g."publishedRevisionId" AND r."groupId" = g."id"
@@ -157,6 +163,9 @@ function safeGroup(row: PublicGroup): PublicGroup {
     availableSeats: row.availableSeats,
     teacherSlug: row.teacherSlug,
     teacherName: publicText(row.teacherName),
+    avatarId: row.avatarId,
+    ratingSum: row.ratingSum,
+    reviewCount: row.reviewCount,
     isDemo: row.isDemo,
     publishedAt: row.publishedAt,
     updatedAt: row.updatedAt,

@@ -32,7 +32,9 @@
     "local:stop": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 stop",
     "local:status": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 status",
     "test:env": "node scripts/start-test-env.mjs",
-    "test:all": "node scripts/test-all.mjs"
+    "test:all": "node scripts/test-all.mjs",
+    "avatars:cleanup": "tsx --env-file=.env.local scripts/cleanup-avatars.ts",
+    "reviews:remind": "tsx --env-file=.env.local scripts/review-reminders.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -49,6 +51,7 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "0.35.5",
     "tailwind-merge": "^3.3.0",
     "zod": "4.6.7"
   },

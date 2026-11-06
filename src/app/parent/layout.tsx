@@ -19,6 +19,7 @@ export default async function Layout({
       >
         <Link href="/parent">Мои заявки и занятия</Link>
         <Link href="/groups">Найти занятия</Link>
+        <Link href="/parent/reviews">Отзывы и фотографии</Link>
         <Link href="/account">Личные данные</Link>
       </nav>
       {children}

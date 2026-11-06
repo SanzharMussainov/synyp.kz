@@ -1097,3 +1097,162 @@ test("FIN01 декларация → проверка → ведомость →
   expect(correction.lines[0]?.targetTiyn).toBe(750000n);
   expect(await snapshot()).toEqual(before);
 });
+
+async function submitContribution(page: Page, label: string) {
+  if (["Отправить отзыв", "Отправить ответ"].includes(label))
+    await page
+      .getByRole("button", { name: "Предварительный просмотр", exact: true })
+      .click();
+  const response = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" && r.url().endsWith("/api/contributions"),
+  );
+  await page.getByRole("button", { name: label, exact: true }).click();
+  expect((await response).status()).toBe(200);
+  await page.reload();
+}
+test("REV01 зачисление, отзыв после 14 дней, модерация и публичный ответ", async ({
+  page,
+}, info) => {
+  const email = "review-parent@example.test";
+  await register(page, email, "PARENT");
+  await verifyEmail(page, email);
+  await login(page, email);
+  const id = await apply(page);
+  await login(page, teacher);
+  await page.goto("/teacher/applications/" + id);
+  expect(
+    (await applicationAction(page, "Одобрить и выделить место")).status(),
+  ).toBe(200);
+  await login(page, email);
+  await page.goto("/parent/reviews");
+  await expect(page.getByText(/Отзыв доступен с/)).toBeVisible();
+  await db.enrollment.update({
+    where: { applicationId: id },
+    data: { startedAt: new Date(Date.now() - 15 * 86400000) },
+  });
+  await page.reload();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const review =
+    "Объяснения понятны, на занятии удалось разобрать сложные задачи.";
+  await page.getByLabel("Текст отзыва").fill(review);
+  await page.getByRole("checkbox").check();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("review-form-mobile.png"),
+    fullPage: true,
+  });
+  await submitContribution(page, "Отправить отзыв");
+  const profile = await db.teacherProfile.findFirstOrThrow({
+    where: { user: { email: teacher } },
+  });
+  const url = "/teachers/" + profile.slug;
+  await page.goto(url);
+  await expect(page.locator("main")).not.toContainText(review);
+  for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
+    const response = await page.request.get(url, { headers });
+    const body = await response.text();
+    expect(body).not.toContain(review);
+    expect(body).not.toContain(email);
+  }
+  await login(page, adminEmail);
+  await page.goto("/admin/reviews");
+  await submitContribution(page, "Одобрить");
+  await page.goto(url);
+  await expect(page.locator("main")).toContainText(review);
+  await login(page, teacher);
+  await page.goto("/teacher/reviews");
+  const reply = "Спасибо за отзыв о занятии!";
+  await page.getByLabel("Ответ преподавателя").fill(reply);
+  await submitContribution(page, "Отправить ответ");
+  await login(page, adminEmail);
+  await page.goto("/admin/reviews");
+  await submitContribution(page, "Одобрить");
+  await page.context().clearCookies();
+  await page.goto(url);
+  await expect(page.getByText(reply, { exact: true })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Оценок: 1");
+});
+test("AVA01 приватное превью, публикация в каталоге и замена", async ({
+  page,
+  browser,
+}, info) => {
+  const sharp = (await import("sharp")).default;
+  const anonymous = await browser.newContext({ baseURL: origin });
+  try {
+    await login(page, teacher);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const upload = async (color: string) => {
+      await page.goto("/teacher/reviews");
+      const buffer = await sharp({
+        create: { width: 40, height: 40, channels: 3, background: color },
+      })
+        .png()
+        .toBuffer();
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "synthetic.png",
+        mimeType: "image/png",
+        buffer,
+      });
+      await expect(page.getByAltText("Предварительный просмотр")).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await submitContribution(page, "Отправить фото на проверку");
+      const image = page
+        .locator("article")
+        .filter({ hasText: "Фотография · На проверке" })
+        .locator("img");
+      const src = await image.getAttribute("src");
+      expect(src).toBeTruthy();
+      expect((await anonymous.request.get(src!)).status()).toBe(404);
+      return src!;
+    };
+    const first = await upload("blue");
+    await login(page, adminEmail);
+    await page.goto("/admin/reviews");
+    await submitContribution(page, "Одобрить");
+    expect((await anonymous.request.get(first)).headers()["content-type"]).toBe(
+      "image/webp",
+    );
+    const pub = await anonymous.newPage();
+    await pub.setViewportSize({ width: 390, height: 844 });
+    await pub.goto("/groups");
+    const publicAvatar = pub
+      .getByRole("img", { name: "Фото: Проверенный QA преподаватель" })
+      .first();
+    await expect(publicAvatar).toBeVisible();
+    await expect(publicAvatar).toHaveJSProperty(
+      "src",
+      new URL(first, origin).href,
+    );
+    await publicAvatar.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        publicAvatar.evaluate(
+          (image) => (image as HTMLImageElement).naturalWidth,
+        ),
+      )
+      .toBeGreaterThan(0);
+    expect(
+      await pub.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await pub.screenshot({
+      path: info.outputPath("avatar-catalog-mobile.png"),
+      fullPage: true,
+    });
+    await login(page, teacher);
+    await upload("red");
+    expect((await anonymous.request.get(first)).status()).toBe(200);
+  } finally {
+    await anonymous.close();
+  }
+});

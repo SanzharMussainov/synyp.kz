@@ -26,30 +26,34 @@ enum DeletionStatus {
 }
 
 model User {
-  financeEvents     TuitionEvent[]
-  financeStatements FinanceStatement[]
-  financeRequests   FinanceRequest[]
-  financeCredits    FinanceCredit[]
-  id                String                    @id @default(uuid())
-  name              String
-  email             String                    @unique
-  emailVerified     Boolean                   @default(false)
-  image             String?
-  role              Role                      @default(PARENT)
-  phone             String?
-  city              String?
-  suspended         Boolean                   @default(false)
-  createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime                  @updatedAt @db.Timestamptz(3)
-  sessions          Session[]
-  accounts          Account[]
-  consents          ConsentRecord[]
-  tokens            ActionToken[]
-  teacherProfile    TeacherProfile?
-  deletionRequest   AccountDeletionRequest?
-  mfa               AdminMfaCredential?
-  groups            Group[]
-  relationships     ParentGroupRelationship[]
+  teacherReviews         TeacherContribution[]     @relation("ParentContributions")
+  contributionComplaints ContributionComplaint[]
+  reviewReminders        ReviewReminder[]
+  lessonConcerns         LessonConcern[]
+  financeEvents          TuitionEvent[]
+  financeStatements      FinanceStatement[]
+  financeRequests        FinanceRequest[]
+  financeCredits         FinanceCredit[]
+  id                     String                    @id @default(uuid())
+  name                   String
+  email                  String                    @unique
+  emailVerified          Boolean                   @default(false)
+  image                  String?
+  role                   Role                      @default(PARENT)
+  phone                  String?
+  city                   String?
+  suspended              Boolean                   @default(false)
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                  @updatedAt @db.Timestamptz(3)
+  sessions               Session[]
+  accounts               Account[]
+  consents               ConsentRecord[]
+  tokens                 ActionToken[]
+  teacherProfile         TeacherProfile?
+  deletionRequest        AccountDeletionRequest?
+  mfa                    AdminMfaCredential?
+  groups                 Group[]
+  relationships          ParentGroupRelationship[]
 }
 
 model Session {
@@ -182,6 +186,8 @@ model OutboxMessage {
 }
 
 model TeacherProfile {
+  contributions       TeacherContribution[]
+  reviewReminders     ReviewReminder[]
   version             Int                      @default(0)
   userId              String                   @id
   user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -381,6 +387,8 @@ model GroupSchedule {
 
 // Только учёт занятости для публичного чтения; создание/управление — этап 5.
 model Enrollment {
+  contributions      TeacherContribution[]
+  lessonConcern      LessonConcern?
   lessons            CommissionLesson[]
   tuitionEvents      TuitionEvent[]
   applicationId      String?                 @unique
@@ -680,4 +688,72 @@ model FinanceAllocation {
   createdAt   DateTime         @default(now()) @db.Timestamptz(3)
 
   @@unique([creditId, statementId])
+}
+
+enum ContributionKind {
+  AVATAR
+  REVIEW
+  REPLY
+}
+
+enum ContributionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RETIRED
+}
+
+model TeacherContribution {
+  teacher      TeacherProfile          @relation(fields: [teacherId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  parent       User?                   @relation("ParentContributions", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  enrollment   Enrollment?             @relation(fields: [enrollmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  complaints   ContributionComplaint[]
+  id           String                  @id @default(uuid())
+  kind         ContributionKind
+  status       ContributionStatus      @default(PENDING)
+  teacherId    String
+  parentId     String?
+  enrollmentId String?
+  fileKey      String?                 @unique
+  stars        Int?
+  body         String?
+  author       String?
+  reason       String?
+  createdAt    DateTime                @default(now()) @db.Timestamptz(3)
+  decidedAt    DateTime?               @db.Timestamptz(3)
+
+  @@index([teacherId, kind, status])
+}
+
+model ContributionComplaint {
+  contribution   TeacherContribution @relation(fields: [contributionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reporter       User                @relation(fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id             String              @id @default(uuid())
+  contributionId String
+  reporterId     String
+  reason         String
+  resolvedAt     DateTime?           @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@unique([contributionId, reporterId])
+}
+
+model ReviewReminder {
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  parent    User           @relation(fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  teacherId String
+  parentId  String
+  queuedAt  DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@id([teacherId, parentId])
+}
+
+model LessonConcern {
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reporter     User       @relation(fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id           String     @id @default(uuid())
+  enrollmentId String     @unique
+  reporterId   String
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  resolvedAt   DateTime?  @db.Timestamptz(3)
 }

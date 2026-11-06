@@ -1,3 +1,6 @@
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp } from "node:fs/promises";
 import { setupRoles } from "./security-test-env.mjs";
 import { spawnSync } from "node:child_process";
 // Fixed isolation boundary: never inherit a working DATABASE_URL or .env.local.
@@ -5,6 +8,9 @@ const env = {
   ...process.env,
   DATABASE_URL:
     "postgresql://synyp_test:synthetic-test-only@127.0.0.1:5434/synyp_test",
+  SYNYP_AVATAR_ROOT: await mkdtemp(
+    path.join(os.tmpdir(), "synyp-e2e-avatars-"),
+  ),
   RUN_DB_TESTS: "1",
   AUTH_SECRET: "synthetic-test-secret-that-is-longer-than-32",
   MAIL_ENCRYPTION_KEY: "a".repeat(64),

@@ -29,11 +29,13 @@ export default async function Layout({
             {n}
           </Link>
         ))}
+        <Link href="/admin/reviews">Отзывы и фотографии</Link>
         <Link href="/account">Мой профиль</Link>
         <Link href="/admin/finance">Финансы</Link>
       </nav>
       <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm">
-        Административные данные конфиденциальны. Сессия подтверждена вторым фактором.
+        Административные данные конфиденциальны. Сессия подтверждена вторым
+        фактором.
       </p>
       {children}
     </div>

@@ -1,3 +1,5 @@
+import { TeacherBadge } from "@/components/reviews/badge";
+import { PublicReviews } from "@/components/reviews/public";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import {
@@ -18,12 +20,13 @@ const load = cache(publicTeacher);
 export async function generateMetadata({ params, searchParams }: Props) {
   const p = await load((await params).slug);
   if (!p) notFound();
-  const f = parseFilters(await searchParams);
+  const query = await searchParams;
+  const f = parseFilters(query);
   return publicMetadata(
     `${p.name} — преподаватель${f.page > 1 ? `, страница ${f.page}` : ""}`,
     `${p.biography.slice(0, 140)}${f.page > 1 ? ` Страница ${f.page}.` : ""}`,
     `/teachers/${p.slug}${f.page > 1 ? `?page=${f.page}` : ""}`,
-    !p.isDemo && !f.invalid,
+    !p.isDemo && !f.invalid && !query.reviewsPage,
   );
 }
 export default async function Teacher({ params, searchParams }: Props) {
@@ -31,7 +34,15 @@ export default async function Teacher({ params, searchParams }: Props) {
   if (!p) notFound();
   const query = await searchParams;
   const f = parseFilters(query);
-  if (f.invalid || Object.keys(query).some((k) => k !== "page")) notFound();
+  const reviewsPage = Number(query.reviewsPage || 1);
+  if (
+    !Number.isInteger(reviewsPage) ||
+    reviewsPage < 1 ||
+    reviewsPage > 10000 ||
+    f.invalid ||
+    Object.keys(query).some((k) => !["page", "reviewsPage"].includes(k))
+  )
+    notFound();
   const result = await catalog(f, { teacher: p.slug });
   if (f.page > 1 && f.page > result.pages) notFound();
   return (
@@ -44,6 +55,8 @@ export default async function Teacher({ params, searchParams }: Props) {
           Преподаватель{p.isDemo ? " · Демо — синтетический профиль" : ""}
         </p>
         <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{p.name}</h1>
+        {result.groups[0] && <TeacherBadge group={result.groups[0]} />}
+        <PublicReviews slug={p.slug} page={reviewsPage} />
         <p className="mt-5 max-w-3xl whitespace-pre-line leading-relaxed break-words">
           {p.biography}
         </p>

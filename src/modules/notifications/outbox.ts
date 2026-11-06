@@ -101,6 +101,35 @@ export async function queueApplicationUpdate(
     },
   });
 }
+export async function queueReviewReminder(
+  tx: Prisma.TransactionClient,
+  parentId: string,
+) {
+  const recipient = await tx.user.findFirst({
+    where: {
+      id: parentId,
+      role: "PARENT",
+      emailVerified: true,
+      suspended: false,
+    },
+    select: { email: true },
+  });
+  if (!recipient) throw new Error("Reminder recipient unavailable.");
+  await tx.outboxMessage.create({
+    data: {
+      subjectId: parentId,
+      expiresAt: new Date(Date.now() + 86400000),
+      encryptedPayload: encrypt({
+        to: recipient.email,
+        subject: appConfig.brandName + " · Поделитесь впечатлениями о занятиях",
+        text:
+          "Если занятие состоялось, вы можете оставить отзыв о преподавателе в личном кабинете. " +
+          settings().origin +
+          "/parent/reviews",
+      }),
+    },
+  });
+}
 export async function sendPendingMail() {
   const host = process.env.SMTP_HOST || "127.0.0.1";
   const local =

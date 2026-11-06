@@ -1,3 +1,5 @@
+import { PublicReviews } from "@/components/reviews/public";
+import { TeacherBadge } from "@/components/reviews/badge";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -78,7 +80,7 @@ export default async function Group({ params }: Props) {
               href={`/teachers/${g.teacherSlug}`}
               className="mt-2 inline-block text-xl font-semibold text-primary underline underline-offset-4"
             >
-              {g.teacherName} →
+              {g.teacherName} → <TeacherBadge group={g} />
             </Link>
             <p className="mt-3 text-sm">
               Контактные данные не публикуются в открытом доступе.
@@ -122,6 +124,7 @@ export default async function Group({ params }: Props) {
           </div>
         </aside>
       </div>
+      <PublicReviews slug={g.teacherSlug} />
     </Marketplace>
   );
 }
