@@ -7,9 +7,9 @@
     "node": ">=22.0.0 <23"
   },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1",
+    "dev": "tsx scripts/preflight-runtime.ts dev && next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1",
+    "start": "tsx scripts/preflight-runtime.ts start && next start --hostname 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
@@ -26,7 +26,7 @@
     "admin:bootstrap": "tsx --env-file=.env.local scripts/bootstrap-admin.ts",
     "retention:cleanup": "tsx --env-file=.env.local scripts/retention.ts",
     "retention:policy": "tsx --env-file=.env.migrate.local scripts/retention-policy.ts",
-    "test:http": "tsx --env-file=.env.local scripts/http-auth-smoke.ts",
+    "test:http": "node scripts/test-http.mjs",
     "seed:demo": "tsx --env-file=.env.local scripts/seed-catalog.ts",
     "test:catalog:http": "node scripts/test-catalog-http.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",

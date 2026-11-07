@@ -3,12 +3,23 @@ import assert from "node:assert/strict";
 import { randomUUID, createDecipheriv } from "node:crypto";
 import { db } from "../src/lib/db";
 import { sendPendingMail } from "../src/modules/notifications/outbox";
+import { classifyDatabase } from "../src/lib/db-target";
 const origin = process.env.APP_ORIGIN || "http://127.0.0.1:3000";
 if (
   !origin.startsWith("http://127.0.0.1:") ||
   process.env.SMTP_MODE !== "local"
 )
   throw new Error("Только локальная проверка.");
+// The scenario registers a user and sends the whole outbox: never against a working
+// database or the main local app. Run it through `npm run test:http` only.
+if (
+  process.env.RUN_DB_TESTS !== "1" ||
+  !classifyDatabase(process.env.DATABASE_URL).loopbackTest ||
+  !["http://127.0.0.1:3002", "http://127.0.0.1:3003"].includes(origin)
+)
+  throw new Error(
+    "HTTP-сценарий разрешён только через npm run test:http: synyp_test на 127.0.0.1:5434 и тестовый сервер 127.0.0.1:3002.",
+  );
 const email = `http-${randomUUID()}@example.test`;
 const password = `Test-${randomUUID()}`;
 async function post(action: string, body: unknown, cookie = "") {

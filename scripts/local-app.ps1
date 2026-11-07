@@ -4,7 +4,9 @@ $release = Join-Path $env:LOCALAPPDATA 'Synyp\releases\44c9b8113faacc90323cbe6d0
 $oldLauncher = Join-Path $release 'start-local-weekly.cjs'
 $launcher = Join-Path $PSScriptRoot 'local-server.mjs'
 $root = Split-Path -Parent $PSScriptRoot
-$appDirectory = if (Test-Path -LiteralPath $oldLauncher) { $release } else { $root }
+# The pinned release matches the main database. A project build may come from any branch,
+# so it is used only with an explicit opt-in after npm run db:schema-check.
+$appDirectory = if (Test-Path -LiteralPath $oldLauncher) { $release } elseif ($env:SYNYP_LOCAL_ALLOW_PROJECT_BUILD -eq '1') { $root } else { $null }
 $port = 3001
 $listener = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $port)
 if ($listener.Count) {
@@ -23,6 +25,7 @@ if ($listener.Count) {
     return
 }
 if ($Action -ne 'start') { 'Synyp stopped'; return }
+if (-not $appDirectory) { throw 'Pinned release not found. Starting the project build against the main database requires SYNYP_LOCAL_ALLOW_PROJECT_BUILD=1 after npm run db:schema-check.' }
 if (-not (Test-Path -LiteralPath (Join-Path $appDirectory '.next/BUILD_ID') -PathType Leaf)) { throw 'Build the application with npm run build before starting.' }
 $env:SYNYP_CONFIG_FILE = (Resolve-Path -LiteralPath (Join-Path $root '.env.local')).Path
 $process = Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $appDirectory -ArgumentList ('"' + $launcher + '"') -WindowStyle Hidden -PassThru
@@ -35,4 +38,4 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
 }
 if (-not $process.HasExited) { Stop-Process -InputObject $process }
-throw 'Health timeout. Check the existing local PostgreSQL container and runtime configuration.'
+throw 'Health timeout. Check the existing local PostgreSQL container, runtime configuration and schema compatibility (npm run db:schema-check).'
