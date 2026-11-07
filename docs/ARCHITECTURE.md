@@ -1,82 +1,113 @@
-# Архитектура и проект PostgreSQL / Prisma
+# Архитектура Synyp
 
-Это проект полной схемы MVP. Фактическая схема и миграции этапов 2–5 находятся в prisma/schema.prisma и prisma/migrations; авторизация описана в PHASE_2.md, каталог — в PHASE_3.md, кабинет преподавателя — в PHASE_4.md, заявки и операции Enrollment — в PHASE_5.md. Администрирование реализовано на существующей схеме в модуле admin; решения и причины сохраняются атомарно в AuditEvent. Реализация и ограничения — PHASE_6_REPORT.md. Финансовые транзакции выполняются в модуле finance. Схема, миграции и ограничения этапа 7 описаны в PHASE_7_REPORT.md. Фактическое удаление ожидает утверждения правил хранения. Application хранит согласованную редакцию, версию согласия на контакты и решение; EnrollmentEvent — историю участия, CommissionPolicy — исходные условия для новых постоянных связей.
+> Актуально на 7 ноября 2026 года для ветки `claude/handoff-stabilization`, которая содержит `feature/teacher-avatars-reviews`. Фактическая схема — `prisma/schema.prisma` и `prisma/migrations`. Первоначальный проект этапа 1 сохранён без изменений в [ARCHITECTURE_PHASE_1_DESIGN.md](ARCHITECTURE_PHASE_1_DESIGN.md).
 
-## Модульный монолит
+Synyp — модульный монолит на Next.js и PostgreSQL. Комиссия считается чистыми функциями над целыми тиынами, а неизменяемость финансовой истории дополнительно обеспечивают триггеры и права PostgreSQL.
 
-Next.js App Router / React → Server Actions или Route Handlers → доменные сервисы → Prisma → PostgreSQL. Публичные DTO отделены от приватных моделей. Проверки Zod на границах, авторизация и объектные права внутри серверных сервисов. Клиент не задаёт доверенные role, ownerId, статус оплаты или итог комиссии. Финансовый алгоритм — чистая функция целочисленных данных; запись результатов — транзакционный сервис.
+## Стек
 
-На этапе 2 выбран Better Auth с закрытой серверной обёрткой: Argon2id, подтверждение email, отзыв сессий, HTTP-only cookies, защита от CSRF, одноразовые хешированные reset/verification tokens, throttling и защита от перечисления аккаунтов. Production требует TOTP для администратора. Интеграционные тесты Vitest используют настоящий PostgreSQL; HTTP-тесты проверяют Next.js production build на loopback. Автоматизированный браузерный регрессионный набор остаётся задачей этапа 8.
+| Слой             | Технологии                                                              |
+| ---------------- | ----------------------------------------------------------------------- |
+| Веб              | Next.js 16.4.3 (App Router), React 19.3, TypeScript, Tailwind CSS 4     |
+| Данные           | Prisma 7.10 с `@prisma/adapter-pg` и `pg` 8, PostgreSQL 17              |
+| Авторизация      | Better Auth 1.7, Argon2id, собственная TOTP MFA для администратора      |
+| Проверка и файлы | Zod 4, sharp 0.35                                                       |
+| Почта            | Nodemailer, зашифрованная очередь `OutboxMessage`; локально Mailpit     |
+| Тесты            | Vitest (интеграционные, на настоящем PostgreSQL), Playwright (Chromium) |
 
-## Сущности
+## Поток запроса
 
-| Сущности                                                             | Назначение / ограничения                                                                                                                               |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| User, AccountSession, VerificationToken, PasswordResetToken          | UUID; нормализованный уникальный email; ровно одна роль; серверный отзыв сессий                                                                        |
-| ConsentRecord, AccountDeletionRequest, AdminMfaCredential            | Версия политики, цель и время согласия; процесс удаления; зашифрованный TOTP и хеши recovery codes                                                     |
-| TeacherProfile, TeacherProfileRevision                               | Приватные контакты отдельно от одобренного публичного профиля                                                                                          |
-| Category, Subject, City, EducationLevel, ExamType                    | Расширяемые справочники, slug и индексы; уровень и экзамен не обязательны для каждой группы                                                            |
-| Group                                                                | Владелец, состояние набора, текущая одобренная редакция, вместимость, внешние занятые места                                                            |
-| GroupRevision, GroupSchedule                                         | Одобренный снимок названия, описания, цены, предмета, языка, формата, места и расписания; черновая редакция не публична                                |
-| Application                                                          | Родитель, группа, уровень, решение, время; частичная уникальность активной заявки                                                                      |
-| ParentGroupRelationship                                              | UNIQUE(parentId, groupId); долговечная единица комиссии; снимок rateBps и qualifyingMonthLimit при первом зачислении                                   |
-| Enrollment                                                           | Связь, заявка, даты участия и состояния; много зачислений на одну связь, максимум одно активное                                                        |
-| TuitionLedgerEvent, DeclarationReview                                | Ссылка на зачисление и связь, month DATE (первое число), amountTiyn BIGINT, тип, идемпотентность, причина/ссылка коррекции; отдельные решения проверки |
-| CommissionCalculationRun, CommissionAllocation, CommissionAdjustment | Версии вычисления и распределения по связи/месяцу; дельты к ранее учтённому результату                                                                 |
-| CommissionStatement, CommissionStatementLine, StatementStatusEvent   | UNIQUE(teacherId, billingMonth); строки содержат неизменяемые суммы, ставки, месяцы и ссылки на расчёт/корректировку                                   |
-| TeacherPlatformPaymentReport, PlatformReceipt, ReceiptAllocation     | Заявление о переводе отдельно от подтверждённого поступления и его зачёта                                                                              |
-| TeacherCreditEntry, CreditAllocation                                 | Неизменяемое происхождение кредита, атомарное распределение без двойного использования                                                                 |
-| ModerationDecision, AdminAuditLog                                    | Кто, что, когда, причина; минимум персональных данных в payload                                                                                        |
-| Notification, OutboxMessage, AppSetting                              | Уведомления, надёжная отправка почты, версионируемые настройки                                                                                         |
+Страницы и Route Handlers (`src/app`, `src/app/api/*`) вызывают доменные сервисы `src/modules/<домен>`. Сервисы работают через Prisma Client (`src/generated/prisma`, не хранится в Git) с PostgreSQL.
 
-Денежные значения BIGINT ↔ bigint, сериализация строками. Ставка INTEGER в диапазоне 0…10000 bps; число комиссионных месяцев — положительное целое. Суммы событий положительные, знак определяется типом. Месяц услуги явно хранится независимо от occurredAt/createdAt. Моменты времени — timestamptz UTC; местное расписание — день недели, время и IANA timezone группы.
+- Zod проверяет входные данные на границе. Роль, владение объектом и состояние проверяются внутри сервиса.
+- Клиент не задаёт роль, владельца, статус оплаты или сумму комиссии.
+- Публичные DTO отделены от приватных моделей; контакты не попадают в публичный HTML, RSC, metadata и API.
+- Каждое новое соединение пула проверяет, что приложение работает под ограниченной ролью `synyp_runtime` (`src/lib/runtime-role.ts`). Иначе запрос отклоняется.
 
-## ER-диаграмма основных связей
+## Модули
 
-```mermaid
-erDiagram
-    User ||--o| TeacherProfile : owns
-    User ||--o{ ConsentRecord : grants
-    User ||--o{ Group : teaches
-    Group ||--o{ GroupRevision : versions
-    GroupRevision ||--o{ GroupSchedule : schedules
-    Subject ||--o{ GroupRevision : classifies
-    Category ||--o{ Subject : contains
-    City o|--o{ GroupRevision : locates
-    User ||--o{ Application : submits
-    Group ||--o{ Application : receives
-    User ||--o{ ParentGroupRelationship : participates
-    Group ||--o{ ParentGroupRelationship : retains
-    ParentGroupRelationship ||--o{ Enrollment : includes
-    Application ||--o| Enrollment : creates
-    Enrollment ||--o{ TuitionLedgerEvent : attributes
-    TuitionLedgerEvent ||--o{ DeclarationReview : reviewed
-    ParentGroupRelationship ||--o{ CommissionAllocation : accrues
-    CommissionAllocation ||--o{ CommissionAdjustment : adjusts
-    User ||--o{ CommissionStatement : owes
-    CommissionStatement ||--o{ CommissionStatementLine : contains
-    CommissionStatement ||--o{ TeacherPlatformPaymentReport : reported
-    TeacherPlatformPaymentReport ||--o| PlatformReceipt : confirmed
-    PlatformReceipt ||--o{ ReceiptAllocation : allocates
-    CommissionStatement ||--o{ ReceiptAllocation : settles
-    User ||--o{ TeacherCreditEntry : credited
-    TeacherCreditEntry ||--o{ CreditAllocation : consumes
-    CommissionStatement ||--o{ CreditAllocation : offsets
-```
+| Модуль                        | Ответственность                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `auth`                        | Регистрация, вход, подтверждение email, сброс пароля, сессии, ограничение частоты, TOTP MFA |
+| `catalog`                     | Публичный каталог, фильтры, SEO, sitemap; общий SQL-фрагмент `publicCte()`                  |
+| `teaching`                    | Кабинет преподавателя, группы и редакции, расписание, поиск контактов в текстах             |
+| `applications`                | Заявки, зачисления, отмена и завершение участия, фиксация условий связи                     |
+| `admin`                       | Модерация, справочники, пользователи, блокировки, запросы удаления                          |
+| `finance`                     | Занятия и декларации, проверка, расчёт комиссии, ведомости, переводы, кредит                |
+| `reviews`, `teacher-profiles` | Отзывы, ответы, жалобы, напоминания; загрузка, хранение и выдача фотографий                 |
+| `notifications`               | Зашифрованная очередь писем                                                                 |
+| `users`                       | Профиль и репетиция удаления (обезличивания) родителя                                       |
 
-## Транзакции, индексы и ограничения
+## Модель данных
 
-- Принятие заявки блокирует Group, заново проверяет владельца, публикацию, состояние заявки и вместимость с внешними местами, создаёт/находит постоянную связь и зачисление. Все операции, меняющие занятость, берут ту же блокировку. Уникальные ограничения страхуют двойные запросы.
-- Частичные уникальные индексы для активных заявок/зачислений; SQL CHECK для вместимости и внешних мест. Межстрочная сумма занятости проверяется транзакцией, а не невозможным простым CHECK.
-- Финансовая операция блокирует связь родитель/группа; ключ идемпотентности уникален в области пользователя и операции, с проверкой совпадения payload. Повтор с изменённым содержимым отклоняется.
-- Выпуск ведомости блокирует расчётную область преподавателя и кредитовый баланс. Проверяет актуальность административных review, учитывает только ещё не выставленные дельты, фиксирует строки, номер и кредит в одной транзакции. Параллельные платежи/возвраты используют согласованный порядок блокировок; конфликты повторяются ограниченно.
-- Ledger append-only: отдельные права DB migration user и runtime user; для финансовых событий запрет UPDATE/DELETE. Неизменяемость выпущенных строк дополнительно обеспечивается ограничениями/триггерами. Исправления — новые события.
-- FK финансовых записей: RESTRICT, без каскадного удаления пользователей и групп. При обработке удаления аккаунта персональные поля отделяются/анонимизируются в рамках согласованной политики, стабильные связи сохраняются.
-- Индексы: owner/status, publishedAt/id, subject/city/format/price, parent/status, group/status, relationship/serviceMonth, teacher/billingMonth, actor/createdAt. Начальный поиск в PostgreSQL; сторонний поисковый SaaS не нужен.
-- Публичные запросы используют только указатель на одобренную редакцию. Приватные ответы не кешируются в общем кеше. Скрытие в UI или noindex не заменяет права доступа.
+| Группа                  | Модели                                                                                                                                                                                                                                                                                                                            | Назначение                                                                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Аккаунты и безопасность | `User`, `Session`, `Account`, `Verification`, `ActionToken`, `ConsentRecord`, `AccountDeletionRequest`, `RetentionPolicy`, `RateLimitBucket`, `AdminMfaCredential`, `AuditEvent`, `OutboxMessage`                                                                                                                                 | Одна роль на аккаунт (`PARENT`, `TEACHER`, `ADMIN`); `Session.mfaVerifiedAt` отмечает пройденную MFA; секрет TOTP и хеши резервных кодов хранятся зашифрованными                                                      |
+| Каталог                 | `TeacherProfile`, `TeacherProfileRevision`, `Group`, `GroupRevision`, `GroupSchedule`, `Category`, `Subject`, `City`, `EducationLevel`, `ExamType`                                                                                                                                                                                | Публичны только одобренные редакции. `GroupRevision` хранит месячную цену и цену одного занятия (`lessonPriceTiyn`)                                                                                                   |
+| Участие                 | `Application`, `Enrollment`, `EnrollmentEvent`, `ParentGroupRelationship`                                                                                                                                                                                                                                                         | Связь уникальна по паре родитель–группа и хранит тариф, условия комиссии и `weekStart`; у связи много периодов участия, активен максимум один                                                                         |
+| Финансы                 | `CommissionPolicy`, `CommissionLesson`, `TuitionEvent`, `TuitionReview`, `FinanceRequest`, `FinanceStatement`, `FinanceLine`, `FinanceLineSource`, `FinanceStatementAction`, `FinanceCompensation`, `FinanceTransfer`, `FinanceTransferDecision`, `FinanceReceipt`, `FinanceCredit`, `FinanceCreditReversal`, `FinanceAllocation` | Занятия, декларации оплат и возвратов и их проверка, ведомости и строки с тарифом, переводы, банковские поступления, кредит и его распределение. `CommissionPolicy` — условия только для `LEGACY_THREE_MONTH_PERCENT` |
+| Отзывы и фотографии     | `TeacherContribution` (`AVATAR`, `REVIEW`, `REPLY`), `ContributionComplaint`, `ReviewReminder`, `LessonConcern`                                                                                                                                                                                                                   | Редакции с модерацией (`PENDING`, `APPROVED`, `REJECTED`, `RETIRED`), жалобы, однократные напоминания, сообщения о несостоявшемся занятии                                                                             |
 
-## Инфраструктура
+Деньги — `BIGINT` в тиынах (`bigint` в TypeScript, строки в JSON). Моменты времени — `timestamptz` UTC; даты занятий — местные календарные даты в часовом поясе связи.
 
-На этапе 1 Docker запускает Next.js dev и изолированный PostgreSQL с томом; приложение к БД ещё не подключено. На этапе 9 планируется Казахстанский Linux VPS: Caddy (единственные публичные порты) → приложение → PostgreSQL, приватные файлы и логи, отдельное Казахстанское хранилище резервных копий. Никакого deployment сейчас.
+## Расчёт комиссии
 
-SMTP и очередь outbox появятся на этапе 2, локальная почта — через перехватчик. Redis, Kubernetes, платёжный шлюз и облачная аналитика не требуются. Настройки банковских реквизитов — только данные юридического лица через защищённую конфигурацию, реальные значения отсутствуют.
+Функция `calculation()` в `src/modules/finance/service.ts` строит цели по всем связям преподавателя:
+
+1. Связи с тарифом `LEGACY_THREE_MONTH_PERCENT` считает `calculate()` из `calculation.ts`: процент от нетто месяца для первых подходящих месяцев.
+2. Связи с тарифом `ONE_WEEK_LESSON_VALUE` и заданным `weekStart` считает `weeklyLessonTarget()` из `weekly-calculation.ts`: одобренные оплаты минус возвраты по проведённым занятиям семи дат от `weekStart`. Цель появляется только после окончания недели в часовом поясе связи. У недельной строки `serviceMonth` равен месяцу `weekStart`, `rateBps` — 0.
+3. Из каждой цели вычитается уже выставленное по паре `relationshipId` + `serviceMonth` с учётом компенсаций. Ненулевые разницы становятся строками новой ведомости.
+
+`weekStart` записывается при одобрении первой оплаты занятия и больше не меняется. Известная проблема с порядком одобрения описана в [WEEK_ANCHOR_ANALYSIS.md](WEEK_ANCHOR_ANALYSIS.md).
+
+Выпуск (`issue`) требует проверки всех деклараций преподавателя, создаёт одну ведомость на месяц выставления (месяцы строго растут), при отрицательной сумме создаёт кредит и распределяет кредиты по долгу (`settle`).
+
+## Конкурентность и неизменяемость
+
+- Принятие заявки блокирует строку `Group` (`FOR UPDATE`) и заново проверяет владельца, публикацию, состояние заявки и вместимость с внешними местами.
+- Частичные уникальные индексы защищают от двух активных заявок и зачислений; SQL CHECK — вместимость и внешние места.
+- Финансовые команды выполняются в транзакции `RepeatableRead` с advisory-блокировками по пользователю и по преподавателю. Декларация блокирует связь (`FOR UPDATE`). Идемпотентность — `FinanceRequest` (пользователь, ключ запроса и отпечаток содержимого).
+- Триггеры PostgreSQL: `synyp_finance_immutable`, `synyp_finance_seal`, `synyp_statement_total`, `synyp_finance_line_owner`, `synyp_tuition_reference`, `synyp_credit_allocation`, `synyp_finance_source_guard`, `synyp_week_terms_guard` (условия связи и `weekStart`), `synyp_week_lesson_guard` (дата занятия в пределах участия), `synyp_contribution_guard` (содержимое и переходы модерации отзывов).
+- Внешние ключи финансовых записей — `RESTRICT`, без каскадного удаления пользователей и групп.
+- Публичные запросы используют только указатель на одобренную редакцию. Приватные ответы не кешируются.
+
+## Роли PostgreSQL
+
+| Роль             | Вход | Назначение                                                                                                                                                                                                                                                                                   |
+| ---------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `synyp_owner`    | нет  | Владелец схемы `public` и всех объектов                                                                                                                                                                                                                                                      |
+| `synyp_migrator` | да   | Член `synyp_owner`, по умолчанию работает от его имени. Выполняет `prisma migrate deploy` и затем `ops/postgres/runtime-grants.sql`                                                                                                                                                          |
+| `synyp_runtime`  | да   | Приложение. Только явные права из `runtime-grants.sql`. При каждом подключении проверяется: нет SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS, INHERIT и членства в ролях, нет CREATE, нет своих таблиц, нет TRUNCATE, TRIGGER, UPDATE и DELETE для таблиц `Finance*` и `Tuition*` |
+| `synyp_backup`   | да   | Только чтение для резервного копирования (`ops/postgres/backup-reader.sql`)                                                                                                                                                                                                                  |
+| DBA `toptap_dev` | да   | Суперпользователь локального контейнера; приложение и тесты его не используют                                                                                                                                                                                                                |
+
+Новая база создаётся по `ops/postgres/new-database-roles.sql`, существующая переводится по `ops/postgres/adopt-existing.sql`. После каждой миграции нужно заново применять `runtime-grants.sql`.
+
+## Аутентификация и MFA
+
+- Better Auth с HTTP-only cookies, подтверждением email, одноразовыми хешированными токенами, отзывом сессий и ограничением частоты.
+- Для `ADMIN` обязательна TOTP MFA. Секрет шифруется `MFA_ENCRYPTION_KEY`, выдаются 10 одноразовых резервных кодов (хранятся хеши). `verifiedAdminSession()` пропускает в административные страницы и команды только сессию с `mfaVerifiedAt`.
+- Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
+
+## Фотографии и отзывы
+
+- Файлы фотографий хранятся вне БД и каталога приложения в `SYNYP_AVATAR_ROOT`. Вне production по умолчанию используется `%USERPROFILE%\.synyp\avatars`; в production путь обязателен.
+- Подкаталоги `pending` и `approved` должны быть на одном томе: публикация создаёт жёсткую ссылку, затем транзакция меняет статус. После записи вызывается `fsync`.
+- Запись держит общую advisory-блокировку, очистка — исключительную.
+- `/api/avatars/[id]` при каждом запросе проверяет статус: ожидающее фото видят только владелец и администратор с MFA, ответы не кешируются.
+- Отзывы и рейтинг выводятся на сервере только из одобренных версий. Страницы отзывов закрыты от индексации.
+
+## Почта
+
+Письма шифруются `MAIL_ENCRYPTION_KEY` и ждут в `OutboxMessage`. Локально их отправляет `npm run mail:send` в Mailpit. В production предусмотрен вызов `/api/internal/mail` с `MAIL_WORKER_SECRET` по таймеру systemd, внешний SMTP пока не подключён и не разрешён.
+
+## Окружения
+
+| Окружение                 | Состав                                                                                                                                                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Локальная разработка      | Docker-проект `toptap-dev` (`compose.yaml` + `compose.local.yaml`): `db` (`toptap_dev`, том `toptap-dev_postgres_data`, `127.0.0.1:5433`), `test-db` (`synyp_test`, tmpfs, `127.0.0.1:5434`), `mailpit`, dev-сервис `app`              |
+| Локальное приложение      | Закреплённая сборка `44c9b81` из `%LOCALAPPDATA%\Synyp\releases`, `127.0.0.1:3001`, запуск `npm run local:start`                                                                                                                       |
+| Тесты                     | `synyp_test` на 5434, приложение E2E на `127.0.0.1:3003`, синтетические пользователи, Mailpit                                                                                                                                          |
+| Production (не развёрнут) | `Dockerfile.production` (runtime на scratch, UID 1000, без npm и shell; отдельный образ мигратора), `compose.production.yaml` (PostgreSQL, приложение, Caddy, профили мигратора и резервного копирования), `ops/systemd`, `ops/backup` |
+
+Ограничения production-конфигурации: нет тома и `SYNYP_AVATAR_ROOT` для фотографий, резервное копирование охватывает только PostgreSQL. Безопасные локальные команды — [SAFE_LOCAL_COMMANDS.md](SAFE_LOCAL_COMMANDS.md).

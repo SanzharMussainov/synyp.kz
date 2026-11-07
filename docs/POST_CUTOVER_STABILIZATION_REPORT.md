@@ -1,5 +1,7 @@
 # Техническая стабилизация Synyp · 6 ноября 2026
 
+> **Исторический документ.** Отчёт о стабилизации (6 ноября 2026 года). Команды разработчика с рисками — в [SAFE_LOCAL_COMMANDS.md](SAFE_LOCAL_COMMANDS.md). Фиксирует состояние на дату и не обновляется. Текущее состояние — [STATUS.md](STATUS.md), правила — [AGENTS.md](../AGENTS.md) и [BUSINESS_RULES.md](../BUSINESS_RULES.md).
+
 Ветка `codex/one-week-lesson-commission`, проверенный коммит команд и инструментов `bb8d7072c8d2e2477ad1b7245b480db8fca84409`. Оба образа собраны из отдельного `git archive` релиза приложения `44c9b8113faacc90323cbe6d011661556dc33e88`. Метка `org.opencontainers.image.revision` каждого образа сверена с полным SHA.
 
 ## Linux Docker и результаты
