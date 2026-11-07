@@ -55,10 +55,33 @@ export async function setupRoles(env) {
     return u.href;
   };
   env.MIGRATION_DATABASE_URL = conn("synyp_migrator");
+  const image = env.TEST_MIGRATOR_IMAGE;
+  if (image && !/^synyp-migrator:[a-f0-9]{7,40}$/.test(image))
+    throw Error("Expected a committed local migrator image");
+  const migrationEnv = { ...env };
+  if (image) {
+    const dockerUrl = new URL(env.MIGRATION_DATABASE_URL);
+    dockerUrl.hostname = "test-db";
+    dockerUrl.port = "5432";
+    migrationEnv.MIGRATION_DATABASE_URL = dockerUrl.href;
+  }
   const migration = spawnSync(
-    process.execPath,
-    ["node_modules/prisma/build/index.js", "migrate", "deploy"],
-    { env, stdio: "inherit" },
+    image ? "docker" : process.execPath,
+    image
+      ? [
+          "run",
+          "--rm",
+          "--network",
+          "toptap-dev_default",
+          "--read-only",
+          "--tmpfs",
+          "/tmp",
+          "-e",
+          "MIGRATION_DATABASE_URL",
+          image,
+        ]
+      : ["node_modules/prisma/build/index.js", "migrate", "deploy"],
+    { env: migrationEnv, stdio: "inherit", windowsHide: true },
   );
   if (migration.status !== 0) throw Error("Test migrations failed");
   const migrationClient = new pg.Client({

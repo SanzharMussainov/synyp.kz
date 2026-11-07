@@ -3,6 +3,7 @@ import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { db } from "../src/lib/db";
 import { sendPendingMail } from "../src/modules/notifications/outbox";
 import { startServer, stopServer } from "./server";
+import { restoreAvatarRuntime } from "./avatar-volume";
 import { guard } from "./guard";
 guard();
 const password = "Synthetic-QA-only-password-2026";
@@ -1181,6 +1182,7 @@ test("AVA01 приватное превью, публикация в катал�
   page,
   browser,
 }, info) => {
+  if (process.env.E2E_USE_RUNTIME_IMAGE === "1") test.setTimeout(120000);
   const sharp = (await import("sharp")).default;
   const anonymous = await browser.newContext({ baseURL: origin });
   try {
@@ -1250,8 +1252,25 @@ test("AVA01 приватное превью, публикация в катал�
       fullPage: true,
     });
     await login(page, teacher);
-    await upload("red");
+    const pending = await upload("red");
     expect((await anonymous.request.get(first)).status()).toBe(200);
+    if (process.env.E2E_USE_RUNTIME_IMAGE === "1") {
+      await startServer(false);
+      expect((await anonymous.request.get(first)).status()).toBe(200);
+      expect((await anonymous.request.get(pending)).status()).toBe(404);
+      expect((await page.request.get(pending)).status()).toBe(200);
+      await restoreAvatarRuntime();
+      expect((await anonymous.request.get("/api/health")).status()).toBe(200);
+      expect((await anonymous.request.get(first)).status()).toBe(200);
+      expect((await anonymous.request.get(pending)).status()).toBe(404);
+      expect((await page.request.get(pending)).status()).toBe(200);
+      await pub.goto("/groups");
+      await expect(
+        pub
+          .getByRole("img", { name: "Фото: Проверенный QA преподаватель" })
+          .first(),
+      ).toHaveJSProperty("src", new URL(first, origin).href);
+    }
   } finally {
     await anonymous.close();
   }

@@ -428,6 +428,11 @@ try {
     await client.query('SELECT id FROM "FinanceStatement" LIMIT 0');
     for (const q of [
       'UPDATE "FinanceStatement" SET "amountTiyn"=0 WHERE false',
+      'UPDATE "TeacherContribution" SET body=body WHERE false',
+      'DELETE FROM "TeacherContribution" WHERE false',
+      'TRUNCATE "TeacherContribution"',
+      'ALTER TABLE "TeacherContribution" DISABLE TRIGGER contribution_guard',
+      "CREATE TABLE public.synyp_forbidden_probe(id integer)",
       "SET ROLE synyp_owner",
     ]) {
       let denied = false;
@@ -504,6 +509,12 @@ try {
   console.log(
     "PASS encrypted backup, restore, manifest, ownership, migrations, grants and runtime denial. Source: " +
       (synthetic ? "synthetic" : "offline local copy"),
+  );
+  console.log(
+    "Restored aggregates:",
+    pg(
+      'SELECT json_build_object(\'users\',(SELECT count(*) FROM "User"),\'verifiedEmails\',(SELECT count(*) FROM "User" WHERE "emailVerified"),\'groups\',(SELECT count(*) FROM "Group"),\'sessions\',(SELECT count(*) FROM "Session"),\'profiles\',(SELECT count(*) FROM "TeacherProfile"),\'financialLines\',(SELECT count(*) FROM "FinanceLine"),\'statements\',(SELECT count(*) FROM "FinanceStatement"),\'migrations\',(SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL))',
+    ),
   );
   console.log(
     before
