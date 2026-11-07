@@ -929,3 +929,63 @@ it("WEEK-GATES: границы участия, срок выпуска, пров
     await client.end();
   }
 });
+
+// Known loophole, docs/WEEK_ANCHOR_ANALYSIS.md: weekStart is fixed by the first approved
+// lesson payment, not by the earliest conducted and paid lesson. WEEK-ANCHOR-LATE and
+// WEEK-ANCHOR-UNPAID pin the CURRENT behaviour until the owner approves a fix; they do
+// not change finance logic. By the business rule both statements would be 9 000 KZT.
+const weekStart = async () =>
+  (await data()).terms
+    .find((t) => t.tariff === "ONE_WEEK_LESSON_VALUE")
+    ?.weekStart?.toISOString()
+    .slice(0, 10);
+
+it("WEEK-ANCHOR-ORDER: проверка по порядку дат — неделя с первого занятия, 9 000 ₸", async () => {
+  const en = await weeklyEnrollment();
+  for (const day of [5, 7, 9, 12])
+    await review((await cmd(teacher, weeklyPayload(en, day))).id);
+  expect(await weekStart()).toBe("2026-01-05");
+  await issue();
+  expect((await data()).statements[0]!.amountTiyn).toBe(900000n);
+});
+
+it("WEEK-ANCHOR-LATE (лазейка): ранние занятия задекларированы после одобрения позднего — 3 000 ₸ вместо 9 000 ₸", async () => {
+  const en = await weeklyEnrollment();
+  await review((await cmd(teacher, weeklyPayload(en, 12))).id);
+  for (const day of [5, 7, 9])
+    await review((await cmd(teacher, weeklyPayload(en, day))).id);
+  const d = await data();
+  expect(
+    d.events.filter(
+      (e) => e.kind === "PAYMENT" && e.review?.decision === "APPROVED",
+    ),
+  ).toHaveLength(4);
+  expect(await weekStart()).toBe("2026-01-12");
+  await issue();
+  expect((await data()).statements[0]!.amountTiyn).toBe(300000n);
+});
+
+it("WEEK-ANCHOR-UNPAID (лазейка): занятия записаны по порядку, но ранние оплачены позже — 3 000 ₸", async () => {
+  const en = await weeklyEnrollment();
+  const early = [];
+  for (const day of [5, 7, 9])
+    early.push(await cmd(teacher, weeklyPayload(en, day, "UNPAID")));
+  await review((await cmd(teacher, weeklyPayload(en, 12))).id);
+  for (const lesson of early)
+    await review(
+      (await cmd(teacher, { action: "pay-lesson", lessonId: lesson.id })).id,
+    );
+  expect(await weekStart()).toBe("2026-01-12");
+  await issue();
+  expect((await data()).statements[0]!.amountTiyn).toBe(300000n);
+});
+
+it("WEEK-ANCHOR-GUARD: непроверенная более ранняя оплата блокирует одобрение поздней", async () => {
+  const en = await weeklyEnrollment();
+  const early = await cmd(teacher, weeklyPayload(en, 5));
+  const late = await cmd(teacher, weeklyPayload(en, 12));
+  await expect(review(late.id)).rejects.toMatchObject({ status: 409 });
+  await review(early.id);
+  await review(late.id);
+  expect(await weekStart()).toBe("2026-01-05");
+});
