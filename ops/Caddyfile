@@ -1,0 +1,11 @@
+{
+ email {$ACME_EMAIL}
+}
+{$SYNYP_DOMAIN} {
+ encode zstd gzip
+ @internal path /api/internal /api/internal/*
+ respond @internal 404
+ header Strict-Transport-Security "max-age=31536000"
+ reverse_proxy app:3000
+}
+

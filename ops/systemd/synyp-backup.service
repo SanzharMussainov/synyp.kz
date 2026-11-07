@@ -1,0 +1,10 @@
+[Unit]
+Description=Encrypted PostgreSQL dump and verified transfer to approved Kazakhstan storage
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/synyp
+EnvironmentFile=/etc/synyp/offsite.env
+UMask=0077
+ExecStart=/bin/bash /opt/synyp/ops/backup/scheduled.sh
+

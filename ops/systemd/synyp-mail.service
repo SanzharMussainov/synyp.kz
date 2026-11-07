@@ -1,0 +1,8 @@
+[Unit]
+Description=Process encrypted Synyp notifications after SMTP approval
+After=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/synyp
+ExecStart=/usr/bin/docker compose --env-file /etc/synyp/compose.env -f compose.production.yaml exec -T app node -e "fetch('http://127.0.0.1:3000/api/internal/mail',{method:'POST',headers:{authorization:'Bearer '+process.env.MAIL_WORKER_SECRET}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+

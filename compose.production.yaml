@@ -1,0 +1,83 @@
+name: synyp-production
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SYNYP_DATABASE:-synyp}
+      POSTGRES_USER: synyp_dba
+      POSTGRES_PASSWORD_FILE: /run/secrets/bootstrap_password
+    secrets: [bootstrap_password]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  app:
+    image: ${SYNYP_IMAGE:?Set immutable app image tag or digest}
+    restart: unless-stopped
+    init: true
+    env_file: ${APP_ENV_FILE:?Private runtime env file}
+    environment:
+      DEPLOYMENT_ENV: production
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+    networks: [data, web]
+    depends_on:
+      db: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SYNYP_DOMAIN: ${SYNYP_DOMAIN:?Set domain}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME contact}
+    ports: ["80:80","443:443","443:443/udp"]
+    volumes: [./ops/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
+    networks: [web]
+    depends_on:
+      app: {condition: service_healthy}
+  migrator:
+    profiles: [maintenance]
+    image: ${SYNYP_MIGRATOR_IMAGE:?Set matching migrator image}
+    env_file: ${MIGRATOR_ENV_FILE:?Private migrator env file}
+    networks: [data]
+    restart: "no"
+  backup:
+    profiles: [maintenance]
+    image: postgres:17-bookworm
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: ${BACKUP_ENV_FILE:-/etc/synyp/backup.env}
+    environment:
+      PGHOST: db
+      PGDATABASE: ${SYNYP_DATABASE:-synyp}
+      PGUSER: synyp_backup
+      GNUPGHOME: /tmp/keyring
+      BACKUP_DIR: /archives
+    tmpfs: [/tmp]
+    volumes:
+      - ./ops/backup:/scripts:ro
+      - ${BACKUP_DIR:-/var/lib/synyp/backup}:/archives
+      - ${BACKUP_PUBLIC_KEY:-/etc/synyp/backup-public.asc}:/recipient.asc:ro
+    networks: [data]
+    entrypoint: [bash, -ec, 'umask 077; mkdir -m 700 "$$GNUPGHOME"; gpg --batch --import /recipient.asc; exec bash /scripts/create.sh']
+networks:
+  data: {internal: true}
+  web: {}
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}
+secrets:
+  bootstrap_password:
+    file: ${DB_BOOTSTRAP_FILE:?Private bootstrap password file}
+

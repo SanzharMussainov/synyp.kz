@@ -1,0 +1,8 @@
+[Unit]
+Description=Synyp daily backup (confirm RPO with operator)
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+
