@@ -19,3 +19,5 @@ GRANT UPDATE (status,reason,"decidedAt") ON "TeacherContribution" TO synyp_runti
 GRANT UPDATE ("resolvedAt") ON "ContributionComplaint" TO synyp_runtime;
 GRANT SELECT, INSERT ON "ReviewReminder","LessonConcern" TO synyp_runtime;
 GRANT UPDATE ("resolvedAt") ON "LessonConcern" TO synyp_runtime;
+-- Readiness and preflight checks read migration state only: no logs, checksums or writes.
+GRANT SELECT ("migration_name","finished_at","rolled_back_at") ON "_prisma_migrations" TO synyp_runtime;
