@@ -231,24 +231,25 @@ enum CommissionTariff {
 }
 
 model ParentGroupRelationship {
-  tariff               CommissionTariff @default(ONE_WEEK_LESSON_VALUE)
+  tariff               CommissionTariff         @default(ONE_WEEK_LESSON_VALUE)
   agreedLessonTiyn     BigInt?
   agreedTimezone       String?
-  termsAppliedAt       DateTime?        @db.Timestamptz(3)
-  currency             String           @default("KZT") @db.VarChar(3)
-  weekStart            DateTime?        @db.Date
+  termsAppliedAt       DateTime?                @db.Timestamptz(3)
+  currency             String                   @default("KZT") @db.VarChar(3)
+  weekStart            DateTime?                @db.Date
   tuitionEvents        TuitionEvent[]
   financeLines         FinanceLine[]
+  weekRevisions        CommissionWeekRevision[]
   applications         Application[]
-  id                   String           @id @default(uuid())
+  id                   String                   @id @default(uuid())
   parentId             String
-  parent               User             @relation(fields: [parentId], references: [id], onDelete: Restrict)
+  parent               User                     @relation(fields: [parentId], references: [id], onDelete: Restrict)
   groupId              String
-  group                Group            @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  group                Group                    @relation(fields: [groupId], references: [id], onDelete: Restrict)
   // null до первого одобрения; после этого снимок не меняется при возвращении.
   commissionRateBps    Int?
   qualifyingMonthLimit Int?
-  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
   enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
@@ -484,17 +485,18 @@ enum StatementActionKind {
 }
 
 model CommissionLesson {
-  id             String         @id @default(uuid())
+  id             String                         @id @default(uuid())
   relationshipId String
   enrollmentId   String
-  enrollment     Enrollment     @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
-  localDate      DateTime       @db.Date
+  enrollment     Enrollment                     @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
+  localDate      DateTime                       @db.Date
   startMinute    Int
   priceTiyn      BigInt
   conducted      Boolean
   priceSource    String
-  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime                       @default(now()) @db.Timestamptz(3)
   events         TuitionEvent[]
+  weekRevisions  CommissionWeekRevisionSource[]
 
   @@unique([relationshipId, localDate, startMinute])
   @@unique([id, relationshipId, enrollmentId])
@@ -502,24 +504,25 @@ model CommissionLesson {
 
 model TuitionEvent {
   lessonId       String?
-  lesson         CommissionLesson?       @relation(fields: [lessonId, relationshipId, enrollmentId], references: [id, relationshipId, enrollmentId], onDelete: Restrict, onUpdate: NoAction)
-  id             String                  @id @default(uuid())
+  lesson         CommissionLesson?              @relation(fields: [lessonId, relationshipId, enrollmentId], references: [id, relationshipId, enrollmentId], onDelete: Restrict, onUpdate: NoAction)
+  id             String                         @id @default(uuid())
   teacherId      String
-  teacher        User                    @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  teacher        User                           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   relationshipId String
-  relationship   ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  relationship   ParentGroupRelationship        @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
   enrollmentId   String
-  enrollment     Enrollment              @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
-  serviceMonth   String                  @db.VarChar(7)
+  enrollment     Enrollment                     @relation(fields: [enrollmentId, relationshipId], references: [id, relationshipId], onDelete: Restrict, onUpdate: NoAction)
+  serviceMonth   String                         @db.VarChar(7)
   kind           TuitionKind
   amountTiyn     BigInt
   originalId     String?
-  original       TuitionEvent?           @relation("TuitionOriginal", fields: [originalId], references: [id], onDelete: Restrict)
-  corrections    TuitionEvent[]          @relation("TuitionOriginal")
+  original       TuitionEvent?                  @relation("TuitionOriginal", fields: [originalId], references: [id], onDelete: Restrict)
+  corrections    TuitionEvent[]                 @relation("TuitionOriginal")
   reason         String
-  createdAt      DateTime                @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime                       @default(now()) @db.Timestamptz(3)
   review         TuitionReview?
   sources        FinanceLineSource[]
+  weekRevisions  CommissionWeekRevisionSource[]
 
   @@index([teacherId, serviceMonth])
   @@index([originalId])
@@ -688,6 +691,43 @@ model FinanceAllocation {
   createdAt   DateTime         @default(now()) @db.Timestamptz(3)
 
   @@unique([creditId, statementId])
+}
+
+// Administrator decision on moving a fixed first commission week to an earlier
+// approved lesson. Append-only (synyp_finance_immutable); see migration
+// 202611080001_week_revision for the guards. Pending cases are derived, not stored.
+model CommissionWeekRevision {
+  id                 String                         @id @default(uuid())
+  relationshipId     String
+  relationship       ParentGroupRelationship        @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  sequence           Int
+  decisionKey        String                         @unique @db.VarChar(64)
+  basis              String
+  previousStart      DateTime                       @db.Date
+  proposedStart      DateTime                       @db.Date
+  previousTargetTiyn BigInt
+  proposedTargetTiyn BigInt
+  differenceTiyn     BigInt
+  billedBeforeTiyn   BigInt
+  decision           FinanceDecision
+  reason             String
+  actorId            String
+  createdAt          DateTime                       @default(now()) @db.Timestamptz(3)
+  sources            CommissionWeekRevisionSource[]
+
+  @@unique([relationshipId, sequence])
+}
+
+model CommissionWeekRevisionSource {
+  revisionId String
+  revision   CommissionWeekRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  eventId    String
+  event      TuitionEvent           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  lessonId   String
+  lesson     CommissionLesson       @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  window     String
+
+  @@id([revisionId, eventId])
 }
 
 enum ContributionKind {

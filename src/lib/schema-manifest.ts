@@ -14,4 +14,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611060001_teacher_contributions",
   "202611060002_contribution_integrity",
   "202611060003_review_followup",
+  "202611080001_week_revision",
 ] as const;

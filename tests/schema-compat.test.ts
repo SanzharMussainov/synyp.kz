@@ -47,7 +47,7 @@ describe("SCHEMA-COMPAT", () => {
       unexpected: [],
     });
   });
-  it("код с 13 миграциями против БД с 10: недостающие перечислены", () => {
+  it("код с текущим набором миграций против БД с 10: недостающие перечислены", () => {
     const report = evaluateSchema(all().slice(0, 10));
     expect(report.compatible).toBe(false);
     expect(report.missing).toEqual(REQUIRED_MIGRATIONS.slice(10));
@@ -125,7 +125,7 @@ describe("SCHEMA-COMPAT", () => {
     expect(evaluateSchema([]).missing).toEqual([...REQUIRED_MIGRATIONS]);
   });
   it("сводка содержит только имена миграций", () => {
-    const text = describeSchemaReport(evaluateSchema(all().slice(0, 12)));
+    const text = describeSchemaReport(evaluateSchema(all().slice(0, -1)));
     expect(text).toBe(`не применены: ${last}`);
     expect(describeSchemaReport(evaluateSchema(all()))).toBe(
       "схема совместима",
