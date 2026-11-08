@@ -1,6 +1,6 @@
 # Текущее состояние Synyp
 
-> Обновлено 8 ноября 2026 года (Claude Code). Обновляйте этот файл в конце каждой задачи. Подробности последней передачи — [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
+> Обновлено 8 ноября 2026 года, вечер (Claude Code). Обновляйте этот файл в конце каждой задачи. Подробности последней передачи — [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
 
 Production не развёрнут и не разрешён. Основная локальная БД `toptap_dev` работает на недельной комиссии (10 миграций). Отзывы и фотографии преподавателей реализованы в ветках, но к `toptap_dev` не применены.
 
@@ -8,6 +8,7 @@ Production не развёрнут и не разрешён. Основная л
 
 | Ветка                              | Вершина                | Содержимое                                                                                                         | Проверки                                                                                                                                                                             |
 | ---------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `claude/week-anchor-fix`           | последний коммит ветки | `claude/schema-safety-week-anchor` + исправление первой недели (C + B), реальная проверка 10/13 миграций           | 174 из 176 тестов в Linux-окружении; полный прогон на Windows с Docker не выполнялся. Отчёт — [WEEK_ANCHOR_FIX_AND_FULL_REGRESSION.md](WEEK_ANCHOR_FIX_AND_FULL_REGRESSION.md)       |
 | `claude/schema-safety-week-anchor` | последний коммит ветки | `claude/handoff-stabilization` + проверка совместимости схемы, предохранители команд, тесты лазейки                | 171 из 173 тестов на изолированном PostgreSQL в Linux-окружении; 2 не прошли без Mailpit. Отчёт — [SCHEMA_SAFETY_AND_WEEK_ANCHOR_REPORT.md](SCHEMA_SAFETY_AND_WEEK_ANCHOR_REPORT.md) |
 | `claude/handoff-stabilization`     | последний коммит ветки | `feature/teacher-avatars-reviews` + инфраструктура этапа 9 + незавершённая Linux-приёмка фотографий + документация | Тесты с БД не запускались; `tsc --noEmit` и `eslint` — код 0 (7 ноября, Linux-мост)                                                                                                  |
 | `feature/teacher-avatars-reviews`  | `b5a68a0`              | Недельная комиссия + отзывы и фотографии (миграции 11–13)                                                          | 149/149 интеграционных и 41/41 E2E по логам 6 ноября 2026 года                                                                                                                       |
@@ -15,7 +16,7 @@ Production не развёрнут и не разрешён. Основная л
 | `main`                             | `c4cb698`              | Этапы 1–8, роли PostgreSQL, MFA администратора                                                                     | Впереди `origin/main` на 8 коммитов                                                                                                                                                  |
 | `origin/main`                      | `b9d97cd`              | Этап 3                                                                                                             | Содержит раскрытый прежний пароль DBA в истории                                                                                                                                      |
 
-История линейная: `main` → `codex/one-week-lesson-commission` → `feature/teacher-avatars-reviews` → `claude/handoff-stabilization` → `claude/schema-safety-week-anchor`. Ничего не слито и не отправлено. Порядок слияния требует решения владельца.
+История линейная: `main` → `codex/one-week-lesson-commission` → `feature/teacher-avatars-reviews` → `claude/handoff-stabilization` → `claude/schema-safety-week-anchor` → `claude/week-anchor-fix`. Ничего не слито и не отправлено. Порядок слияния требует решения владельца.
 
 Коммиты `claude/handoff-stabilization` поверх `b5a68a0`:
 
@@ -51,7 +52,7 @@ Production не развёрнут и не разрешён. Основная л
 - [ ] Решение по раскрытому паролю в истории Git — до любого push.
 - [ ] Ревью веток и порядок слияния.
 - [ ] Завершить Linux-приёмку фотографий: прогон E2E с `E2E_USE_RUNTIME_IMAGE=1`, уборка тестовых томов и контейнеров.
-- [ ] Решение по сдвигу комиссионной недели — [WEEK_ANCHOR_ANALYSIS.md](WEEK_ANCHOR_ANALYSIS.md).
+- [x] Сдвиг первой недели до выпуска исправлен (C + B, `claude/week-anchor-fix`). Открыто: подтверждение корректировки после выпуска — нужна новая миграция, решение владельца.
 - [ ] Перенос отзывов и фотографий в `toptap_dev` — чек-лист в [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
 - [ ] Настроить MFA администратора в `toptap_dev`.
 - [ ] Добавить том фотографий, `SYNYP_AVATAR_ROOT` и их резервирование в `compose.production.yaml`.
