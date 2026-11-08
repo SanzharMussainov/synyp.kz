@@ -155,9 +155,29 @@ export async function FinancePage({
               <p>
                 {t.weekStart
                   ? "Начало недели: " + t.weekStart.toISOString().slice(0, 10)
-                  : "Первая оплата ожидает подтверждения"}{" "}
+                  : d.weeklyEstimates.has(t.id)
+                    ? "Начало недели предварительно: " +
+                      d.weeklyEstimates.get(t.id)!.start +
+                      " (закрепляется первой ведомостью)"
+                    : "Первая оплата ожидает подтверждения"}{" "}
                 · {t.agreedTimezone}
               </p>
+              {isAdmin &&
+                d.anchorReviews
+                  .filter((r) => r.relationshipId === t.id)
+                  .map((r) => (
+                    <p key={r.proposedStart} role="alert">
+                      <strong>
+                        Требуется проверка: подтверждено занятие{" "}
+                        {r.proposedStart}, раньше закреплённого начала недели{" "}
+                        {r.fixedStart}. Сейчас: {money(r.currentTiyn)}. При
+                        начале {r.proposedStart}: {money(r.proposedTiyn)}.
+                        Разница: {money(r.differenceTiyn)}. Выпущенные ведомости
+                        не изменены; корректировка выполняется отдельным
+                        решением администратора.
+                      </strong>
+                    </p>
+                  ))}
               {d.weeklyEstimates.has(t.id) && (
                 <p>
                   По {d.weeklyEstimates.get(t.id)!.end} включительно ·

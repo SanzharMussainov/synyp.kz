@@ -30,68 +30,105 @@ async function calculation(tx: Tx, teacherId: string) {
     where: { enrollment: { relationship: { group: { teacherId } } } },
     orderBy: [{ localDate: "asc" }, { startMinute: "asc" }],
   });
+  // ONE_WEEK_LESSON_VALUE (owner decision of 8 November 2026):
+  // until the first weekly line of a relationship is issued, the week starts at the
+  // earliest local date of a conducted lesson with an approved payment and may move
+  // earlier when such a lesson is approved later. Issue fixes weekStart. After that an
+  // earlier approved lesson never changes issued data; it becomes an anchor review
+  // case with the current and the proposed calculation for the administrator.
   const weeklyEstimates = new Map<
     string,
-    { preliminary: bigint; confirmed: bigint; end: string }
+    {
+      preliminary: bigint;
+      confirmed: bigint;
+      start: string;
+      end: string;
+      fixed: boolean;
+    }
   >();
+  const anchorReviews: {
+    relationshipId: string;
+    fixedStart: string;
+    proposedStart: string;
+    currentTiyn: bigint;
+    proposedTiyn: bigint;
+    differenceTiyn: bigint;
+  }[] = [];
+  const day = (d: Date) => d.toISOString().slice(0, 10);
   for (const t of terms) {
-    if (
-      t.tariff !== "ONE_WEEK_LESSON_VALUE" ||
-      !t.weekStart ||
-      !t.agreedTimezone
-    )
-      continue;
-    const anchor = t.weekStart.toISOString().slice(0, 10),
-      week = commissionWeek(anchor);
-    const sources: string[] = [];
-    const rows = lessons
-      .filter((l) => l.relationshipId === t.id)
-      .map((l) => {
-        const date = l.localDate.toISOString().slice(0, 10);
-        const approved = events.filter(
-          (e) =>
-            e.lessonId === l.id &&
-            e.review?.decision === "APPROVED" &&
-            e.kind !== "REVERSAL",
+    if (t.tariff !== "ONE_WEEK_LESSON_VALUE" || !t.agreedTimezone) continue;
+    const own = lessons.filter((l) => l.relationshipId === t.id);
+    const paidDates = (keep: (e: (typeof events)[number]) => boolean) =>
+      own
+        .filter(
+          (l) =>
+            l.conducted &&
+            events.some(
+              (e) => e.lessonId === l.id && e.kind === "PAYMENT" && keep(e),
+            ),
+        )
+        .map((l) => day(l.localDate))
+        .sort();
+    const approvedDates = paidDates((e) => e.review?.decision === "APPROVED");
+    const declaredDates = paidDates((e) => e.review?.decision !== "REJECTED");
+    const fixed = t.weekStart ? day(t.weekStart) : null;
+    const anchor = fixed ?? approvedDates[0] ?? null;
+    const preliminaryAnchor = fixed ?? declaredDates[0] ?? null;
+    if (!preliminaryAnchor) continue;
+    const rowsFor = (keep: (e: (typeof events)[number]) => boolean) =>
+      own.map((l) => {
+        const counted = events.filter(
+          (e) => e.lessonId === l.id && e.kind !== "REVERSAL" && keep(e),
         );
-        if (date >= week.start && date <= week.end)
-          sources.push(...approved.map((e) => e.id));
         return {
           id: l.id,
-          localDate: date,
+          localDate: day(l.localDate),
           conducted: l.conducted,
-          approvedPaidTiyn: approved
+          approvedPaidTiyn: counted
             .filter((e) => e.kind === "PAYMENT")
             .reduce((v, e) => v + e.amountTiyn, 0n),
-          approvedRefundTiyn: approved
+          approvedRefundTiyn: counted
             .filter((e) => e.kind === "REFUND")
             .reduce((v, e) => v + e.amountTiyn, 0n),
         };
       });
-    const net = weeklyLessonTarget(anchor, rows);
+    const approved = (e: (typeof events)[number]) =>
+      e.review?.decision === "APPROVED";
+    const rows = rowsFor(approved);
+    const net = anchor ? weeklyLessonTarget(anchor, rows) : 0n;
     const preliminary = weeklyLessonTarget(
-      anchor,
-      lessons
-        .filter((l) => l.relationshipId === t.id)
-        .map((l) => {
-          const declared = events.filter(
-            (e) => e.lessonId === l.id && e.review?.decision !== "REJECTED",
-          );
-          return {
-            id: l.id,
-            localDate: l.localDate.toISOString().slice(0, 10),
-            conducted: l.conducted,
-            approvedPaidTiyn: declared
-              .filter((e) => e.kind === "PAYMENT")
-              .reduce((sum, e) => sum + e.amountTiyn, 0n),
-            approvedRefundTiyn: declared
-              .filter((e) => e.kind === "REFUND")
-              .reduce((sum, e) => sum + e.amountTiyn, 0n),
-          };
-        }),
+      preliminaryAnchor,
+      rowsFor((e) => e.review?.decision !== "REJECTED"),
     );
-    weeklyEstimates.set(t.id, { preliminary, confirmed: net, end: week.end });
-    if (week.end < localLessonDate(new Date(), t.agreedTimezone))
+    const week = commissionWeek(anchor ?? preliminaryAnchor);
+    weeklyEstimates.set(t.id, {
+      preliminary,
+      confirmed: net,
+      start: week.start,
+      end: week.end,
+      fixed: Boolean(fixed),
+    });
+    if (fixed && approvedDates[0] && approvedDates[0] < fixed) {
+      // The whole period is recalculated: lessons may leave and enter the window.
+      const proposed = weeklyLessonTarget(approvedDates[0], rows);
+      anchorReviews.push({
+        relationshipId: t.id,
+        fixedStart: fixed,
+        proposedStart: approvedDates[0],
+        currentTiyn: net,
+        proposedTiyn: proposed,
+        differenceTiyn: proposed - net,
+      });
+    }
+    if (anchor && week.end < localLessonDate(new Date(), t.agreedTimezone)) {
+      const inWeek = new Set(
+        own
+          .filter((l) => {
+            const d = day(l.localDate);
+            return d >= week.start && d <= week.end;
+          })
+          .map((l) => l.id),
+      );
       targets.push({
         relationshipId: t.id,
         serviceMonth: anchor.slice(0, 7),
@@ -100,8 +137,17 @@ async function calculation(tx: Tx, teacherId: string) {
         rateBps: 0,
         monthLimit: 1,
         qualifyingPosition: null,
-        eventIds: sources,
+        eventIds: events
+          .filter(
+            (e) =>
+              e.lessonId &&
+              inWeek.has(e.lessonId) &&
+              approved(e) &&
+              e.kind !== "REVERSAL",
+          )
+          .map((e) => e.id),
       });
+    }
   }
   const previous = await tx.financeLine.findMany({
     where: { statement: { teacherId } },
@@ -112,6 +158,7 @@ async function calculation(tx: Tx, teacherId: string) {
     lessons,
     terms,
     weeklyEstimates,
+    anchorReviews,
     lines: targets.map((a) => {
       const billed = previous
         .filter(
@@ -458,14 +505,21 @@ export async function financeCommand(headers: Headers, input: unknown) {
               throw conflict(
                 "Сначала проверьте более раннюю декларацию занятия.",
               );
-            await tx.parentGroupRelationship.updateMany({
-              where: {
-                id: e.relationshipId,
-                tariff: "ONE_WEEK_LESSON_VALUE",
-                weekStart: null,
-              },
-              data: { weekStart: lesson.localDate },
-            });
+            // weekStart is no longer set here: before the first issued line the week
+            // is derived from the earliest approved conducted lesson (calculation()).
+            // A lesson earlier than an already fixed week is recorded for review.
+            if (
+              rel.weekStart &&
+              lesson.conducted &&
+              lesson.localDate < rel.weekStart
+            )
+              await tx.auditEvent.create({
+                data: {
+                  actorId: actor.id,
+                  action: "finance.week.earlier-lesson-after-issue",
+                  targetId: rel.id,
+                },
+              });
           }
           if (c.decision === "REJECTED")
             await tx.tuitionEvent.create({
@@ -545,6 +599,27 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 sources: { create: l.eventIds.map((eventId) => ({ eventId })) },
               },
             });
+          // The first issued weekly line fixes the start of the commission week.
+          for (const l of changed) {
+            const estimate = calc.weeklyEstimates.get(l.relationshipId);
+            if (!estimate || estimate.fixed) continue;
+            const fixed = await tx.parentGroupRelationship.updateMany({
+              where: {
+                id: l.relationshipId,
+                tariff: "ONE_WEEK_LESSON_VALUE",
+                weekStart: null,
+              },
+              data: { weekStart: new Date(estimate.start + "T00:00:00Z") },
+            });
+            if (fixed.count)
+              await tx.auditEvent.create({
+                data: {
+                  actorId: actor.id,
+                  action: "finance.week.start-fixed." + estimate.start,
+                  targetId: l.relationshipId,
+                },
+              });
+          }
           if (total < 0n)
             await tx.financeCredit.create({
               data: {
@@ -782,6 +857,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
         lessons: calc.lessons,
         terms: calc.terms,
         weeklyEstimates: calc.weeklyEstimates,
+        anchorReviews: calc.anchorReviews,
         preview: calc.lines,
         creditTiyn: balance,
         enrollments,

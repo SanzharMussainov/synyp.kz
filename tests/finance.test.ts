@@ -930,54 +930,77 @@ it("WEEK-GATES: границы участия, срок выпуска, пров
   }
 });
 
-// Known loophole, docs/WEEK_ANCHOR_ANALYSIS.md: weekStart is fixed by the first approved
-// lesson payment, not by the earliest conducted and paid lesson. WEEK-ANCHOR-LATE and
-// WEEK-ANCHOR-UNPAID pin the CURRENT behaviour until the owner approves a fix; they do
-// not change finance logic. By the business rule both statements would be 9 000 KZT.
-const weekStart = async () =>
-  (await data()).terms
-    .find((t) => t.tariff === "ONE_WEEK_LESSON_VALUE")
-    ?.weekStart?.toISOString()
-    .slice(0, 10);
-
-it("WEEK-ANCHOR-ORDER: проверка по порядку дат — неделя с первого занятия, 9 000 ₸", async () => {
-  const en = await weeklyEnrollment();
-  for (const day of [5, 7, 9, 12])
-    await review((await cmd(teacher, weeklyPayload(en, day))).id);
-  expect(await weekStart()).toBe("2026-01-05");
-  await issue();
-  expect((await data()).statements[0]!.amountTiyn).toBe(900000n);
-});
-
-it("WEEK-ANCHOR-LATE (лазейка): ранние занятия задекларированы после одобрения позднего — 3 000 ₸ вместо 9 000 ₸", async () => {
-  const en = await weeklyEnrollment();
-  await review((await cmd(teacher, weeklyPayload(en, 12))).id);
-  for (const day of [5, 7, 9])
-    await review((await cmd(teacher, weeklyPayload(en, day))).id);
+// First commission week, owner decision of 8 November 2026
+// (docs/WEEK_ANCHOR_FIX_AND_FULL_REGRESSION.md): before the first issued line the week
+// starts at the earliest conducted lesson with an approved payment; issue fixes
+// weekStart; an earlier lesson approved afterwards becomes an administrator review case
+// and never changes issued statements automatically.
+const weekState = async () => {
   const d = await data();
-  expect(
-    d.events.filter(
-      (e) => e.kind === "PAYMENT" && e.review?.decision === "APPROVED",
-    ),
-  ).toHaveLength(4);
-  expect(await weekStart()).toBe("2026-01-12");
+  const t = d.terms.find((x) => x.tariff === "ONE_WEEK_LESSON_VALUE")!;
+  return {
+    d,
+    fixed: t.weekStart?.toISOString().slice(0, 10) ?? null,
+    estimate: d.weeklyEstimates.get(t.id),
+    reviews: d.anchorReviews.filter((r) => r.relationshipId === t.id),
+  };
+};
+const approveLessons = async (en: string, days: number[]) => {
+  for (const day of days)
+    await review((await cmd(teacher, weeklyPayload(en, day))).id);
+};
+const weekAudit = async () =>
+  (
+    await db.auditEvent.findMany({
+      where: { action: { startsWith: "finance.week." } },
+    })
+  ).map((e) => e.action);
+
+it("WEEK-ANCHOR-ORDER: по порядку дат — неделя с 5 января, 9 000 ₸, начало закрепляется выпуском", async () => {
+  const en = await weeklyEnrollment();
+  await approveLessons(en, [5, 7, 9, 12]);
+  const before = await weekState();
+  expect(before.fixed).toBeNull();
+  expect(before.estimate).toMatchObject({
+    start: "2026-01-05",
+    end: "2026-01-11",
+    fixed: false,
+    confirmed: 900000n,
+  });
   await issue();
-  expect((await data()).statements[0]!.amountTiyn).toBe(300000n);
+  const after = await weekState();
+  expect(after.d.statements[0]!.amountTiyn).toBe(900000n);
+  expect(after.fixed).toBe("2026-01-05");
+  expect(await weekAudit()).toContain("finance.week.start-fixed.2026-01-05");
 });
 
-it("WEEK-ANCHOR-UNPAID (лазейка): занятия записаны по порядку, но ранние оплачены позже — 3 000 ₸", async () => {
+it("WEEK-ANCHOR-LATE: ранние занятия задекларированы после позднего, но до выпуска — 9 000 ₸", async () => {
+  const en = await weeklyEnrollment();
+  await approveLessons(en, [12]);
+  expect((await weekState()).estimate?.start).toBe("2026-01-12");
+  await approveLessons(en, [5, 7, 9]);
+  expect((await weekState()).estimate?.start).toBe("2026-01-05");
+  await issue();
+  const after = await weekState();
+  expect(after.d.statements[0]!.amountTiyn).toBe(900000n);
+  expect(after.fixed).toBe("2026-01-05");
+  expect(after.reviews).toEqual([]);
+});
+
+it("WEEK-ANCHOR-UNPAID: занятия записаны по порядку, ранние оплачены позже, но до выпуска — 9 000 ₸", async () => {
   const en = await weeklyEnrollment();
   const early = [];
   for (const day of [5, 7, 9])
     early.push(await cmd(teacher, weeklyPayload(en, day, "UNPAID")));
-  await review((await cmd(teacher, weeklyPayload(en, 12))).id);
+  await approveLessons(en, [12]);
   for (const lesson of early)
     await review(
       (await cmd(teacher, { action: "pay-lesson", lessonId: lesson.id })).id,
     );
-  expect(await weekStart()).toBe("2026-01-12");
   await issue();
-  expect((await data()).statements[0]!.amountTiyn).toBe(300000n);
+  const after = await weekState();
+  expect(after.fixed).toBe("2026-01-05");
+  expect(after.d.statements[0]!.amountTiyn).toBe(900000n);
 });
 
 it("WEEK-ANCHOR-GUARD: непроверенная более ранняя оплата блокирует одобрение поздней", async () => {
@@ -987,5 +1010,66 @@ it("WEEK-ANCHOR-GUARD: непроверенная более ранняя опл
   await expect(review(late.id)).rejects.toMatchObject({ status: 409 });
   await review(early.id);
   await review(late.id);
-  expect(await weekStart()).toBe("2026-01-05");
+  expect((await weekState()).estimate?.start).toBe("2026-01-05");
+});
+
+it("WEEK-ANCHOR-ISSUE-GATE: непроверенная ранняя декларация не даёт выпустить первую ведомость", async () => {
+  const en = await weeklyEnrollment();
+  await approveLessons(en, [12]);
+  const pending = await cmd(teacher, weeklyPayload(en, 5));
+  await expect(issue()).rejects.toMatchObject({ status: 409 });
+  expect((await weekState()).fixed).toBeNull();
+  await review(pending.id);
+  await issue();
+  expect((await weekState()).fixed).toBe("2026-01-05");
+});
+
+it("WEEK-ANCHOR-AFTER-ISSUE: раннее занятие после выпуска — пересчёт всего периода на проверку, выпуск не меняется", async () => {
+  const en = await weeklyEnrollment();
+  await approveLessons(en, [12, 14, 16]);
+  await issue();
+  const issued = (await weekState()).d.statements[0]!;
+  expect(issued.amountTiyn).toBe(900000n);
+  await approveLessons(en, [6]);
+  const after = await weekState();
+  expect(after.fixed).toBe("2026-01-12");
+  expect(after.d.statements).toHaveLength(1);
+  expect(after.d.statements[0]!.amountTiyn).toBe(900000n);
+  expect(after.d.statements[0]!.lines.map((l) => l.amountTiyn)).toEqual(
+    issued.lines.map((l) => l.amountTiyn),
+  );
+  // 6–12 January: 6 and 12 enter, 14 and 16 leave. Not "+3 000 ₸".
+  expect(after.reviews).toEqual([
+    {
+      relationshipId: expect.any(String),
+      fixedStart: "2026-01-12",
+      proposedStart: "2026-01-06",
+      currentTiyn: 900000n,
+      proposedTiyn: 600000n,
+      differenceTiyn: -300000n,
+    },
+  ]);
+  expect(await weekAudit()).toContain(
+    "finance.week.earlier-lesson-after-issue",
+  );
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-ANCHOR-AFTER-ISSUE-PLUS: ученик с одним поздним занятием — предложение +6 000 ₸ без второй комиссии", async () => {
+  const en = await weeklyEnrollment();
+  await approveLessons(en, [12]);
+  await issue();
+  await approveLessons(en, [5, 7, 9]);
+  const after = await weekState();
+  expect(after.reviews).toEqual([
+    expect.objectContaining({
+      fixedStart: "2026-01-12",
+      proposedStart: "2026-01-05",
+      currentTiyn: 300000n,
+      proposedTiyn: 900000n,
+      differenceTiyn: 600000n,
+    }),
+  ]);
+  expect(after.d.statements).toHaveLength(1);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
 });
