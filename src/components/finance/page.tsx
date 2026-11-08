@@ -46,6 +46,18 @@ export async function FinancePage({
         </ul>
       </main>
     );
+  // The week in force: the first issued week or the latest approved revision.
+  const weekInForce = (id: string, weekStart: Date) => {
+    const original = weekStart.toISOString().slice(0, 10),
+      current = d.weeklyEstimates.get(id)?.start ?? original;
+    return current === original
+      ? "Начало недели: " + original
+      : "Начало недели: " +
+          current +
+          " (после пересмотра; первоначально " +
+          original +
+          ")";
+  };
   const isAdmin = role === "ADMIN",
     pending = d.events.filter((e) => !e.review).length;
   const weekly = d.enrollments.filter(
@@ -154,7 +166,7 @@ export async function FinancePage({
               <strong>Связь {t.id.slice(0, 8)}</strong>
               <p>
                 {t.weekStart
-                  ? "Начало недели: " + t.weekStart.toISOString().slice(0, 10)
+                  ? weekInForce(t.id, t.weekStart)
                   : d.weeklyEstimates.has(t.id)
                     ? "Начало недели предварительно: " +
                       d.weeklyEstimates.get(t.id)!.start +
@@ -166,18 +178,109 @@ export async function FinancePage({
                 d.anchorReviews
                   .filter((r) => r.relationshipId === t.id)
                   .map((r) => (
-                    <p key={r.proposedStart} role="alert">
-                      <strong>
-                        Требуется проверка: подтверждено занятие{" "}
-                        {r.proposedStart}, раньше закреплённого начала недели{" "}
-                        {r.fixedStart}. Сейчас: {money(r.currentTiyn)}. При
-                        начале {r.proposedStart}: {money(r.proposedTiyn)}.
-                        Разница: {money(r.differenceTiyn)}. Выпущенные ведомости
-                        не изменены; корректировка выполняется отдельным
-                        решением администратора.
-                      </strong>
-                    </p>
+                    <div
+                      key={r.decisionKey}
+                      data-week-revision={r.decisionKey}
+                      className="my-3 rounded-xl border border-amber-500 p-4"
+                    >
+                      <p role="alert">
+                        <strong>
+                          Пересмотр первой недели №{r.sequence}: подтверждено
+                          занятие {r.proposedStart}, раньше действующего начала{" "}
+                          {r.fixedStart}.
+                        </strong>
+                      </p>
+                      <p>
+                        Действующий период: {r.fixedStart} — {r.fixedEnd},
+                        комиссия {money(r.currentTiyn)}.
+                      </p>
+                      <p>
+                        Предлагаемый период: {r.proposedStart} — {r.proposedEnd}
+                        , комиссия {money(r.proposedTiyn)}.
+                      </p>
+                      <p data-testid="week-revision-difference">
+                        {r.differenceTiyn >= 0n
+                          ? "Доначисление: "
+                          : "Уменьшение: "}
+                        {money(r.differenceTiyn)} · уже выставлено по связи{" "}
+                        {money(r.billedTiyn)}
+                      </p>
+                      <ul className="my-2 list-disc pl-6 text-sm">
+                        {r.lessons.map((l) => (
+                          <li key={l.lessonId}>
+                            {l.localDate} · {money(l.netTiyn)} ·{" "}
+                            {l.previous && l.proposed
+                              ? "в обоих периодах"
+                              : l.proposed
+                                ? "входит в новый период"
+                                : l.previous
+                                  ? "выходит из периода"
+                                  : "вне обоих периодов"}
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-sm">
+                        Выпущенные ведомости не изменяются. После одобрения
+                        разница войдёт в следующую ведомость.
+                      </p>
+                      {r.pendingDeclarations > 0 ? (
+                        <p>
+                          Сначала проверьте декларации этой связи (
+                          {r.pendingDeclarations}).
+                        </p>
+                      ) : (
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <FinanceForm
+                            label="Одобрить пересмотр недели"
+                            body={{
+                              action: "week-revision",
+                              relationshipId: r.relationshipId,
+                              decisionKey: r.decisionKey,
+                              decision: "APPROVED",
+                              reason: "LATE_DECLARATION_VERIFIED",
+                            }}
+                          />
+                          <FinanceForm
+                            label="Отклонить пересмотр недели"
+                            body={{
+                              action: "week-revision",
+                              relationshipId: r.relationshipId,
+                              decisionKey: r.decisionKey,
+                              decision: "REJECTED",
+                            }}
+                            fields={[
+                              {
+                                name: "reason",
+                                label: "Основание отказа",
+                                options: [
+                                  {
+                                    value: "NOT_CONFIRMED",
+                                    label: "Занятие не подтверждено",
+                                  },
+                                  {
+                                    value: "DECLARATION_ERROR",
+                                    label: "Ошибка декларации",
+                                  },
+                                ],
+                              },
+                            ]}
+                          />
+                        </div>
+                      )}
+                    </div>
                   ))}
+              {d.weekRevisions
+                .filter((r) => r.relationshipId === t.id)
+                .map((r) => (
+                  <p key={r.id} data-week-revision-decision={r.decision}>
+                    Пересмотр №{r.sequence}:{" "}
+                    {r.decision === "APPROVED" ? "одобрен" : "отклонён"} ·{" "}
+                    {r.previousStart.toISOString().slice(0, 10)} →{" "}
+                    {r.proposedStart.toISOString().slice(0, 10)} · разница{" "}
+                    {money(r.differenceTiyn)} ·{" "}
+                    {r.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                  </p>
+                ))}
               {d.weeklyEstimates.has(t.id) && (
                 <p>
                   По {d.weeklyEstimates.get(t.id)!.end} включительно ·

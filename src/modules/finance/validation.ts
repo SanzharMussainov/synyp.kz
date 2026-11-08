@@ -74,6 +74,20 @@ export const financeSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
+      action: z.literal("week-revision"),
+      requestId,
+      relationshipId: id,
+      decisionKey: z.string().regex(/^[0-9a-f]{64}$/),
+      decision: z.enum(["APPROVED", "REJECTED"]),
+      reason: z.enum([
+        "LATE_DECLARATION_VERIFIED",
+        "NOT_CONFIRMED",
+        "DECLARATION_ERROR",
+      ]),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("issue"),
       requestId,
       teacherId: id,
