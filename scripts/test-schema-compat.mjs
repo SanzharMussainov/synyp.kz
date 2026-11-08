@@ -1,6 +1,8 @@
 // Test-only check of the readiness logic with the REAL Prisma CLI:
 // 10 migrations (state of the main local database) must be reported incompatible,
-// all migrations of this branch compatible. Works only in the isolated test-db
+// all migrations of this branch compatible. Then `prisma migrate diff` from the migrated
+// database to prisma/schema.prisma must not mention the week revision tables (their SQL
+// is hand-written; triggers and CHECK constraints are outside Prisma). Works only in the isolated test-db
 // container on 127.0.0.1:5434 and only with the throwaway database synyp_compat.
 //   npm run test:env && node scripts/test-schema-compat.mjs
 import { spawnSync } from "node:child_process";
@@ -92,6 +94,27 @@ try {
       env,
     ) === 0,
   ];
+  const diff = spawnSync(
+    process.execPath,
+    [
+      ...prisma,
+      "migrate",
+      "diff",
+      "--from-config-datasource",
+      "--to-schema",
+      path.join(root, "prisma", "schema.prisma"),
+      "--script",
+      "--config",
+      config("diff", path.join(root, "prisma", "migrations")),
+    ],
+    { encoding: "utf8", windowsHide: true },
+  );
+  console.log(diff.stdout, diff.stderr);
+  const revisionDrift = /CommissionWeekRevision/.test(diff.stdout);
+  console.log(
+    `== prisma migrate diff: код ${diff.status}, расхождение по таблицам пересмотра: ${revisionDrift ? "есть" : "нет"}`,
+  );
+  results.push(diff.status === 0 && !revisionDrift);
   ok = results.every(Boolean);
 } finally {
   await client.query("DROP DATABASE IF EXISTS synyp_compat WITH (FORCE)");
@@ -99,6 +122,8 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(
-  ok ? "PASS: 10 миграций — несовместима, все — совместима." : "FAIL",
+  ok
+    ? "PASS: 10 миграций — несовместима, все — совместима, таблицы пересмотра совпадают со схемой."
+    : "FAIL",
 );
 process.exitCode = ok ? 0 : 1;
