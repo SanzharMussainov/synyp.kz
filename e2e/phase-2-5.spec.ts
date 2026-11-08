@@ -1099,6 +1099,183 @@ test("FIN01 декларация → проверка → ведомость →
   expect(await snapshot()).toEqual(before);
 });
 
+test("FIN02 пересмотр первой недели после выпуска: MFA администратора, разница в новой ведомости", async ({
+  page,
+  browser,
+}) => {
+  // Continues FIN01: week 10–16 January fixed by statement 2027-02, refund in 2027-03,
+  // 7 500 ₸ billed. A paid lesson on 8 January is declared afterwards.
+  async function submit(
+    label: string,
+    scope = page.locator("main"),
+    fields: Record<string, string> = {},
+    expectedStatus = 200,
+  ) {
+    const form = scope
+      .locator("form")
+      .filter({ has: page.getByRole("button", { name: label, exact: true }) });
+    for (const [name, value] of Object.entries(fields)) {
+      const field = form.locator('[name="' + name + '"]');
+      if (name === "enrollmentId") await field.selectOption({ index: 1 });
+      else if (["status", "priceBasis", "reason"].includes(name))
+        await field.selectOption(value);
+      else await field.fill(value);
+    }
+    await form.getByRole("checkbox").check();
+    const response = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && r.url().endsWith("/api/finance"),
+    );
+    await form.getByRole("button", { name: label, exact: true }).click();
+    expect((await response).status()).toBe(expectedStatus);
+  }
+  const owner = await db.user.findUniqueOrThrow({
+    where: { email: teacher },
+    select: { id: true },
+  });
+  const adminPath = "/admin/finance?teacher=" + owner.id;
+  const issued = () =>
+    db.financeStatement.findMany({
+      where: { teacherId: owner.id },
+      include: { lines: { include: { sources: true } } },
+      orderBy: { billingMonth: "asc" },
+    });
+  const before = await issued();
+  expect(before.map((s) => [s.billingMonth, s.amountTiyn])).toEqual([
+    ["2027-02", 900000n],
+    ["2027-03", -150000n],
+  ]);
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  await submit("Записать занятие", page.locator("main"), {
+    enrollmentId: "first",
+    priceBasis: "ENROLLMENT_TERMS",
+    localDate: "2026-01-08",
+    startTime: "10:00",
+    amountKzt: "3000",
+    status: "PAID",
+  });
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit(
+    "Подтвердить декларацию",
+    page
+      .locator("[data-event-id]")
+      .filter({
+        has: page.getByRole("button", {
+          name: "Подтвердить декларацию",
+          exact: true,
+        }),
+      })
+      .first(),
+  );
+  await page.reload();
+  const revision = page.locator("[data-week-revision]");
+  await expect(revision).toHaveCount(1);
+  await expect(revision).toContainText("2026-01-10 — 2026-01-16");
+  await expect(revision).toContainText("2026-01-08 — 2026-01-14");
+  await expect(revision.getByTestId("week-revision-difference")).toContainText(
+    "Доначисление: 3 000,00 ₸",
+  );
+  await expect(revision).toContainText("уже выставлено по связи 7 500,00 ₸");
+  const decisionKey = (await revision.getAttribute("data-week-revision"))!;
+  const relationshipId = (
+    await db.commissionLesson.findFirstOrThrow({
+      where: { localDate: new Date("2026-01-08T00:00:00Z") },
+    })
+  ).relationshipId;
+  const decision = {
+    action: "week-revision",
+    relationshipId,
+    decisionKey,
+    decision: "APPROVED",
+    reason: "LATE_DECLARATION_VERIFIED",
+  };
+  // A new administrator session without the second factor cannot decide.
+  const unverified = await browser.newContext({ baseURL: origin });
+  try {
+    const p = await unverified.newPage();
+    await p.goto("/login");
+    await p.getByLabel("Email", { exact: true }).fill(adminEmail);
+    await p.getByLabel("Пароль", { exact: true }).fill(password);
+    await p.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(p).toHaveURL(/\/account$/);
+    await p.goto(adminPath);
+    await expect(p).toHaveURL(/account\/mfa/);
+    const r = await p.request.post("/api/finance", {
+      headers: { Origin: origin },
+      data: { ...decision, requestId: crypto.randomUUID() },
+    });
+    expect(r.status()).toBe(403);
+  } finally {
+    await unverified.close();
+  }
+  // The teacher cannot decide on his own commission and does not see the case.
+  await login(page, teacher);
+  expect(
+    (
+      await page.request.post("/api/finance", {
+        headers: { Origin: origin },
+        data: { ...decision, requestId: crypto.randomUUID() },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.goto("/teacher/finance");
+  await expect(page.locator("[data-week-revision]")).toHaveCount(0);
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit(
+    "Одобрить пересмотр недели",
+    page.locator("[data-week-revision]"),
+  );
+  await page.reload();
+  await expect(page.locator("[data-week-revision]")).toHaveCount(0);
+  await expect(
+    page.locator('[data-week-revision-decision="APPROVED"]'),
+  ).toContainText("2026-01-10 → 2026-01-08");
+  await expect(page.locator("main")).toContainText(
+    "Начало недели: 2026-01-08 (после пересмотра; первоначально 2026-01-10)",
+  );
+  await submit("Выпустить ведомость", page.locator("main"), {
+    billingMonth: "2027-04",
+  });
+  await page.reload();
+  await submit(
+    "Выпустить ведомость",
+    page.locator("main"),
+    { billingMonth: "2027-05" },
+    409,
+  );
+  const after = await issued();
+  expect(after.slice(0, 2)).toEqual(before);
+  expect(
+    after[2]!.lines.map((l) => [l.previousTiyn, l.amountTiyn, l.targetTiyn]),
+  ).toEqual([[750000n, 300000n, 1050000n]]);
+  const saved = await db.commissionWeekRevision.findFirstOrThrow({
+    include: { sources: true },
+  });
+  expect(saved).toMatchObject({
+    sequence: 1,
+    decision: "APPROVED",
+    differenceTiyn: 300000n,
+    billedBeforeTiyn: 750000n,
+  });
+  expect(
+    await db.auditEvent.count({
+      where: {
+        action: "finance.week.revision-approved.2026-01-10.2026-01-08",
+      },
+    }),
+  ).toBe(1);
+  await login(page, teacher);
+  await page.goto("/teacher/finance");
+  // FIN01 left 2 000 ₸ of credit (500 ₸ overpayment + 1 500 ₸ correction).
+  await expect(page.locator("[data-statement-id]").first()).toContainText(
+    "Выставлено: 3 000,00 ₸ · зачтено: 2 000,00 ₸",
+  );
+});
+
 async function submitContribution(page: Page, label: string) {
   if (["Отправить отзыв", "Отправить ответ"].includes(label))
     await page

@@ -890,7 +890,11 @@ it("WEEK-GATES: границы участия, срок выпуска, пров
     await db.enrollment.findUniqueOrThrow({ where: { id: en } })
   ).relationshipId;
   const external = await db.enrollment.create({
-    data: { relationshipId: relationship, status: "COMPLETED", endedAt: new Date() },
+    data: {
+      relationshipId: relationship,
+      status: "COMPLETED",
+      endedAt: new Date(),
+    },
   });
   await expect(
     cmd(teacher, weeklyPayload(external.id, 12)),
@@ -935,8 +939,14 @@ it("WEEK-GATES: границы участия, срок выпуска, пров
 // starts at the earliest conducted lesson with an approved payment; issue fixes
 // weekStart; an earlier lesson approved afterwards becomes an administrator review case
 // and never changes issued statements automatically.
+// Administrators see revision cases; teachers do not (WEEK-REVISION-SEC).
+const adminView = async () => {
+  const d = await financeData(admin, teacherId);
+  if (d.kind !== "finance") throw new Error("finance expected");
+  return d;
+};
 const weekState = async () => {
-  const d = await data();
+  const d = await adminView();
   const t = d.terms.find((x) => x.tariff === "ONE_WEEK_LESSON_VALUE")!;
   return {
     d,
@@ -1040,14 +1050,14 @@ it("WEEK-ANCHOR-AFTER-ISSUE: раннее занятие после выпуск
   );
   // 6–12 January: 6 and 12 enter, 14 and 16 leave. Not "+3 000 ₸".
   expect(after.reviews).toEqual([
-    {
+    expect.objectContaining({
       relationshipId: expect.any(String),
       fixedStart: "2026-01-12",
       proposedStart: "2026-01-06",
       currentTiyn: 900000n,
       proposedTiyn: 600000n,
       differenceTiyn: -300000n,
-    },
+    }),
   ]);
   expect(await weekAudit()).toContain(
     "finance.week.earlier-lesson-after-issue",
@@ -1072,4 +1082,621 @@ it("WEEK-ANCHOR-AFTER-ISSUE-PLUS: ученик с одним поздним за
   ]);
   expect(after.d.statements).toHaveLength(1);
   await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+// Administrator revision of the first week after the first statement, owner decision of
+// 8 November 2026 (docs/WEEK_ANCHOR_CORRECTION_IMPLEMENTATION.md): an MFA administrator
+// approves or rejects; approval moves the week in force, the difference against
+// everything billed for the relationship goes to the next statement; issued statements,
+// their lines and the protected weekStart never change.
+const weekly = "ONE_WEEK_LESSON_VALUE";
+const lessonOn = (en: string, localDate: string, status = "PAID") => ({
+  ...weeklyPayload(en, 1, status),
+  localDate,
+});
+const approveOn = async (en: string, dates: string[]) => {
+  for (const localDate of dates)
+    await review((await cmd(teacher, lessonOn(en, localDate))).id);
+};
+const openCase = async () => {
+  const cases = (await adminView()).anchorReviews;
+  expect(cases).toHaveLength(1);
+  return cases[0]!;
+};
+type RevisionCase = Awaited<ReturnType<typeof openCase>>;
+const decide = (
+  c: RevisionCase,
+  decision: "APPROVED" | "REJECTED" = "APPROVED",
+  h = admin,
+  requestId: string = randomUUID(),
+) =>
+  financeCommand(h, {
+    action: "week-revision",
+    requestId,
+    relationshipId: c.relationshipId,
+    decisionKey: c.decisionKey,
+    decision,
+    reason:
+      decision === "APPROVED" ? "LATE_DECLARATION_VERIFIED" : "NOT_CONFIRMED",
+  });
+const ledger = async () =>
+  (
+    await db.financeLine.findMany({
+      where: { statement: { teacherId } },
+      include: { statement: true },
+      orderBy: [
+        { statement: { billingMonth: "asc" } },
+        { serviceMonth: "asc" },
+        { tariff: "asc" },
+      ],
+    })
+  ).map((l) => ({
+    bill: l.statement.billingMonth,
+    month: l.serviceMonth,
+    tariff: l.tariff,
+    previous: l.previousTiyn,
+    amount: l.amountTiyn,
+    target: l.targetTiyn,
+  }));
+const line = (
+  bill: string,
+  month: string,
+  previous: bigint,
+  amount: bigint,
+  tariff: string = weekly,
+) => ({ bill, month, tariff, previous, amount, target: previous + amount });
+const issuedSnapshot = () =>
+  db.financeStatement.findMany({
+    where: { teacherId },
+    include: {
+      lines: {
+        include: { sources: true, compensations: true },
+        orderBy: { id: "asc" },
+      },
+    },
+    orderBy: { billingMonth: "asc" },
+  });
+const weeklyBilled = async () =>
+  (
+    await db.financeLine.findMany({
+      where: { statement: { teacherId }, tariff: weekly },
+    })
+  ).reduce((s, l) => s + l.amountTiyn, 0n);
+const paymentOn = (localDate: string) =>
+  db.tuitionEvent.findFirstOrThrow({
+    where: {
+      teacherId,
+      kind: "PAYMENT",
+      lesson: { localDate: new Date(localDate + "T00:00:00Z") },
+    },
+  });
+async function newAdmin(email: string, mfa = true) {
+  const u = await db.user.create({
+    data: {
+      email,
+      name: "Synthetic adult",
+      phone: "+70000000002",
+      emailVerified: true,
+      role: "ADMIN",
+    },
+  });
+  const h = await login(u.id, email);
+  if (mfa) await enrollTestAdmin(h);
+  return h;
+}
+// 12, 14 and 16 January issued (9 000 ₸), then 6 January approved.
+async function issuedThenEarlier() {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12", "2026-01-14", "2026-01-16"]);
+  await issue();
+  await approveOn(en, ["2026-01-06"]);
+  return en;
+}
+
+it("WEEK-REVISION-01 до первой ведомости: период сдвигается сам, пересмотр не нужен", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12", "2026-01-14"]);
+  await approveOn(en, ["2026-01-06"]);
+  expect((await weekState()).estimate).toMatchObject({
+    start: "2026-01-06",
+    end: "2026-01-12",
+    fixed: false,
+    confirmed: 600000n,
+  });
+  expect((await adminView()).anchorReviews).toEqual([]);
+  await issue();
+  expect(await ledger()).toEqual([line("2026-11", "2026-01", 0n, 600000n)]);
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+});
+
+it("WEEK-REVISION-02/04/12 после ведомости: уменьшение −3 000 ₸ новой ведомостью, старые документы и weekStart неизменны", async () => {
+  await issuedThenEarlier();
+  const before = await issuedSnapshot();
+  const c = await openCase();
+  expect(c).toMatchObject({
+    sequence: 1,
+    fixedStart: "2026-01-12",
+    fixedEnd: "2026-01-18",
+    proposedStart: "2026-01-06",
+    proposedEnd: "2026-01-12",
+    currentTiyn: 900000n,
+    proposedTiyn: 600000n,
+    differenceTiyn: -300000n,
+    billedTiyn: 900000n,
+    pendingDeclarations: 0,
+  });
+  expect(c.lessons.map((l) => [l.localDate, l.previous, l.proposed])).toEqual([
+    ["2026-01-06", false, true],
+    ["2026-01-12", true, true],
+    ["2026-01-14", true, false],
+    ["2026-01-16", true, false],
+  ]);
+  expect(c.sources.map((x) => x.window).sort()).toEqual([
+    "BOTH",
+    "PREVIOUS",
+    "PREVIOUS",
+    "PROPOSED",
+  ]);
+  const r = await decide(c);
+  const saved = await db.commissionWeekRevision.findUniqueOrThrow({
+    where: { id: r.id },
+    include: { sources: true },
+  });
+  expect(saved).toMatchObject({
+    sequence: 1,
+    basis: "EARLIER_APPROVED_LESSON",
+    decision: "APPROVED",
+    reason: "LATE_DECLARATION_VERIFIED",
+    previousTargetTiyn: 900000n,
+    proposedTargetTiyn: 600000n,
+    differenceTiyn: -300000n,
+    billedBeforeTiyn: 900000n,
+    decisionKey: c.decisionKey,
+  });
+  expect(saved.sources).toHaveLength(4);
+  const after = await weekState();
+  expect(after.fixed).toBe("2026-01-12");
+  expect(after.estimate).toMatchObject({
+    start: "2026-01-06",
+    fixed: true,
+    confirmed: 600000n,
+  });
+  expect(after.reviews).toEqual([]);
+  expect(await weekAudit()).toContain(
+    "finance.week.revision-approved.2026-01-12.2026-01-06",
+  );
+  await issue("2026-12");
+  expect(await ledger()).toEqual([
+    line("2026-11", "2026-01", 0n, 900000n),
+    line("2026-12", "2026-01", 900000n, -300000n),
+  ]);
+  const d = await data();
+  expect(d.statements.find((x) => x.billingMonth === "2026-11")).toMatchObject({
+    amountTiyn: 900000n,
+    paidTiyn: 300000n,
+    dueTiyn: 600000n,
+  });
+  expect(d.creditTiyn).toBe(0n);
+  expect((await issuedSnapshot())[0]).toEqual(before[0]);
+  expect(await weeklyBilled()).toBe(600000n);
+  await expect(issue("2027-01")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-03 увеличение: +6 000 ₸ доначислением в следующей ведомости", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12"]);
+  await issue();
+  await approveOn(en, ["2026-01-05", "2026-01-07", "2026-01-09"]);
+  const c = await openCase();
+  expect(c).toMatchObject({
+    currentTiyn: 300000n,
+    proposedTiyn: 900000n,
+    differenceTiyn: 600000n,
+  });
+  await decide(c);
+  await issue("2026-12");
+  expect(await ledger()).toEqual([
+    line("2026-11", "2026-01", 0n, 300000n),
+    line("2026-12", "2026-01", 300000n, 600000n),
+  ]);
+  expect(await weeklyBilled()).toBe(900000n);
+  await expect(issue("2027-01")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-05 период переходит из февраля в январь: только разница, без второй комиссии", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-02-02", "2026-02-04"]);
+  await issue();
+  await approveOn(en, ["2026-01-30"]);
+  const c = await openCase();
+  expect(c).toMatchObject({
+    fixedStart: "2026-02-02",
+    proposedStart: "2026-01-30",
+    proposedEnd: "2026-02-05",
+    currentTiyn: 600000n,
+    proposedTiyn: 900000n,
+    differenceTiyn: 300000n,
+  });
+  await decide(c);
+  await issue("2026-12");
+  // Matched per month, January would have billed 9 000 ₸ again on top of February.
+  expect(await ledger()).toEqual([
+    line("2026-11", "2026-02", 0n, 600000n),
+    line("2026-12", "2026-01", 600000n, 300000n),
+  ]);
+  expect(await weeklyBilled()).toBe(900000n);
+  await expect(issue("2027-01")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-06 полностью оплаченная ведомость: уменьшение становится кредитом преподавателя", async () => {
+  await issuedThenEarlier();
+  const first = (await data()).statements[0]!;
+  await confirm((await transfer(first.id, "9000")).id);
+  expect((await data()).statements[0]!.dueTiyn).toBe(0n);
+  await decide(await openCase());
+  await issue("2026-12");
+  const d = await data();
+  expect(d.creditTiyn).toBe(300000n);
+  expect(d.statements.find((x) => x.billingMonth === "2026-11")).toMatchObject({
+    amountTiyn: 900000n,
+    paidTiyn: 900000n,
+    dueTiyn: 0n,
+  });
+  expect(
+    d.statements.find((x) => x.billingMonth === "2026-12")!.amountTiyn,
+  ).toBe(-300000n);
+});
+
+it("WEEK-REVISION-06b частично оплаченная ведомость: уменьшение погашает остаток долга", async () => {
+  await issuedThenEarlier();
+  const first = (await data()).statements[0]!;
+  await confirm((await transfer(first.id, "5000")).id);
+  await decide(await openCase());
+  await issue("2026-12");
+  const d = await data();
+  expect(d.creditTiyn).toBe(0n);
+  expect(d.statements.find((x) => x.billingMonth === "2026-11")).toMatchObject({
+    paidTiyn: 800000n,
+    dueTiyn: 100000n,
+  });
+});
+
+it("WEEK-REVISION-07 частичный возврат после пересмотра уменьшает комиссию; возврат вне недели — нет", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12"]);
+  await issue();
+  await approveOn(en, ["2026-01-05", "2026-01-07", "2026-01-09"]);
+  await decide(await openCase());
+  await issue("2026-12");
+  await refund((await paymentOn("2026-01-07")).id, "1500");
+  await issue("2027-01");
+  expect((await ledger()).at(-1)).toEqual(
+    line("2027-01", "2026-01", 900000n, -150000n),
+  );
+  await refund((await paymentOn("2026-01-12")).id, "3000");
+  await expect(issue("2027-02")).rejects.toMatchObject({ status: 409 });
+  expect(await weeklyBilled()).toBe(750000n);
+});
+
+it("WEEK-REVISION-08 полный возврат после пересмотра: комиссия 0, новая неделя не создаётся", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12"]);
+  await issue();
+  await approveOn(en, ["2026-01-05", "2026-01-07", "2026-01-09"]);
+  await decide(await openCase());
+  await issue("2026-12");
+  for (const day of ["05", "07", "09"])
+    await refund((await paymentOn("2026-01-" + day)).id, "3000");
+  await issue("2027-01");
+  expect((await ledger()).at(-1)).toEqual(
+    line("2027-01", "2026-01", 900000n, -900000n),
+  );
+  await approveOn(en, ["2026-01-20"]);
+  expect((await weekState()).estimate).toMatchObject({
+    start: "2026-01-05",
+    confirmed: 0n,
+  });
+  expect((await adminView()).anchorReviews).toEqual([]);
+  await expect(issue("2027-02")).rejects.toMatchObject({ status: 409 });
+  expect(await weeklyBilled()).toBe(0n);
+  expect(await weekAudit()).toContain("finance.week.fully-refunded-review");
+});
+
+it("WEEK-REVISION-09 повтор решения: тот же ключ и HTTP-повтор идемпотентны, новый ключ и повторный выпуск отклоняются", async () => {
+  const en = await issuedThenEarlier();
+  const c = await openCase();
+  const requestId = randomUUID();
+  const [a, b] = await Promise.all([
+    decide(c, "APPROVED", admin, requestId),
+    decide(c, "APPROVED", admin, requestId),
+  ]);
+  expect(a.id).toBe(b.id);
+  const h = new Headers(admin);
+  h.set("Origin", origin);
+  h.set("Content-Type", "application/json");
+  const body = {
+    action: "week-revision",
+    requestId,
+    relationshipId: c.relationshipId,
+    decisionKey: c.decisionKey,
+    decision: "APPROVED",
+    reason: "LATE_DECLARATION_VERIFIED",
+  };
+  const http = await handleFinance(
+    new Request(origin + "/api/finance", {
+      method: "POST",
+      headers: h,
+      body: JSON.stringify(body),
+    }),
+  );
+  expect(http.status).toBe(200);
+  expect((await http.json()).id).toBe(a.id);
+  await expect(
+    financeCommand(admin, {
+      ...body,
+      decision: "REJECTED",
+      reason: "NOT_CONFIRMED",
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(decide(c)).rejects.toMatchObject({ status: 409 });
+  await expect(decide(c, "REJECTED")).rejects.toMatchObject({ status: 409 });
+  expect(await db.commissionWeekRevision.count()).toBe(1);
+  const issued = await Promise.allSettled([issue("2026-12"), issue("2026-12")]);
+  expect(issued.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  expect(await ledger()).toHaveLength(2);
+  // A pending declaration of the relationship blocks the next decision.
+  await approveOn(en, ["2026-01-03"]);
+  await cmd(teacher, lessonOn(en, "2026-01-04"));
+  const next = await openCase();
+  expect(next).toMatchObject({ sequence: 2, pendingDeclarations: 1 });
+  await expect(decide(next)).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-10 два администратора одновременно: записано одно решение", async () => {
+  const second = await newAdmin("finance-second-admin@example.test");
+  await issuedThenEarlier();
+  const c = await openCase();
+  const results = await Promise.allSettled([
+    decide(c, "APPROVED", admin),
+    decide(c, "REJECTED", second),
+  ]);
+  expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  expect(
+    (results.find((x) => x.status === "rejected") as PromiseRejectedResult)
+      .reason,
+  ).toMatchObject({ status: 409 });
+  expect(await db.commissionWeekRevision.count()).toBe(1);
+});
+
+it("WEEK-REVISION-11 отказ: неделя не меняется; новые данные открывают пересмотр №2, история сохраняется", async () => {
+  const en = await issuedThenEarlier();
+  const c = await openCase();
+  await expect(
+    financeCommand(admin, {
+      action: "week-revision",
+      requestId: randomUUID(),
+      relationshipId: c.relationshipId,
+      decisionKey: c.decisionKey,
+      decision: "REJECTED",
+      reason: "LATE_DECLARATION_VERIFIED",
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  await decide(c, "REJECTED");
+  expect((await adminView()).anchorReviews).toEqual([]);
+  expect((await weekState()).estimate).toMatchObject({
+    start: "2026-01-12",
+    confirmed: 900000n,
+  });
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+  expect(await weekAudit()).toContain(
+    "finance.week.revision-rejected.2026-01-12.2026-01-06",
+  );
+  await approveOn(en, ["2026-01-08"]);
+  const second = await openCase();
+  expect(second).toMatchObject({
+    sequence: 2,
+    fixedStart: "2026-01-12",
+    proposedStart: "2026-01-06",
+    proposedTiyn: 900000n,
+    differenceTiyn: 0n,
+  });
+  await decide(second);
+  expect(
+    (
+      await db.commissionWeekRevision.findMany({ orderBy: { sequence: "asc" } })
+    ).map((x) => [x.sequence, x.decision, x.previousStart.toISOString()]),
+  ).toEqual([
+    [1, "REJECTED", "2026-01-12T00:00:00.000Z"],
+    [2, "APPROVED", "2026-01-12T00:00:00.000Z"],
+  ]);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-13 цепочка пересмотров: выставленное по связи всегда равно действующей неделе", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12"]);
+  await issue();
+  await approveOn(en, ["2026-01-09"]);
+  await decide(await openCase());
+  await issue("2026-12");
+  await approveOn(en, ["2026-01-04", "2026-01-05"]);
+  const c = await openCase();
+  expect(c).toMatchObject({
+    sequence: 2,
+    fixedStart: "2026-01-09",
+    proposedStart: "2026-01-04",
+    currentTiyn: 600000n,
+    proposedTiyn: 900000n,
+  });
+  await decide(c);
+  await issue("2027-01");
+  expect(await ledger()).toEqual([
+    line("2026-11", "2026-01", 0n, 300000n),
+    line("2026-12", "2026-01", 300000n, 300000n),
+    line("2027-01", "2026-01", 600000n, 300000n),
+  ]);
+  const state = await weekState();
+  expect(state.fixed).toBe("2026-01-12");
+  expect(state.estimate?.confirmed).toBe(await weeklyBilled());
+  await expect(issue("2027-02")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WEEK-REVISION-14 старый тариф: строки LEGACY по месяцам не затрагиваются пересмотром", async () => {
+  await payment("2026-01", "10000");
+  const legacy = enrollmentId;
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12", "2026-01-14", "2026-01-16"]);
+  await issue();
+  await approveOn(en, ["2026-01-06"]);
+  await decide(await openCase());
+  enrollmentId = legacy;
+  await payment("2026-02", "20000");
+  await issue("2026-12");
+  expect(await ledger()).toEqual([
+    line("2026-11", "2026-01", 0n, 100000n, "LEGACY_THREE_MONTH_PERCENT"),
+    line("2026-11", "2026-01", 0n, 900000n),
+    line("2026-12", "2026-01", 900000n, -300000n),
+    line("2026-12", "2026-02", 0n, 200000n, "LEGACY_THREE_MONTH_PERCENT"),
+  ]);
+});
+
+it("WEEK-REVISION-SEC: без MFA, преподаватель, родитель и аноним не решают; дела видит только администратор", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const noMfa = await newAdmin("finance-nomfa-admin@example.test", false);
+  for (const [h, status] of [
+    [noMfa, 403],
+    [teacher, 403],
+    [outsider, 403],
+    [parent, 403],
+    [new Headers(), 401],
+  ] as const)
+    await expect(decide(c, "APPROVED", h)).rejects.toMatchObject({ status });
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  expect((await data()).anchorReviews).toEqual([]);
+  await decide(c);
+  expect((await data()).weekRevisions).toEqual([
+    expect.objectContaining({ decision: "APPROVED", actorId: null }),
+  ]);
+  expect((await adminView()).weekRevisions[0]!.actorId).toEqual(
+    expect.any(String),
+  );
+  const { GET } = await import("@/app/api/health/route");
+  const health = await (await GET()).text();
+  expect(health).not.toContain(c.decisionKey);
+  expect(Object.keys(JSON.parse(health))).toEqual(["ready"]);
+});
+
+it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет и не подделывает решения", async () => {
+  const en = await issuedThenEarlier();
+  const decided = await decide(await openCase());
+  await approveOn(en, ["2026-01-20"]);
+  const revision = await db.commissionWeekRevision.findUniqueOrThrow({
+    where: { id: decided.id },
+    include: { sources: true },
+  });
+  const adminUser = await db.user.findUniqueOrThrow({
+    where: { email: "finance-admin@example.test" },
+  });
+  const { Client } = await import("pg");
+  const attempt = async (
+    client: InstanceType<typeof Client>,
+    sql: string,
+    params: unknown[] = [],
+  ) => {
+    await client.query("BEGIN");
+    try {
+      return await client.query(sql, params).then(
+        () => "ok",
+        (e: { code?: string }) => e.code,
+      );
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  };
+  const runtime = new Client({ connectionString: process.env.DATABASE_URL });
+  const owner = new Client({
+    connectionString: process.env.FIXTURE_DATABASE_URL,
+  });
+  await runtime.connect();
+  await owner.connect();
+  try {
+    expect(
+      (await runtime.query("select current_user")).rows[0].current_user,
+    ).toBe("synyp_runtime");
+    for (const sql of [
+      `UPDATE "CommissionWeekRevision" SET "decision"='REJECTED'`,
+      `DELETE FROM "CommissionWeekRevision"`,
+      `TRUNCATE "CommissionWeekRevision" CASCADE`,
+      `UPDATE "CommissionWeekRevisionSource" SET "window"='BOTH'`,
+      `DELETE FROM "CommissionWeekRevisionSource"`,
+      `TRUNCATE "CommissionWeekRevisionSource"`,
+    ])
+      expect(await attempt(runtime, sql)).toBe("42501");
+    // Even the owner connection cannot rewrite decisions: append-only triggers.
+    for (const sql of [
+      `UPDATE "CommissionWeekRevision" SET "reason"='NOT_CONFIRMED'`,
+      `DELETE FROM "CommissionWeekRevisionSource"`,
+    ])
+      expect(await attempt(owner, sql)).toBe("23514");
+    expect(
+      await attempt(
+        runtime,
+        `UPDATE "ParentGroupRelationship" SET "weekStart"='2026-01-06' WHERE "id"=$1`,
+        [revision.relationshipId],
+      ),
+    ).toBe("23514");
+    const insert = (o: {
+      sequence: number;
+      previous: string;
+      actor: string;
+      difference?: number;
+    }) =>
+      attempt(
+        runtime,
+        `INSERT INTO "CommissionWeekRevision"("id","relationshipId","sequence","decisionKey","basis","previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn","decision","reason","actorId")
+         VALUES ($1,$2,$3,$4,'EARLIER_APPROVED_LESSON',$5,'2026-01-05',600000,900000,$6,600000,'APPROVED','LATE_DECLARATION_VERIFIED',$7)`,
+        [
+          randomUUID(),
+          revision.relationshipId,
+          o.sequence,
+          "f".repeat(64),
+          o.previous,
+          o.difference ?? 300000,
+          o.actor,
+        ],
+      );
+    const valid = { sequence: 2, previous: "2026-01-06", actor: adminUser.id };
+    expect(await insert({ ...valid, sequence: 1 })).toBe("23514");
+    expect(await insert({ ...valid, sequence: 3 })).toBe("23514");
+    expect(await insert({ ...valid, previous: "2026-01-12" })).toBe("23514");
+    expect(await insert({ ...valid, actor: teacherId })).toBe("23514");
+    expect(await insert({ ...valid, difference: 1 })).toBe("23514");
+    expect(await insert(valid)).toBe("ok");
+    const source = revision.sources[0]!;
+    expect(
+      await attempt(
+        runtime,
+        `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES ($1,$2,$3,'BOTH')`,
+        [revision.id, randomUUID(), source.lessonId],
+      ),
+    ).not.toBe("ok");
+    const otherEvent = await db.tuitionEvent.findFirstOrThrow({
+      where: {
+        relationshipId: revision.relationshipId,
+        id: { notIn: revision.sources.map((x) => x.eventId) },
+      },
+    });
+    expect(
+      await attempt(
+        runtime,
+        `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES ($1,$2,$3,'BOTH')`,
+        [revision.id, otherEvent.id, otherEvent.lessonId],
+      ),
+    ).toBe("23514");
+  } finally {
+    await runtime.end();
+    await owner.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(1);
 });
