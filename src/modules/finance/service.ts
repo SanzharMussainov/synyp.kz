@@ -84,6 +84,7 @@ async function calculation(tx: Tx, teacherId: string) {
     proposedTiyn: bigint;
     differenceTiyn: bigint;
     billedTiyn: bigint;
+    nextLineTiyn: bigint;
     pendingDeclarations: number;
     lessons: {
       lessonId: string;
@@ -198,7 +199,8 @@ async function calculation(tx: Tx, teacherId: string) {
           ]),
         )
         .digest("hex");
-      if (!ownRevisions.some((r) => r.decisionKey === decisionKey))
+      if (!ownRevisions.some((r) => r.decisionKey === decisionKey)) {
+        const billedTiyn = billedFor(t.id);
         anchorReviews.push({
           relationshipId: t.id,
           decisionKey,
@@ -210,7 +212,8 @@ async function calculation(tx: Tx, teacherId: string) {
           currentTiyn: net,
           proposedTiyn: proposed,
           differenceTiyn: proposed - net,
-          billedTiyn: billedFor(t.id),
+          billedTiyn,
+          nextLineTiyn: proposed - billedTiyn,
           pendingDeclarations: events.filter(
             (e) => e.relationshipId === t.id && !e.review,
           ).length,
@@ -226,6 +229,7 @@ async function calculation(tx: Tx, teacherId: string) {
             .filter((r) => r.previous || r.proposed || r.localDate < fixed),
           sources,
         });
+      }
     }
     if (anchor && week.end < localLessonDate(new Date(), t.agreedTimezone)) {
       const inWeek = new Set(
@@ -680,6 +684,13 @@ export async function financeCommand(headers: Headers, input: unknown) {
           );
           if (!found || found.decisionKey !== c.decisionKey)
             throw conflict("Расчёт пересмотра изменился. Обновите страницу.");
+          if (
+            c.billedBeforeTiyn !== undefined &&
+            BigInt(c.billedBeforeTiyn) !== found.billedTiyn
+          )
+            throw conflict(
+              "Выставленная сумма изменилась. Проверьте новый расчёт.",
+            );
           if (found.pendingDeclarations)
             throw conflict("Сначала проверьте все декларации этой связи.");
           const revision = await tx.commissionWeekRevision.create({

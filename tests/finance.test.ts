@@ -1700,3 +1700,89 @@ it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет 
   }
   expect(await db.commissionWeekRevision.count()).toBe(1);
 });
+
+it("CODEX-QUOTE: до решения показывается та же корректировка, которую выпустит ведомость", async () => {
+  await issuedThenEarlier();
+  // Возврат за 16-е ещё не выставлен. Это занятие не входит в предлагаемую неделю.
+  await refund((await paymentOn("2026-01-16")).id, "1500");
+  const c = await openCase();
+  expect(c.currentTiyn).toBe(750000n);
+  expect(c.proposedTiyn).toBe(600000n);
+  expect(c.differenceTiyn).toBe(-150000n);
+  expect(c.billedTiyn).toBe(900000n);
+  expect(c).toMatchObject({ nextLineTiyn: -300000n });
+  await decide(c);
+  await issue("2026-12");
+  expect((await ledger()).at(-1)?.amount).toBe(-300000n);
+});
+
+// Explicit audit probe. A failure means the isolated runtime could forge a revision.
+// Run on its own with SYNYP_PROBE_WEEK_SQL=1; no real data or sessions are used.
+if (process.env.SYNYP_PROBE_WEEK_SQL === "1") {
+  it("CODEX-SQL-PROBE: runtime cannot substitute an unsupported earlier week", async () => {
+    await issuedThenEarlier();
+    const c = await openCase();
+    const actor = await db.user.findUniqueOrThrow({
+      where: { email: "finance-admin@example.test" },
+    });
+    const { Client } = await import("pg");
+    const runtime = new Client({ connectionString: process.env.DATABASE_URL });
+    await runtime.connect();
+    try {
+      expect(
+        (await runtime.query("select current_user")).rows[0].current_user,
+      ).toBe("synyp_runtime");
+      try {
+        await runtime.query(
+          `INSERT INTO "CommissionWeekRevision"(id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+           VALUES ($1,$2,1,$3,'EARLIER_APPROVED_LESSON',$4,'2000-01-01',10,20,10,-42,'APPROVED','LATE_DECLARATION_VERIFIED',$5)`,
+          [
+            randomUUID(),
+            c.relationshipId,
+            "f".repeat(64),
+            c.fixedStart,
+            actor.id,
+          ],
+        );
+      } catch (error) {
+        if (["23514", "42501"].includes((error as { code: string }).code))
+          return;
+        throw error;
+      }
+      await issue("2026-12");
+      const amount = (await ledger()).at(-1)?.amount;
+      throw Error(
+        "Runtime inserted a revision without MFA, evidence or payment in that week. Issued correction in tiyn: " +
+          String(amount),
+      );
+    } finally {
+      await runtime.end();
+    }
+  });
+}
+
+it("CODEX-STALE: изменение выставленного после предпросмотра требует нового решения", async () => {
+  await issuedThenEarlier();
+  await refund((await paymentOn("2026-01-16")).id, "1500");
+  const shown = await openCase();
+  await issue("2026-12");
+  const decideAt = (billedBeforeTiyn: bigint) =>
+    financeCommand(admin, {
+      action: "week-revision",
+      requestId: randomUUID(),
+      relationshipId: shown.relationshipId,
+      decisionKey: shown.decisionKey,
+      decision: "APPROVED",
+      reason: "LATE_DECLARATION_VERIFIED",
+      billedBeforeTiyn: billedBeforeTiyn.toString(),
+    });
+  await expect(decideAt(shown.billedTiyn)).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  const fresh = await openCase();
+  expect(fresh.nextLineTiyn).toBe(-150000n);
+  await decideAt(fresh.billedTiyn);
+  await issue("2027-01");
+  expect((await ledger()).at(-1)?.amount).toBe(fresh.nextLineTiyn);
+});

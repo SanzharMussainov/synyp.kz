@@ -1175,7 +1175,10 @@ test("FIN02 пересмотр первой недели после выпуск
   await expect(revision).toContainText("2026-01-10 — 2026-01-16");
   await expect(revision).toContainText("2026-01-08 — 2026-01-14");
   await expect(revision.getByTestId("week-revision-difference")).toContainText(
-    "Доначисление: 3 000,00 ₸",
+    "Изменение стоимости недели 3 000,00 ₸",
+  );
+  await expect(revision.getByTestId("week-revision-next-line")).toContainText(
+    "3 000,00 ₸",
   );
   await expect(revision).toContainText("уже выставлено по связи 7 500,00 ₸");
   const decisionKey = (await revision.getAttribute("data-week-revision"))!;
@@ -1274,6 +1277,46 @@ test("FIN02 пересмотр первой недели после выпуск
   await expect(page.locator("[data-statement-id]").first()).toContainText(
     "Выставлено: 3 000,00 ₸ · зачтено: 2 000,00 ₸",
   );
+  // A second distinct earlier lesson changes the effective window again.
+  await submit("Записать занятие", page.locator("main"), {
+    enrollmentId: "first",
+    priceBasis: "ENROLLMENT_TERMS",
+    localDate: "2026-01-05",
+    startTime: "10:00",
+    amountKzt: "3000",
+    status: "PAID",
+  });
+  await login(page, adminEmail);
+  await page.goto(adminPath);
+  await submit("Подтвердить декларацию");
+  await page.reload();
+  await expect(revision).toContainText("2026-01-05 — 2026-01-11");
+  const secondKey = await revision.getAttribute("data-week-revision");
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/finance") &&
+      response.request().method() === "POST",
+  );
+  await submit("Одобрить пересмотр недели", revision);
+  const request = (await accepted).request().postDataJSON();
+  expect(request.decisionKey).toBe(secondKey);
+  const replay = await page.request.post("/api/finance", {
+    headers: { Origin: origin },
+    data: request,
+  });
+  expect(replay.status()).toBe(200);
+  await page.reload();
+  await submit("Выпустить ведомость", page.locator("main"), {
+    billingMonth: "2027-05",
+  });
+  const final = await issued();
+  expect(final.slice(0, 3)).toEqual(after);
+  expect(
+    final[3]!.lines.map((l) => [l.previousTiyn, l.targetTiyn, l.amountTiyn]),
+  ).toEqual([[1050000n, 750000n, -300000n]]);
+  expect(
+    await db.commissionWeekRevision.count({ where: { relationshipId } }),
+  ).toBe(2);
 });
 
 async function submitContribution(page: Page, label: string) {

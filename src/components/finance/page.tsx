@@ -199,11 +199,12 @@ export async function FinancePage({
                         , комиссия {money(r.proposedTiyn)}.
                       </p>
                       <p data-testid="week-revision-difference">
-                        {r.differenceTiyn >= 0n
-                          ? "Доначисление: "
-                          : "Уменьшение: "}
-                        {money(r.differenceTiyn)} · уже выставлено по связи{" "}
-                        {money(r.billedTiyn)}
+                        Изменение стоимости недели {money(r.differenceTiyn)} ·
+                        уже выставлено по связи {money(r.billedTiyn)}
+                      </p>
+                      <p data-testid="week-revision-next-line">
+                        Строка следующей ведомости при одобрении —{" "}
+                        {money(r.nextLineTiyn)}
                       </p>
                       <ul className="my-2 list-disc pl-6 text-sm">
                         {r.lessons.map((l) => (
@@ -236,6 +237,7 @@ export async function FinancePage({
                               action: "week-revision",
                               relationshipId: r.relationshipId,
                               decisionKey: r.decisionKey,
+                              billedBeforeTiyn: r.billedTiyn.toString(),
                               decision: "APPROVED",
                               reason: "LATE_DECLARATION_VERIFIED",
                             }}
@@ -246,6 +248,7 @@ export async function FinancePage({
                               action: "week-revision",
                               relationshipId: r.relationshipId,
                               decisionKey: r.decisionKey,
+                              billedBeforeTiyn: r.billedTiyn.toString(),
                               decision: "REJECTED",
                             }}
                             fields={[

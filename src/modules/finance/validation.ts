@@ -78,6 +78,10 @@ export const financeSchema = z.discriminatedUnion("action", [
       requestId,
       relationshipId: id,
       decisionKey: z.string().regex(/^[0-9a-f]{64}$/),
+      billedBeforeTiyn: z
+        .string()
+        .regex(/^-?\d{1,19}$/)
+        .optional(),
       decision: z.enum(["APPROVED", "REJECTED"]),
       reason: z.enum([
         "LATE_DECLARATION_VERIFIED",
