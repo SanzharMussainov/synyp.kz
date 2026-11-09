@@ -1137,7 +1137,7 @@ test("FIN02 пересмотр первой недели после выпуск
   const issued = () =>
     db.financeStatement.findMany({
       where: { teacherId: owner.id },
-      include: { lines: { include: { sources: true } } },
+      include: { lines: { orderBy: { id: "asc" }, include: { sources: { orderBy: { eventId: "asc" } } } } },
       orderBy: { billingMonth: "asc" },
     });
   const before = await issued();
