@@ -2168,7 +2168,11 @@ it.runIf(probeLedger)(
         [randomUUID(), pending.id, randomUUID()],
       ),
     );
-    expect(code).not.toBe("ok");
+    if (code === "ok") await issue();
+    expect({ code, billed: await weeklyBilled() }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      billed: 0n,
+    });
   },
 );
 
@@ -2335,6 +2339,25 @@ it.runIf(probeLedger)(
   "LEDGER-PROBE-6 обход MFA: runtime помечает сессию администратора как прошедшую второй фактор",
   async () => {
     const noMfa = await newAdmin("finance-mfa-bypass@example.test", false);
+    const pending = await cmd(
+      teacher,
+      lessonOn(await weeklyEnrollment(), "2026-01-12"),
+    );
+    const headers = new Headers(noMfa);
+    headers.set("origin", origin);
+    headers.set("content-type", "application/json");
+    const body = JSON.stringify({
+      action: "review",
+      requestId: randomUUID(),
+      eventId: pending.id,
+      decision: "APPROVED",
+      reason: "VERIFIED",
+    });
+    const post = () =>
+      handleFinance(
+        new Request(origin + "/api/finance", { method: "POST", headers, body }),
+      );
+    expect((await post()).status).toBe(403);
     await expect(financeData(noMfa, teacherId)).rejects.toMatchObject({
       status: 403,
     });
@@ -2352,6 +2375,121 @@ it.runIf(probeLedger)(
       () => "allowed",
       (e: { status?: number }) => String(e.status),
     );
-    expect({ code, read }).toEqual({ code: expect.anything(), read: "403" });
+    const status = (await post()).status;
+    const recorded = await db.tuitionReview.count({
+      where: { eventId: pending.id },
+    });
+    expect({ code, read, status, recorded }).toEqual({
+      code: expect.anything(),
+      read: "403",
+      status: 403,
+      recorded: 0,
+    });
+  },
+);
+
+// Optional negative audit for installations upgrading from migration 14 with existing
+// decisions. The owner is used solely to stage history; runtime's current ACL is tested separately.
+it.runIf(process.env.SYNYP_PROBE_HISTORICAL_WEEK === "1")(
+  "HISTORICAL-PROBE: migration precheck rejects a non-earliest anchor with only one real source",
+  async () => {
+    const en = await issuedThenEarlier();
+    await approveOn(en, ["2026-01-10"]);
+    const current = await openCase();
+    expect(current.proposedStart).toBe("2026-01-06");
+    const payment = await paymentOn("2026-01-10");
+    const { readFileSync } = await import("node:fs");
+    const file = readFileSync(
+      "prisma/migrations/202611090001_secure_week_revision/migration.sql",
+      "utf8",
+    );
+    const preflight = file.slice(
+      file.indexOf("DO $$"),
+      file.indexOf("END $$;") + 7,
+    );
+    const fixture = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+    try {
+      await fixture.query("BEGIN");
+      const id = randomUUID();
+      await fixture.query(
+        `INSERT INTO "CommissionWeekRevision"
+        (id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+        VALUES($1,$2,1,$3,'EARLIER_APPROVED_LESSON','2026-01-12','2026-01-10',7,8,1,-42,'APPROVED','LATE_DECLARATION_VERIFIED',$4)`,
+        [id, current.relationshipId, "b".repeat(64), await adminId()],
+      );
+      await fixture.query(
+        `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES($1,$2,$3,'PROPOSED')`,
+        [id, payment.id, payment.lessonId],
+      );
+      expect(await sqlCode(fixture, preflight)).toBe("23514");
+    } finally {
+      await fixture.query("ROLLBACK");
+      await fixture.end();
+    }
+  },
+);
+
+it.runIf(probeLedger)(
+  "TRUST-PROBE: forged upstream approvals cannot produce an approved revision and extra billing",
+  async () => {
+    const en = await weeklyEnrollment();
+    await approveOn(en, ["2026-01-12"]);
+    await issue();
+    const first = await cmd(teacher, lessonOn(en, "2026-01-05"));
+    const second = await cmd(teacher, lessonOn(en, "2026-01-06"));
+    const rel = (await paymentOn("2026-01-12")).relationshipId;
+    const { createHash } = await import("node:crypto");
+    const code = await asRuntime(async (r) => {
+      expect((await r.query("SELECT current_user")).rows[0].current_user).toBe(
+        "synyp_runtime",
+      );
+      await r.query("BEGIN");
+      try {
+        for (const id of [first.id, second.id]) {
+          await r.query(
+            'INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES($1,$2,$3,\'APPROVED\',\'VERIFIED\')',
+            [randomUUID(), id, randomUUID()],
+          );
+        }
+        const evidence = await r.query(
+          `SELECT e.id, CASE WHEN l."localDate"='2026-01-12' THEN 'PREVIOUS' ELSE 'PROPOSED' END AS window
+        FROM "TuitionEvent" e JOIN "CommissionLesson" l ON l.id=e."lessonId"
+        JOIN "TuitionReview" v ON v."eventId"=e.id AND v.decision='APPROVED'
+        WHERE e."relationshipId"=$1 ORDER BY e.id COLLATE "C"`,
+          [rel],
+        );
+        const key = createHash("sha256")
+          .update(
+            JSON.stringify([
+              rel,
+              "2026-01-12",
+              "2026-01-05",
+              evidence.rows.map((row) => row.id + ":" + row.window),
+            ]),
+          )
+          .digest("hex");
+        const actor = await r.query(
+          `SELECT u.id FROM "User" u JOIN "AdminMfaCredential" m ON m."userId"=u.id WHERE u.role='ADMIN' AND m."enabledAt" IS NOT NULL LIMIT 1`,
+        );
+        await r.query(recordSql, [
+          rel,
+          key,
+          "300000",
+          "APPROVED",
+          "LATE_DECLARATION_VERIFIED",
+          actor.rows[0].id,
+        ]);
+        await r.query("COMMIT");
+        return "ok";
+      } catch (error) {
+        await r.query("ROLLBACK");
+        return (error as { code: string }).code;
+      }
+    });
+    if (code === "ok") await issue("2026-12");
+    expect({ code, billed: await weeklyBilled() }).toEqual({
+      code: expect.stringMatching(/^(42501|23514)$/),
+      billed: 300000n,
+    });
   },
 );
