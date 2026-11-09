@@ -2,6 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { bootstrapAdmin } from "../src/modules/auth/bootstrap";
 import { db } from "../src/lib/db";
+import { operatorClient } from "./operator-db";
 
 let muted = false;
 const output = new Writable({
@@ -20,9 +21,14 @@ try {
   const password = await rl.question("");
   muted = false;
   process.stdout.write("\n");
-  await bootstrapAdmin(email, password);
+  const operator = operatorClient();
+  try {
+    await bootstrapAdmin(email, password, operator);
+  } finally {
+    await operator.$disconnect();
+  }
   console.log(
-    "Администратор создан. Отправьте локальную очередь и подтвердите email. MFA остаётся обязательным условием публичного запуска.",
+    "Администратор создан. Отправьте локальную очередь и подтвердите email, затем настройте второй фактор: npm run admin:operator -- enroll-mfa --email=<адрес>.",
   );
 } catch {
   muted = false;

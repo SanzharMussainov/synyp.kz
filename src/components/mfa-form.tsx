@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+// The authenticator secret is enrolled by the operator (npm run admin:operator --
+// enroll-mfa); this page only checks codes. It never receives or shows the secret.
 export function MfaForm() {
-  const [secret, setSecret] = useState(""),
-    [codes, setCodes] = useState<string[]>([]),
-    [ready, setReady] = useState(false),
+  const [ready, setReady] = useState(false),
+    [configured, setConfigured] = useState(false),
     [done, setDone] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -23,13 +24,9 @@ export function MfaForm() {
         return;
       }
       if (input.action === "start") {
-        setSecret(data.secret || "");
+        setConfigured(Boolean(data.configured));
         setReady(true);
-      } else {
-        setSecret("");
-        setCodes(data.recoveryCodes || []);
-        setDone(true);
-      }
+      } else setDone(true);
     } catch {
       setError("Проверьте соединение и повторите попытку.");
     } finally {
@@ -43,7 +40,14 @@ export function MfaForm() {
           Настроить или подтвердить второй фактор
         </button>
       )}
-      {ready && !done && (
+      {ready && !configured && (
+        <p>
+          Второй фактор для этой учётной записи ещё не настроен. Его настраивает
+          оператор Synyp: ключ для приложения-аутентификатора и резервные коды
+          передаются вам вне сайта.
+        </p>
+      )}
+      {ready && configured && !done && (
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -54,13 +58,6 @@ export function MfaForm() {
             void request({ action: "verify", code });
           }}
         >
-          {secret && (
-            <p>
-              Добавьте в приложение-аутентификатор ключ Synyp вручную. Выберите
-              TOTP, 6 цифр, 30 секунд, SHA-1. Ключ:{" "}
-              <code data-testid="mfa-secret">{secret}</code>
-            </p>
-          )}
           <label>
             Код приложения или резервный код
             <input
@@ -73,19 +70,6 @@ export function MfaForm() {
           </label>
           <button disabled={busy}>Проверить код</button>
         </form>
-      )}
-      {codes.length > 0 && (
-        <section>
-          <h2>Сохраните резервные коды</h2>
-          <p>Каждый код доступен один раз. Сохраните их отдельно от пароля.</p>
-          <ul>
-            {codes.map((c) => (
-              <li key={c}>
-                <code>{c}</code>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
       {done && <Link href="/admin">Открыть панель администратора</Link>}
       <p role="status">{error}</p>

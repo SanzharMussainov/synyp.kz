@@ -5,6 +5,7 @@ import { sendPendingMail } from "../src/modules/notifications/outbox";
 import { startServer, stopServer } from "./server";
 import { restoreAvatarRuntime } from "./avatar-volume";
 import { guard } from "./guard";
+import { operatorEnroll } from "../tests/mfa-helper";
 guard();
 const password = "Synthetic-QA-only-password-2026";
 const parent = "qa-parent@example.test",
@@ -561,15 +562,26 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
       ).status(),
     ).toBe(403);
   await expect(page).toHaveURL(/account\/mfa/);
+  // Enrolment is an operator action (migration 202611090002): the page reports that no
+  // factor exists and never shows a secret. The operator enrols a synthetic key.
   await page
     .getByRole("button", { name: "Настроить или подтвердить второй фактор" })
     .click();
-  const secret = await page.getByTestId("mfa-secret").innerText();
+  await expect(page.getByText("ещё не настроен")).toBeVisible();
+  const { secret } = await operatorEnroll(
+    (await db.user.findUniqueOrThrow({ where: { email: adminEmail } })).id,
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Настроить или подтвердить второй фактор" })
+    .click();
   await page
     .getByLabel("Код приложения или резервный код")
     .fill(totp(secret, Math.floor(Date.now() / 30000)));
   await page.getByRole("button", { name: "Проверить код" }).click();
-  await expect(page.getByText("Сохраните резервные коды")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Открыть панель администратора" }),
+  ).toBeVisible();
   await page.goto("/admin?section=taxonomy");
   await adminAction(page, "Заполнить базовые справочники");
   await page.context().clearCookies();
@@ -1137,7 +1149,12 @@ test("FIN02 пересмотр первой недели после выпуск
   const issued = () =>
     db.financeStatement.findMany({
       where: { teacherId: owner.id },
-      include: { lines: { orderBy: { id: "asc" }, include: { sources: { orderBy: { eventId: "asc" } } } } },
+      include: {
+        lines: {
+          orderBy: { id: "asc" },
+          include: { sources: { orderBy: { eventId: "asc" } } },
+        },
+      },
       orderBy: { billingMonth: "asc" },
     });
   const before = await issued();

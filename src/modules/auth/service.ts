@@ -78,13 +78,21 @@ export async function requestToken(
 ) {
   await db.$transaction(async (tx) => {
     const users = await tx.$queryRaw<
-      { id: string; emailVerified: boolean; suspended: boolean }[]
-    >`SELECT "id", "emailVerified", "suspended" FROM "User" WHERE "email" = ${email} FOR UPDATE`;
+      {
+        id: string;
+        emailVerified: boolean;
+        suspended: boolean;
+        role: string;
+      }[]
+    >`SELECT "id", "emailVerified", "suspended", "role" FROM "User" WHERE "email" = ${email} FOR UPDATE`;
     const user = users[0];
+    // Administrator passwords are reset by the operator: the database refuses to change
+    // an ADMIN's credentials from the application role (migration 202611090002).
     if (
       !user ||
       user.suspended ||
-      (purpose === "VERIFY_EMAIL" && user.emailVerified)
+      (purpose === "VERIFY_EMAIL" && user.emailVerified) ||
+      (purpose === "RESET_PASSWORD" && user.role === "ADMIN")
     )
       return;
     await issueToken(tx, user.id, email, purpose);

@@ -29,9 +29,11 @@ try {
     },
   });
   // Use the protected server bootstrap; email is still verified through Mailpit/UI.
+  // Creating an ADMIN is an operator action: the fixture (owner-level) connection.
   await bootstrapAdmin(
     "qa-admin@example.test",
     "Synthetic-QA-only-password-2026",
+    db,
   );
 } finally {
   await db.$disconnect();
