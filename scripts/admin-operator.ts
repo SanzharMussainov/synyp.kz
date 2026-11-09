@@ -4,10 +4,15 @@
 //   npm run admin:operator -- enroll-mfa  --email=<address>
 //   npm run admin:operator -- reset-mfa   --email=<address>
 //   npm run admin:operator -- set-role    --email=<address> --role=ADMIN|TEACHER|PARENT
+//   npm run admin:operator -- set-password --email=<address>   (hidden prompt, ADMIN only)
 // enroll-mfa prints the authenticator secret and ten recovery codes once, on this
 // terminal only; they are never written to files or logs and the database keeps only the
 // secret (unreadable to the application role) and SHA-256 hashes of the codes.
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { newFactor, otpauthUri } from "../src/modules/auth/mfa-operator";
+import { hashPassword } from "../src/modules/auth/password";
+import { passwordSchema } from "../src/modules/auth/validation";
 import { operatorClient } from "./operator-db";
 
 const [command] = process.argv.slice(2);
@@ -58,7 +63,46 @@ try {
       throw new Error("Укажите --role=ADMIN|TEACHER|PARENT.");
     await db.$executeRaw`SELECT synyp_admin.set_role(${user.id}, ${role}::"Role")`;
     console.log(`Роль изменена на ${role}; все сессии пользователя закрыты.`);
-  } else throw new Error("Команды: status, enroll-mfa, reset-mfa, set-role.");
+  } else if (command === "set-password") {
+    // The application role may not change an administrator's credentials.
+    if (!process.stdin.isTTY)
+      throw new Error("Требуется интерактивный терминал.");
+    if (user.role !== "ADMIN")
+      throw new Error("Пароли других ролей меняются через сайт.");
+    let muted = false;
+    const output = new Writable({
+      write(chunk, encoding, callback) {
+        if (!muted) process.stdout.write(chunk, encoding);
+        callback();
+      },
+    });
+    const rl = createInterface({
+      input: process.stdin,
+      output,
+      terminal: true,
+    });
+    process.stdout.write("Новый пароль (ввод скрыт, минимум 12 символов): ");
+    muted = true;
+    const password = await rl.question("");
+    muted = false;
+    rl.close();
+    process.stdout.write("\n");
+    const hash = await hashPassword(passwordSchema.parse(password));
+    await db.$transaction([
+      db.account.updateMany({
+        where: { userId: user.id, providerId: "credential" },
+        data: { password: hash },
+      }),
+      db.session.deleteMany({ where: { userId: user.id } }),
+      db.auditEvent.create({
+        data: { targetId: user.id, action: "ADMIN_PASSWORD_SET_BY_OPERATOR" },
+      }),
+    ]);
+    console.log("Пароль администратора изменён, все его сессии закрыты.");
+  } else
+    throw new Error(
+      "Команды: status, enroll-mfa, reset-mfa, set-role, set-password.",
+    );
 } catch (error) {
   console.error(
     error instanceof Error ? error.message : "Операция не выполнена.",
