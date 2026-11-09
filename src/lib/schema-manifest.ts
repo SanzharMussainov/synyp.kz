@@ -17,4 +17,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611080001_week_revision",
   "202611090001_secure_week_revision",
   "202611090002_admin_privilege_hardening",
+  "202611090003_week_revision_history_audit",
 ] as const;

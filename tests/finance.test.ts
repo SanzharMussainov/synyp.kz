@@ -2501,6 +2501,75 @@ it.runIf(probeLedger)(
 );
 
 it.runIf(probeLedger)(
+  "TRUST-PROBE-2: same forgery, administrator id taken from the readable User table (AdminMfaCredential is no longer readable)",
+  async () => {
+    const en = await weeklyEnrollment();
+    await approveOn(en, ["2026-01-12"]);
+    await issue();
+    const first = await cmd(teacher, lessonOn(en, "2026-01-05"));
+    const second = await cmd(teacher, lessonOn(en, "2026-01-06"));
+    const rel = (await paymentOn("2026-01-12")).relationshipId;
+    const { createHash } = await import("node:crypto");
+    const code = await asRuntime(async (r) => {
+      expect((await r.query("SELECT current_user")).rows[0].current_user).toBe(
+        "synyp_runtime",
+      );
+      await r.query("BEGIN");
+      try {
+        for (const id of [first.id, second.id]) {
+          await r.query(
+            'INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES($1,$2,$3,\'APPROVED\',\'VERIFIED\')',
+            [randomUUID(), id, randomUUID()],
+          );
+        }
+        const evidence = await r.query(
+          `SELECT e.id, CASE WHEN l."localDate"='2026-01-12' THEN 'PREVIOUS' ELSE 'PROPOSED' END AS window
+        FROM "TuitionEvent" e JOIN "CommissionLesson" l ON l.id=e."lessonId"
+        JOIN "TuitionReview" v ON v."eventId"=e.id AND v.decision='APPROVED'
+        WHERE e."relationshipId"=$1 ORDER BY e.id COLLATE "C"`,
+          [rel],
+        );
+        const key = createHash("sha256")
+          .update(
+            JSON.stringify([
+              rel,
+              "2026-01-12",
+              "2026-01-05",
+              evidence.rows.map((row) => row.id + ":" + row.window),
+            ]),
+          )
+          .digest("hex");
+        // Since migration 202611090002 the runtime cannot read AdminMfaCredential, which
+        // makes TRUST-PROBE fail early. An attacker reads administrator ids from "User".
+        const actor = await r.query(
+          `SELECT u.id FROM "User" u WHERE u.role='ADMIN' AND u."emailVerified" AND NOT u.suspended ORDER BY u.email`,
+        );
+        // One call with the first active administrator; no savepoint, because the
+        // revision seal trigger compares top-level transaction ids.
+        await r.query(recordSql, [
+          rel,
+          key,
+          "300000",
+          "APPROVED",
+          "LATE_DECLARATION_VERIFIED",
+          actor.rows[0].id,
+        ]);
+        await r.query("COMMIT");
+        return "ok";
+      } catch (error) {
+        await r.query("ROLLBACK");
+        return (error as { code: string }).code;
+      }
+    });
+    if (code === "ok") await issue("2026-12");
+    expect({ code, billed: await weeklyBilled() }).toEqual({
+      code: expect.stringMatching(/^(42501|23514)$/),
+      billed: 300000n,
+    });
+  },
+);
+
+it.runIf(probeLedger)(
   "TRUST-PROBE-ROLE: runtime повышает обычную учётную запись до администратора, затем MFA настраивается штатно",
   async () => {
     const en = await weeklyEnrollment();
@@ -2530,3 +2599,93 @@ it.runIf(probeLedger)(
     });
   },
 );
+
+// Stage 3 (docs/ADMIN_PRIVILEGE_HARDENING_REPORT.md): every recorded decision is replayed
+// against the ledger as of its createdAt (migration 202611090003).
+const violations = async () =>
+  (
+    await db.$queryRaw<{ revision_id: string; problem: string }[]>`
+      SELECT revision_id, problem FROM synyp_admin.week_revision_violations()`
+  ).map((v) => v.problem);
+const historyCheck = async () => {
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync(
+    "prisma/migrations/202611090003_week_revision_history_audit/migration.sql",
+    "utf8",
+  );
+  return sql.slice(sql.lastIndexOf("DO $$"), sql.lastIndexOf("END $$;") + 7);
+};
+
+it("HISTORY-01 законные решения (одобрение после возврата, отказ, цепочка) проходят строгую сверку", async () => {
+  const en = await issuedThenEarlier();
+  await refund((await paymentOn("2026-01-14")).id, "1000");
+  await decide(await openCase());
+  await issue("2026-12");
+  await approveOn(en, ["2026-01-03"]);
+  await decide(await openCase(), "REJECTED");
+  await approveOn(en, ["2026-01-04"]);
+  await decide(await openCase());
+  expect(await db.commissionWeekRevision.count()).toBe(3);
+  expect(await violations()).toEqual([]);
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    expect(await sqlCode(owner, await historyCheck())).toBe("ok");
+  } finally {
+    await owner.end();
+  }
+});
+
+it("HISTORY-02 решение с реальным, но не самым ранним занятием и чужими суммами отклоняется (сценарий HISTORICAL-PROBE)", async () => {
+  const en = await issuedThenEarlier();
+  await approveOn(en, ["2026-01-10"]);
+  const current = await openCase();
+  expect(current.proposedStart).toBe("2026-01-06");
+  const payment = await paymentOn("2026-01-10");
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    await owner.query("BEGIN");
+    const id = randomUUID();
+    await owner.query(
+      `INSERT INTO "CommissionWeekRevision"(id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+       VALUES($1,$2,1,$3,'EARLIER_APPROVED_LESSON','2026-01-12','2026-01-10',7,8,1,-42,'APPROVED','LATE_DECLARATION_VERIFIED',$4)`,
+      [id, current.relationshipId, "b".repeat(64), await adminId()],
+    );
+    await owner.query(
+      `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES($1,$2,$3,'PROPOSED')`,
+      [id, payment.id, payment.lessonId],
+    );
+    const found = (
+      await owner.query(
+        "SELECT problem FROM synyp_admin.week_revision_violations() ORDER BY problem",
+      )
+    ).rows.map((r) => r.problem);
+    expect(found).toEqual([
+      "BILLED_BEFORE",
+      "DECISION_KEY",
+      "NOT_EARLIEST_APPROVED_LESSON",
+      "SOURCES",
+      "TARGETS",
+    ]);
+    expect(await sqlCode(owner, await historyCheck())).toBe("23514");
+  } finally {
+    await owner.query("ROLLBACK");
+    await owner.end();
+  }
+});
+
+it("HISTORY-03 решение на одобрениях не от администратора отмечается (сценарий TRUST-PROBE со случайным actorId)", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12"]);
+  await issue();
+  const first = await cmd(teacher, lessonOn(en, "2026-01-05"));
+  const second = await cmd(teacher, lessonOn(en, "2026-01-06"));
+  await asRuntime(async (r) => {
+    for (const eventId of [first.id, second.id])
+      await r.query(
+        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES($1,$2,$3,'APPROVED','VERIFIED')`,
+        [randomUUID(), eventId, randomUUID()],
+      );
+  });
+  await decide(await openCase());
+  expect(await violations()).toEqual(["APPROVER_NOT_ADMIN"]);
+});
