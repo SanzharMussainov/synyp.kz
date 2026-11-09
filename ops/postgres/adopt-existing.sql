@@ -13,5 +13,14 @@ DO $$ DECLARE r record; BEGIN
  FOR r IN SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' LOOP EXECUTE format('ALTER TABLE public.%I OWNER TO synyp_owner',r.relname); END LOOP;
  FOR r IN SELECT typname FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e' LOOP EXECUTE format('ALTER TYPE public.%I OWNER TO synyp_owner',r.typname); END LOOP;
  FOR r IN SELECT oid::regprocedure AS f FROM pg_proc WHERE pronamespace='public'::regnamespace LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO synyp_owner',r.f); END LOOP;
+ -- Migration 202611090002: administrator MFA schema and the pgcrypto schema.
+ IF to_regnamespace('synyp_admin') IS NOT NULL THEN
+  IF EXISTS(SELECT FROM pg_class WHERE relnamespace='synyp_admin'::regnamespace AND relkind NOT IN ('i','I') AND (relkind<>'r' OR relname<>'mfa_factor')) THEN RAISE EXCEPTION 'Unexpected synyp_admin relation; inventory required'; END IF;
+  IF EXISTS(SELECT FROM pg_proc WHERE pronamespace='synyp_admin'::regnamespace AND proname NOT IN ('totp','trusted_writer','user_guard','account_guard','session_guard','verify_mfa','mfa_status','enroll_mfa','reset_mfa','set_role','week_revision_violations')) THEN RAISE EXCEPTION 'Unexpected synyp_admin function; review required'; END IF;
+  ALTER SCHEMA synyp_admin OWNER TO synyp_owner;
+  FOR r IN SELECT relname FROM pg_class WHERE relnamespace='synyp_admin'::regnamespace AND relkind='r' LOOP EXECUTE format('ALTER TABLE synyp_admin.%I OWNER TO synyp_owner',r.relname); END LOOP;
+  FOR r IN SELECT oid::regprocedure AS f FROM pg_proc WHERE pronamespace='synyp_admin'::regnamespace LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO synyp_owner',r.f); END LOOP;
+ END IF;
+ IF to_regnamespace('synyp_crypto') IS NOT NULL THEN ALTER SCHEMA synyp_crypto OWNER TO synyp_owner; END IF;
 END $$;
 COMMIT;

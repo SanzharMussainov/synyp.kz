@@ -4,11 +4,14 @@ GRANT USAGE ON SCHEMA public TO synyp_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,synyp_runtime;
+REVOKE ALL ON SCHEMA synyp_admin, synyp_crypto FROM PUBLIC,synyp_runtime;
+REVOKE ALL ON ALL TABLES IN SCHEMA synyp_admin FROM PUBLIC,synyp_runtime;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA synyp_admin, synyp_crypto FROM PUBLIC,synyp_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
 GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
-GRANT SELECT, INSERT, UPDATE ON "User","Account","AccountDeletionRequest","AdminMfaCredential","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "Session","ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
+GRANT SELECT, INSERT, UPDATE ON "Account","AccountDeletionRequest","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
 -- Only these trigger functions acquire row locks on immutable financial tables.
 -- Trigger return type precludes ordinary invocation; no runtime EXECUTE or TRIGGER grants.
 ALTER FUNCTION public.synyp_credit_allocation() SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp;
@@ -24,3 +27,12 @@ GRANT SELECT ("migration_name","finished_at","rolled_back_at") ON "_prisma_migra
 -- Week revision decisions: read-only tables, written only by the recomputing function.
 GRANT SELECT ON "CommissionWeekRevision","CommissionWeekRevisionSource" TO synyp_runtime;
 GRANT EXECUTE ON FUNCTION public.synyp_record_week_revision(text,text,bigint,"FinanceDecision",text,text) TO synyp_runtime;
+-- Administrator privileges (migration 202611090002): no UPDATE of User.role, no write of
+-- Session."mfaVerifiedAt", no access to AdminMfaCredential or synyp_admin tables. Guard
+-- triggers additionally protect ADMIN rows, administrator credentials and the MFA flag.
+GRANT SELECT, INSERT ON "User" TO synyp_runtime;
+GRANT UPDATE ("name","email","emailVerified","image","phone","city","suspended","updatedAt") ON "User" TO synyp_runtime;
+GRANT SELECT, DELETE ON "Session" TO synyp_runtime;
+GRANT INSERT ("id","token","expiresAt","createdAt","updatedAt","ipAddress","userAgent","userId") ON "Session" TO synyp_runtime;
+GRANT USAGE ON SCHEMA synyp_admin TO synyp_runtime;
+GRANT EXECUTE ON FUNCTION synyp_admin.verify_mfa(text,text), synyp_admin.mfa_status(text) TO synyp_runtime;
