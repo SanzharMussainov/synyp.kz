@@ -6,7 +6,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,synyp_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
-GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation","CommissionWeekRevision","CommissionWeekRevisionSource" TO synyp_runtime;
+GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE ON "User","Account","AccountDeletionRequest","AdminMfaCredential","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "Session","ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
 -- Only these trigger functions acquire row locks on immutable financial tables.
@@ -21,3 +21,6 @@ GRANT SELECT, INSERT ON "ReviewReminder","LessonConcern" TO synyp_runtime;
 GRANT UPDATE ("resolvedAt") ON "LessonConcern" TO synyp_runtime;
 -- Readiness and preflight checks read migration state only: no logs, checksums or writes.
 GRANT SELECT ("migration_name","finished_at","rolled_back_at") ON "_prisma_migrations" TO synyp_runtime;
+-- Week revision decisions: read-only tables, written only by the recomputing function.
+GRANT SELECT ON "CommissionWeekRevision","CommissionWeekRevisionSource" TO synyp_runtime;
+GRANT EXECUTE ON FUNCTION public.synyp_record_week_revision(text,text,bigint,"FinanceDecision",text,text) TO synyp_runtime;
