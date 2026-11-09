@@ -186,7 +186,10 @@ async function calculation(tx: Tx, teacherId: string) {
             },
           ];
         })
-        .sort((a, b) => a.eventId.localeCompare(b.eventId));
+        // Code-unit order, as ORDER BY ... COLLATE "C" in synyp_record_week_revision().
+        .sort((a, b) =>
+          a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0,
+        );
       // Same evidence, same key: a decided case is not proposed again, new evidence
       // (another approved payment or refund in either window) opens a new revision.
       const decisionKey = createHash("sha256")
@@ -693,24 +696,24 @@ export async function financeCommand(headers: Headers, input: unknown) {
             );
           if (found.pendingDeclarations)
             throw conflict("Сначала проверьте все декларации этой связи.");
-          const revision = await tx.commissionWeekRevision.create({
-            data: {
-              relationshipId: found.relationshipId,
-              sequence: found.sequence,
-              decisionKey: found.decisionKey,
-              basis: "EARLIER_APPROVED_LESSON",
-              previousStart: new Date(found.fixedStart + "T00:00:00Z"),
-              proposedStart: new Date(found.proposedStart + "T00:00:00Z"),
-              previousTargetTiyn: found.currentTiyn,
-              proposedTargetTiyn: found.proposedTiyn,
-              differenceTiyn: found.differenceTiyn,
-              billedBeforeTiyn: found.billedTiyn,
-              decision: c.decision,
-              reason: c.reason,
-              actorId: actor.id,
-              sources: { create: found.sources },
-            },
+          // The database recomputes the whole decision from the ledger under the
+          // relationship lock and refuses if it differs from what was shown
+          // (migration 202611090001_secure_week_revision). MFA was checked above.
+          const [revision] = await tx.$queryRaw<{ id: string }[]>`
+              SELECT public.synyp_record_week_revision(
+                ${found.relationshipId}, ${found.decisionKey}, ${found.billedTiyn}::bigint,
+                ${c.decision}::"FinanceDecision", ${c.reason}, ${actor.id}
+              ) AS "id"`.catch((error: unknown) => {
+            if (
+              error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === "P2010"
+            )
+              throw conflict(
+                "База данных не подтвердила расчёт пересмотра. Обновите страницу.",
+              );
+            throw error;
           });
+          if (!revision) throw conflict();
           await tx.auditEvent.create({
             data: {
               actorId: actor.id,
