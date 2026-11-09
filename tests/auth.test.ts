@@ -295,7 +295,7 @@ describe("Серверные права и профиль", () => {
         )
       ).status,
     ).toBe(400);
-    await bootstrapAdmin("admin@example.test", password);
+    await bootstrapAdmin("admin@example.test", password, db);
     expect(
       (
         await post("verify-email", {
@@ -312,7 +312,7 @@ describe("Серверные права и профиль", () => {
     await enrollTestAdmin(adminHeaders);
     expect((await requireUser(adminHeaders, ["ADMIN"])).role).toBe("ADMIN");
     await expect(
-      bootstrapAdmin("other@example.test", password),
+      bootstrapAdmin("other@example.test", password, db),
     ).rejects.toMatchObject({ status: 409 });
   });
   it("изменяет только разрешённые данные своего профиля и записывает запрос удаления", async () => {
@@ -440,14 +440,20 @@ describe("Защита HTTP и почта", () => {
 
 it("MFA-SESSION: новый вход требует второго фактора, повтор TOTP и резервного кода запрещён", async () => {
   const address = "synthetic-mfa@example.test";
-  await bootstrapAdmin(address, password);
+  await bootstrapAdmin(address, password, db);
   await post("verify-email", { token: await latestToken(address) });
   const first = await login(address),
     h = new Headers({ Cookie: first });
   const { secret, code, codes } = await enrollTestAdmin(h);
-  const stored = await db.adminMfaCredential.findFirstOrThrow();
-  expect(stored.encryptedSecret).not.toContain(secret);
-  expect(stored.recoveryCodeHashes).not.toContain(codes[0]);
+  // The database keeps the raw key (unreadable to the runtime role, ADMIN-PRIV tests)
+  // and only hashes of the recovery codes.
+  const [stored] = await db.$queryRaw<
+    { secret: Buffer; recovery_hashes: string[] }[]
+  >`SELECT secret, recovery_hashes FROM synyp_admin.mfa_factor`;
+  expect(stored!.secret.length).toBe(20);
+  expect(stored!.recovery_hashes).not.toContain(codes[0]);
+  expect(stored!.recovery_hashes).toHaveLength(10);
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/);
   const next = await login(address),
     fresh = new Headers({ Cookie: next });
   await expect(requireUser(fresh, ["ADMIN"])).rejects.toMatchObject({
