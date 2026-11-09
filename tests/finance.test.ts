@@ -1646,14 +1646,19 @@ it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет 
         [revision.relationshipId],
       ),
     ).toBe("23514");
-    const insert = (o: {
-      sequence: number;
-      previous: string;
-      actor: string;
-      difference?: number;
-    }) =>
+    // Since migration 202611090001 the runtime role cannot INSERT decisions at all;
+    // the guard triggers remain as defence in depth for every other writer.
+    const insert = (
+      o: {
+        sequence: number;
+        previous: string;
+        actor: string;
+        difference?: number;
+      },
+      client = owner,
+    ) =>
       attempt(
-        runtime,
+        client,
         `INSERT INTO "CommissionWeekRevision"("id","relationshipId","sequence","decisionKey","basis","previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn","decision","reason","actorId")
          VALUES ($1,$2,$3,$4,'EARLIER_APPROVED_LESSON',$5,'2026-01-05',600000,900000,$6,600000,'APPROVED','LATE_DECLARATION_VERIFIED',$7)`,
         [
@@ -1673,10 +1678,18 @@ it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет 
     expect(await insert({ ...valid, actor: teacherId })).toBe("23514");
     expect(await insert({ ...valid, difference: 1 })).toBe("23514");
     expect(await insert(valid)).toBe("ok");
+    expect(await insert(valid, runtime)).toBe("42501");
     const source = revision.sources[0]!;
     expect(
       await attempt(
         runtime,
+        `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES ($1,$2,$3,'BOTH')`,
+        [revision.id, source.eventId, source.lessonId],
+      ),
+    ).toBe("42501");
+    expect(
+      await attempt(
+        owner,
         `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES ($1,$2,$3,'BOTH')`,
         [revision.id, randomUUID(), source.lessonId],
       ),
@@ -1689,7 +1702,7 @@ it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет 
     });
     expect(
       await attempt(
-        runtime,
+        owner,
         `INSERT INTO "CommissionWeekRevisionSource"("revisionId","eventId","lessonId","window") VALUES ($1,$2,$3,'BOTH')`,
         [revision.id, otherEvent.id, otherEvent.lessonId],
       ),
@@ -1786,3 +1799,559 @@ it("CODEX-STALE: изменение выставленного после пре
   await issue("2027-01");
   expect((await ledger()).at(-1)?.amount).toBe(fresh.nextLineTiyn);
 });
+
+// Financial SQL hardening (docs/FINANCIAL_SQL_HARDENING_REPORT.md): decisions are written
+// only by synyp_record_week_revision(), which recomputes them from the ledger. These
+// tests talk to PostgreSQL directly as synyp_runtime, i.e. as an attacker holding the
+// application's database credentials, and as other roles.
+async function sqlAs(url: string | undefined) {
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  return client;
+}
+type Sql = Awaited<ReturnType<typeof sqlAs>>;
+const sqlCode = (client: Sql, text: string, params: unknown[] = []) =>
+  client.query(text, params).then(
+    () => "ok",
+    (e: { code?: string }) => e.code ?? "error",
+  );
+const recordSql = `SELECT public.synyp_record_week_revision($1,$2,$3::bigint,$4::"FinanceDecision",$5,$6) AS id`;
+const recordArgs = (
+  c: RevisionCase,
+  actorId: string,
+  overrides: Partial<{ key: string; billed: bigint; decision: string }> = {},
+) => [
+  c.relationshipId,
+  overrides.key ?? c.decisionKey,
+  String(overrides.billed ?? c.billedTiyn),
+  overrides.decision ?? "APPROVED",
+  (overrides.decision ?? "APPROVED") === "APPROVED"
+    ? "LATE_DECLARATION_VERIFIED"
+    : "NOT_CONFIRMED",
+  actorId,
+];
+const adminId = async () =>
+  (
+    await db.user.findUniqueOrThrow({
+      where: { email: "finance-admin@example.test" },
+    })
+  ).id;
+
+it("SECURE-01 проба Codex: прямой INSERT поддельного решения с неделей 1 января 2000 отклонён, строки нет", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  try {
+    expect(
+      (await runtime.query("select current_user")).rows[0].current_user,
+    ).toBe("synyp_runtime");
+    expect(
+      await sqlCode(
+        runtime,
+        `INSERT INTO "CommissionWeekRevision"(id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+         VALUES ($1,$2,1,$3,'EARLIER_APPROVED_LESSON',$4,'2000-01-01',10,20,10,-42,'APPROVED','LATE_DECLARATION_VERIFIED',$5)`,
+        [
+          randomUUID(),
+          c.relationshipId,
+          "f".repeat(64),
+          c.fixedStart,
+          await adminId(),
+        ],
+      ),
+    ).toBe("42501");
+  } finally {
+    await runtime.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+  expect(await ledger()).toEqual([line("2026-11", "2026-01", 0n, 900000n)]);
+});
+
+it("SECURE-02 неделю 2000 года нельзя получить и через функцию: дата и суммы выводятся из журнала", async () => {
+  const en = await issuedThenEarlier();
+  const c = await openCase();
+  const actor = await adminId();
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  try {
+    // A lesson outside the enrollment is refused by the existing lesson guard.
+    const enrollment = await db.enrollment.findUniqueOrThrow({
+      where: { id: en },
+    });
+    expect(
+      await sqlCode(
+        runtime,
+        `INSERT INTO "CommissionLesson"(id,"relationshipId","enrollmentId","localDate","startMinute","priceTiyn",conducted,"priceSource") VALUES ($1,$2,$3,'2000-01-01',600,300000,true,'ENROLLMENT_TERMS')`,
+        [randomUUID(), c.relationshipId, enrollment.id],
+      ),
+    ).toBe("23514");
+    // A key for any other week or evidence than the ledger supports is refused.
+    for (const key of ["f".repeat(64), "0".repeat(64)])
+      expect(
+        await sqlCode(runtime, recordSql, recordArgs(c, actor, { key })),
+      ).toBe("40001");
+    expect(
+      await sqlCode(runtime, recordSql, recordArgs(c, actor, { billed: 0n })),
+    ).toBe("40001");
+    expect(
+      await sqlCode(runtime, recordSql, [
+        c.relationshipId,
+        c.decisionKey,
+        String(c.billedTiyn),
+        "APPROVED",
+        "NOT_CONFIRMED",
+        actor,
+      ]),
+    ).toBe("22023");
+    expect(await sqlCode(runtime, recordSql, recordArgs(c, teacherId))).toBe(
+      "23514",
+    );
+  } finally {
+    await runtime.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+it("SECURE-03 без подтверждённых источников решения нет: ожидающая, отклонённая оплата и непроверенная декларация", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12", "2026-01-14", "2026-01-16"]);
+  await issue();
+  const relationshipId = (
+    await db.enrollment.findUniqueOrThrow({ where: { id: en } })
+  ).relationshipId;
+  const actor = await adminId();
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  const attempt = (key: string) =>
+    sqlCode(runtime, recordSql, [
+      relationshipId,
+      key,
+      "900000",
+      "APPROVED",
+      "LATE_DECLARATION_VERIFIED",
+      actor,
+    ]);
+  try {
+    expect(await attempt("f".repeat(64))).toBe("23514");
+    const pending = await cmd(teacher, lessonOn(en, "2026-01-06"));
+    expect(await attempt("f".repeat(64))).toBe("23514");
+    await review(pending.id, "REJECTED");
+    expect(await attempt("f".repeat(64))).toBe("23514");
+    await approveOn(en, ["2026-01-07"]);
+    await cmd(teacher, lessonOn(en, "2026-01-08"));
+    const c = await openCase();
+    expect(c.pendingDeclarations).toBe(1);
+    expect(await attempt(c.decisionKey)).toBe("23514");
+  } finally {
+    await runtime.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+});
+
+it("SECURE-05 законное решение через сервис с MFA: база записала тот же расчёт и полный набор источников", async () => {
+  await issuedThenEarlier();
+  await refund((await paymentOn("2026-01-14")).id, "1000");
+  const c = await openCase();
+  const r = await decide(c);
+  const saved = await db.commissionWeekRevision.findUniqueOrThrow({
+    where: { id: r.id },
+    include: { sources: true },
+  });
+  expect(saved).toMatchObject({
+    decisionKey: c.decisionKey,
+    previousTargetTiyn: c.currentTiyn,
+    proposedTargetTiyn: c.proposedTiyn,
+    billedBeforeTiyn: c.billedTiyn,
+    actorId: await adminId(),
+  });
+  expect(saved.previousStart.toISOString().slice(0, 10)).toBe(c.fixedStart);
+  expect(saved.proposedStart.toISOString().slice(0, 10)).toBe(c.proposedStart);
+  const key = (x: { eventId: string; lessonId: string; window: string }) =>
+    `${x.eventId}|${x.lessonId}|${x.window}`;
+  expect(saved.sources.map(key).sort()).toEqual(c.sources.map(key).sort());
+  expect(saved.sources).toHaveLength(5);
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  try {
+    expect(
+      await sqlCode(runtime, recordSql, recordArgs(c, await adminId())),
+    ).not.toBe("ok");
+  } finally {
+    await runtime.end();
+  }
+  await issue("2026-12");
+  expect((await ledger()).at(-1)).toEqual(
+    line("2026-12", "2026-01", 900000n, c.proposedTiyn - 900000n),
+  );
+});
+
+it("SECURE-06 исполнитель без включённого второго фактора отклоняется базой; это не доказательство MFA", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const noMfa = await newAdmin("finance-nomfa-sql@example.test", false);
+  await expect(decide(c, "APPROVED", noMfa)).rejects.toMatchObject({
+    status: 403,
+  });
+  const id = (
+    await db.user.findUniqueOrThrow({
+      where: { email: "finance-nomfa-sql@example.test" },
+    })
+  ).id;
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  try {
+    expect(await sqlCode(runtime, recordSql, recordArgs(c, id))).toBe("23514");
+  } finally {
+    await runtime.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+});
+
+it("SECURE-07 два одновременных вызова функции из разных соединений: записано одно решение", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const actor = await adminId();
+  const a = await sqlAs(process.env.DATABASE_URL),
+    b = await sqlAs(process.env.DATABASE_URL);
+  try {
+    await a.query("BEGIN");
+    await b.query("BEGIN");
+    expect(await sqlCode(a, recordSql, recordArgs(c, actor))).toBe("ok");
+    const second = sqlCode(
+      b,
+      recordSql,
+      recordArgs(c, actor, { decision: "REJECTED" }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await a.query("COMMIT");
+    // The second call waited for the relationship lock and then saw the approved week
+    // in force: no earlier lesson remains, so the database refuses (23514).
+    expect(await second).toBe("23514");
+    await b.query("ROLLBACK");
+  } finally {
+    await a.end();
+    await b.end();
+  }
+  expect(
+    (await db.commissionWeekRevision.findMany()).map((x) => x.decision),
+  ).toEqual(["APPROVED"]);
+});
+
+it("SECURE-15 роли PostgreSQL: runtime только читает решения и вызывает функцию; прочие роли не вызывают; функция защищена", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  const probeRole =
+    "synyp_probe_" + randomUUID().replaceAll("-", "").slice(0, 12);
+  try {
+    const fn = (
+      await owner.query(
+        `SELECT p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig, p.proacl::text AS acl
+         FROM pg_proc p WHERE p.proname='synyp_record_week_revision'`,
+      )
+    ).rows;
+    expect(fn).toHaveLength(1);
+    expect(fn[0]).toMatchObject({
+      prosecdef: true,
+      owner: "synyp_owner",
+      proconfig: ["search_path=pg_catalog, public, pg_temp"],
+    });
+    expect(fn[0].acl).not.toMatch(/(^|[{,])=X/);
+    const grants = (
+      await owner.query(
+        `SELECT table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS p
+         FROM information_schema.role_table_grants
+         WHERE grantee='synyp_runtime' AND table_name LIKE 'CommissionWeek%' GROUP BY 1 ORDER BY 1`,
+      )
+    ).rows;
+    expect(grants).toEqual([
+      { table_name: "CommissionWeekRevision", p: "SELECT" },
+      { table_name: "CommissionWeekRevisionSource", p: "SELECT" },
+    ]);
+    // Runtime cannot plant objects that a definer function might resolve.
+    expect(await sqlCode(runtime, "CREATE TEMP TABLE synyp_probe(x int)")).toBe(
+      "42501",
+    );
+    expect(await sqlCode(runtime, 'CREATE TABLE public."User2"(x int)')).toBe(
+      "42501",
+    );
+    // Another database role, even with schema usage, cannot execute the function.
+    await owner.query(`CREATE ROLE ${probeRole} NOLOGIN`);
+    await owner.query(`GRANT USAGE ON SCHEMA public TO ${probeRole}`);
+    await owner.query("BEGIN");
+    await owner.query(`SET LOCAL ROLE ${probeRole}`);
+    expect(
+      await sqlCode(owner, recordSql, recordArgs(c, await adminId())),
+    ).toBe("42501");
+    await owner.query("ROLLBACK");
+    // The owner path (migrations) still passes through the guard triggers.
+    await owner.query("BEGIN");
+    await owner.query("SET LOCAL ROLE synyp_owner");
+    expect(
+      await sqlCode(
+        owner,
+        `INSERT INTO "CommissionWeekRevision"(id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+         VALUES ($1,$2,1,$3,'EARLIER_APPROVED_LESSON','2026-01-01','2000-01-01',10,20,10,-42,'APPROVED','LATE_DECLARATION_VERIFIED',$4)`,
+        [randomUUID(), c.relationshipId, "f".repeat(64), await adminId()],
+      ),
+    ).toBe("23514");
+    await owner.query("ROLLBACK");
+    // The runtime role may execute it: only a decision the ledger supports is recorded.
+    expect(
+      await sqlCode(runtime, recordSql, recordArgs(c, await adminId())),
+    ).toBe("ok");
+  } finally {
+    await owner.query("ROLLBACK").catch(() => undefined);
+    await owner.query(`DROP OWNED BY ${probeRole}`).catch(() => undefined);
+    await owner.query(`DROP ROLE IF EXISTS ${probeRole}`);
+    await runtime.end();
+    await owner.end();
+  }
+  expect(await db.commissionWeekRevision.count()).toBe(1);
+});
+
+it("SECURE-MIGRATION миграция 15 отказывается применяться, если в базе есть решение без подтверждения журналом", async () => {
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync(
+    "prisma/migrations/202611090001_secure_week_revision/migration.sql",
+    "utf8",
+  );
+  const check = sql.slice(sql.indexOf("DO $$"), sql.indexOf("END $$;") + 7);
+  expect(check).toContain("is not backed by the ledger");
+  await issuedThenEarlier();
+  await decide(await openCase());
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    expect(await sqlCode(owner, check)).toBe("ok");
+    const rel = (await db.commissionWeekRevision.findFirstOrThrow())
+      .relationshipId;
+    await owner.query("BEGIN");
+    // A decision planted before the fix (as the runtime role could do with migration 14).
+    expect(
+      await sqlCode(
+        owner,
+        `INSERT INTO "CommissionWeekRevision"(id,"relationshipId",sequence,"decisionKey",basis,"previousStart","proposedStart","previousTargetTiyn","proposedTargetTiyn","differenceTiyn","billedBeforeTiyn",decision,reason,"actorId")
+         VALUES ($1,$2,2,$3,'EARLIER_APPROVED_LESSON','2026-01-06','2000-01-01',600000,0,-600000,900000,'APPROVED','LATE_DECLARATION_VERIFIED',$4)`,
+        [randomUUID(), rel, "e".repeat(64), await adminId()],
+      ),
+    ).toBe("ok");
+    expect(await sqlCode(owner, check)).toBe("23514");
+    await owner.query("ROLLBACK");
+  } finally {
+    await owner.end();
+  }
+});
+
+// Diagnostic probes of the OTHER direct INSERT/UPDATE grants of synyp_runtime, outside
+// the scope of the week revision fix. Each test states the secure expectation, so a
+// FAILURE means the forgery worked. Run on the isolated database only:
+//   SYNYP_PROBE_LEDGER_SQL=1 npm test -- tests/finance.test.ts -t LEDGER-PROBE
+// Results are recorded in docs/FINANCIAL_SQL_HARDENING_REPORT.md.
+const probeLedger = process.env.SYNYP_PROBE_LEDGER_SQL === "1";
+async function asRuntime<T>(work: (runtime: Sql) => Promise<T>) {
+  const runtime = await sqlAs(process.env.DATABASE_URL);
+  try {
+    return await work(runtime);
+  } finally {
+    await runtime.end();
+  }
+}
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-1 одобрение декларации оплаты без администратора и MFA",
+  async () => {
+    const en = await weeklyEnrollment();
+    const pending = await cmd(teacher, lessonOn(en, "2026-01-12"));
+    const code = await asRuntime((r) =>
+      sqlCode(
+        r,
+        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES ($1,$2,$3,'APPROVED','VERIFIED')`,
+        [randomUUID(), pending.id, randomUUID()],
+      ),
+    );
+    expect(code).not.toBe("ok");
+  },
+);
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-2 необоснованный одобренный возврат уменьшает комиссию",
+  async () => {
+    await issuedThenEarlier();
+    await decide(await openCase(), "REJECTED");
+    const p = await paymentOn("2026-01-12");
+    const code = await asRuntime(async (r) => {
+      await r.query("BEGIN");
+      const refundId = randomUUID();
+      const a = await sqlCode(
+        r,
+        `INSERT INTO "TuitionEvent"(id,"teacherId","relationshipId","enrollmentId","lessonId","serviceMonth",kind,"amountTiyn","originalId",reason)
+         VALUES ($1,$2,$3,$4,$5,$6,'REFUND',300000,$7,'REFUND_TO_PARENT')`,
+        [
+          refundId,
+          p.teacherId,
+          p.relationshipId,
+          p.enrollmentId,
+          p.lessonId,
+          p.serviceMonth,
+          p.id,
+        ],
+      );
+      const b = await sqlCode(
+        r,
+        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES ($1,$2,$3,'APPROVED','VERIFIED')`,
+        [randomUUID(), refundId, await adminId()],
+      );
+      await r.query(a === "ok" && b === "ok" ? "COMMIT" : "ROLLBACK");
+      return a === "ok" && b === "ok" ? "ok" : a + "/" + b;
+    });
+    if (code === "ok") await issue("2026-12");
+    expect({ code, lines: await ledger() }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      lines: [line("2026-11", "2026-01", 0n, 900000n)],
+    });
+  },
+);
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-3 поддельное подтверждение банковского поступления гасит долг",
+  async () => {
+    await issuedThenEarlier();
+    const s = (await data()).statements[0]!;
+    const code = await asRuntime(async (r) => {
+      const transfer = randomUUID(),
+        receipt = randomUUID(),
+        credit = randomUUID();
+      await r.query("BEGIN");
+      const steps = [
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceTransfer"(id,"statementId","amountTiyn","paymentDate") VALUES ($1,$2,900000,'2026-11-03')`,
+          [transfer, s.id],
+        ),
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceReceipt"(id,"transferId","bankReference","amountTiyn","actorId") VALUES ($1,$2,'FORGED-0001',900000,$3)`,
+          [receipt, transfer, await adminId()],
+        ),
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceCredit"(id,"teacherId","amountTiyn","receiptId") VALUES ($1,$2,900000,$3)`,
+          [credit, teacherId, receipt],
+        ),
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceAllocation"(id,"creditId","statementId","amountTiyn") VALUES ($1,$2,$3,900000)`,
+          [randomUUID(), credit, s.id],
+        ),
+      ];
+      const ok = steps.every((x) => x === "ok");
+      await r.query(ok ? "COMMIT" : "ROLLBACK");
+      return ok ? "ok" : steps.join("/");
+    });
+    expect({ code, due: (await data()).statements[0]!.dueTiyn }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      due: 900000n,
+    });
+  },
+);
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-4 прямой выпуск ведомости с отрицательной строкой создаёт кредит",
+  async () => {
+    await issuedThenEarlier();
+    const rel = (await db.financeLine.findFirstOrThrow()).relationshipId;
+    const code = await asRuntime(async (r) => {
+      const statement = randomUUID();
+      await r.query("BEGIN");
+      const steps = [
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ($1,$2,'2027-01',-900000,$3)`,
+          [statement, teacherId, await adminId()],
+        ),
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceLine"(id,"statementId","relationshipId","serviceMonth","netTiyn","targetTiyn","previousTiyn","amountTiyn","rateBps","monthLimit",tariff)
+           VALUES ($1,$2,$3,'2026-01',0,0,900000,-900000,0,1,'ONE_WEEK_LESSON_VALUE')`,
+          [randomUUID(), statement, rel],
+        ),
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceCredit"(id,"teacherId","amountTiyn","statementId") VALUES ($1,$2,900000,$3)`,
+          [randomUUID(), teacherId, statement],
+        ),
+      ];
+      const ok = steps.every((x) => x === "ok");
+      await r.query(ok ? "COMMIT" : "ROLLBACK").catch(() => undefined);
+      return ok ? "ok" : steps.join("/");
+    });
+    expect({ code, credit: (await data()).creditTiyn }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      credit: 0n,
+    });
+  },
+);
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-5 отмена выставленной ведомости без администратора",
+  async () => {
+    await issuedThenEarlier();
+    const s = await db.financeStatement.findFirstOrThrow({
+      include: { lines: true },
+    });
+    const code = await asRuntime(async (r) => {
+      const action = randomUUID();
+      await r.query("BEGIN");
+      const steps = [
+        await sqlCode(
+          r,
+          `INSERT INTO "FinanceStatementAction"(id,"statementId",kind,"actorId",reason) VALUES ($1,$2,'CANCEL',$3,'WRONG_PERIOD')`,
+          [action, s.id, await adminId()],
+        ),
+        ...(await Promise.all(
+          s.lines.map(async (l) =>
+            sqlCode(
+              r,
+              `INSERT INTO "FinanceCompensation"(id,"lineId","actionId","amountTiyn") VALUES ($1,$2,$3,$4)`,
+              [randomUUID(), l.id, action, String(-l.amountTiyn)],
+            ),
+          ),
+        )),
+      ];
+      const ok = steps.every((x) => x === "ok");
+      await r.query(ok ? "COMMIT" : "ROLLBACK");
+      return ok ? "ok" : steps.join("/");
+    });
+    expect({
+      code,
+      cancelled: (await data()).statements[0]!.cancelled,
+    }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      cancelled: false,
+    });
+  },
+);
+
+it.runIf(probeLedger)(
+  "LEDGER-PROBE-6 обход MFA: runtime помечает сессию администратора как прошедшую второй фактор",
+  async () => {
+    const noMfa = await newAdmin("finance-mfa-bypass@example.test", false);
+    await expect(financeData(noMfa, teacherId)).rejects.toMatchObject({
+      status: 403,
+    });
+    const user = await db.user.findUniqueOrThrow({
+      where: { email: "finance-mfa-bypass@example.test" },
+    });
+    const code = await asRuntime((r) =>
+      sqlCode(
+        r,
+        `UPDATE "Session" SET "mfaVerifiedAt"=now() WHERE "userId"=$1`,
+        [user.id],
+      ),
+    );
+    const read = await financeData(noMfa, teacherId).then(
+      () => "allowed",
+      (e: { status?: number }) => String(e.status),
+    );
+    expect({ code, read }).toEqual({ code: expect.anything(), read: "403" });
+  },
+);
