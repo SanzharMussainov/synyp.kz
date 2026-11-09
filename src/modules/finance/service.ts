@@ -984,11 +984,22 @@ export async function financeData(headers: Headers, teacherId?: string) {
       const calc = await calculation(tx, id);
       const statements = await tx.financeStatement.findMany({
         where: { teacherId: id },
+        // Explicit order for every relation: PostgreSQL guarantees none otherwise,
+        // and the page and CSV must show issued documents identically each time.
         include: {
-          lines: { include: { sources: true, compensations: true } },
+          lines: {
+            include: {
+              sources: { orderBy: { eventId: "asc" } },
+              compensations: { orderBy: { id: "asc" } },
+            },
+            orderBy: [{ serviceMonth: "asc" }, { id: "asc" }],
+          },
           actions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
-          allocations: true,
-          transfers: { include: { decision: true, receipt: true } },
+          allocations: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+          transfers: {
+            include: { decision: true, receipt: true },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          },
         },
         orderBy: { billingMonth: "desc" },
       });

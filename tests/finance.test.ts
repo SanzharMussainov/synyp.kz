@@ -303,15 +303,16 @@ it("возвращение в ту же группу сохраняет перв
 it("поздний платёж переносит комиссию между месяцами без изменения старых строк", async () => {
   for (const m of ["02", "03", "04"]) await payment(`2026-${m}`);
   const s = await issue();
-  const before = await db.financeLine.findMany({
-    where: { statementId: s.id },
-  });
+  const lines = () =>
+    db.financeLine.findMany({
+      where: { statementId: s.id },
+      orderBy: { id: "asc" },
+    });
+  const before = await lines();
   await payment("2026-01", "20000");
   await issue("2026-12");
   expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
-  expect(
-    await db.financeLine.findMany({ where: { statementId: s.id } }),
-  ).toEqual(before);
+  expect(await lines()).toEqual(before);
 });
 it("непроверенные декларации блокируют выпуск, отклонение записывает сторно", async () => {
   const p = await declare();
@@ -1145,12 +1146,17 @@ const line = (
   amount: bigint,
   tariff: string = weekly,
 ) => ({ bill, month, tariff, previous, amount, target: previous + amount });
+// Rows of a relation come back in no guaranteed order: sort them so a snapshot
+// compares content, not physical order (failed once on Windows, 9 November 2026).
 const issuedSnapshot = () =>
   db.financeStatement.findMany({
     where: { teacherId },
     include: {
       lines: {
-        include: { sources: true, compensations: true },
+        include: {
+          sources: { orderBy: { eventId: "asc" } },
+          compensations: { orderBy: { id: "asc" } },
+        },
         orderBy: { id: "asc" },
       },
     },
