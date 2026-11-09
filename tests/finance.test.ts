@@ -2499,3 +2499,34 @@ it.runIf(probeLedger)(
     });
   },
 );
+
+it.runIf(probeLedger)(
+  "TRUST-PROBE-ROLE: runtime повышает обычную учётную запись до администратора, затем MFA настраивается штатно",
+  async () => {
+    const en = await weeklyEnrollment();
+    const pending = await cmd(teacher, lessonOn(en, "2026-01-12"));
+    const email = "finance-parent@example.test";
+    const code = await asRuntime((r) =>
+      sqlCode(r, `UPDATE "User" SET "role"='ADMIN' WHERE "email"=$1`, [email]),
+    );
+    // The escalated account enrols its own second factor through the normal flow.
+    const enrolled = await enrollTestAdmin(parent).then(
+      () => "enrolled",
+      (e: { status?: number }) => String(e.status ?? "error"),
+    );
+    const decision = await cmd(parent, {
+      action: "review",
+      eventId: pending.id,
+      decision: "APPROVED",
+      reason: "VERIFIED",
+    }).then(
+      () => "approved",
+      (e: { status?: number }) => String(e.status ?? "error"),
+    );
+    expect({ code, enrolled, decision }).toEqual({
+      code: expect.not.stringMatching(/^ok$/),
+      enrolled: expect.anything(),
+      decision: expect.not.stringMatching(/^approved$/),
+    });
+  },
+);
