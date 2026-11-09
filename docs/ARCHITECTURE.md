@@ -6,14 +6,14 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 
 ## Стек
 
-| Слой             | Технологии                                                              |
-| ---------------- | ----------------------------------------------------------------------- |
-| Веб              | Next.js 16.4.3 (App Router), React 19.3, TypeScript, Tailwind CSS 4     |
-| Данные           | Prisma 7.10 с `@prisma/adapter-pg` и `pg` 8, PostgreSQL 17              |
-| Авторизация      | Better Auth 1.7, Argon2id, собственная TOTP MFA для администратора      |
-| Проверка и файлы | Zod 4, sharp 0.35                                                       |
-| Почта            | Nodemailer, зашифрованная очередь `OutboxMessage`; локально Mailpit     |
-| Тесты            | Vitest (интеграционные, на настоящем PostgreSQL), Playwright (Chromium) |
+| Слой             | Технологии                                                                  |
+| ---------------- | --------------------------------------------------------------------------- |
+| Веб              | Next.js 16.4.3 (App Router), React 19.3, TypeScript, Tailwind CSS 4         |
+| Данные           | Prisma 7.10 с `@prisma/adapter-pg` и `pg` 8, PostgreSQL 17                  |
+| Авторизация      | Better Auth 1.7, Argon2id, TOTP MFA администратора с проверкой в PostgreSQL |
+| Проверка и файлы | Zod 4, sharp 0.35                                                           |
+| Почта            | Nodemailer, зашифрованная очередь `OutboxMessage`; локально Mailpit         |
+| Тесты            | Vitest (интеграционные, на настоящем PostgreSQL), Playwright (Chromium)     |
 
 ## Поток запроса
 
@@ -86,7 +86,8 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 ## Аутентификация и MFA
 
 - Better Auth с HTTP-only cookies, подтверждением email, одноразовыми хешированными токенами, отзывом сессий и ограничением частоты.
-- Для `ADMIN` обязательна TOTP MFA. Секрет шифруется `MFA_ENCRYPTION_KEY`, выдаются 10 одноразовых резервных кодов (хранятся хеши). `verifiedAdminSession()` пропускает в административные страницы и команды только сессию с `mfaVerifiedAt`.
+- Для `ADMIN` обязательна TOTP MFA. С миграции 16 секрет и хеши 10 резервных кодов хранятся в `synyp_admin.mfa_factor`, недоступной роли приложения. Настраивает оператор (`npm run admin:operator -- enroll-mfa`). Код проверяет `synyp_admin.verify_mfa()` — только она выставляет `Session.mfaVerifiedAt`. `verifiedAdminSession()` пропускает в административные страницы и команды только сессию с `mfaVerifiedAt`.
+- Роль `ADMIN`, учётные данные и личность администратора меняет только оператор: триггеры `admin_user_guard`, `admin_account_guard`, `admin_session_guard`, права по столбцам. Подробности — [ADMIN_PRIVILEGE_HARDENING_REPORT.md](ADMIN_PRIVILEGE_HARDENING_REPORT.md).
 - Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
 
 ## Фотографии и отзывы
