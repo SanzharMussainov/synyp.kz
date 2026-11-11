@@ -32,6 +32,7 @@
     "test:e2e": "node scripts/test-e2e.mjs",
     "test:schema-compat": "node scripts/test-schema-compat.mjs",
     "admin:operator": "tsx scripts/admin-operator.ts",
+    "finance:admin": "tsx scripts/finance-admin.ts",
     "local:start": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 start",
     "local:stop": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 stop",
     "local:status": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 status",

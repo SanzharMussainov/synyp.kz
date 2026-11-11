@@ -593,86 +593,25 @@ export async function financeCommand(headers: Headers, input: unknown) {
             throw new DomainError(400, "Подтвердите проверку декларации.");
           if (c.decision === "REJECTED" && c.reason === "VERIFIED")
             throw new DomainError(400, "Укажите причину отклонения.");
-          await tx.tuitionReview.create({
-            data: {
-              eventId: e.id,
-              actorId: actor.id,
-              decision: c.decision,
-              reason: c.reason,
-            },
-          });
-          if (c.decision === "APPROVED" && e.kind === "PAYMENT" && e.lessonId) {
-            const lesson = await tx.commissionLesson.findUniqueOrThrow({
-              where: { id: e.lessonId },
+          // The application only REQUESTS the decision (migration 202611110001). The
+          // database computes the snapshot and checks the earlier-lesson rule; the
+          // administrator confirms it on the trusted path (scripts/finance-admin.ts),
+          // which alone writes "TuitionReview", reversals and the audit markers.
+          resultId = await tx.$queryRaw<{ id: string }[]>`
+              SELECT synyp_admin.request_review(${e.id}, ${c.decision}::"FinanceDecision", ${c.reason}, ${actor.id}) AS "id"`
+            .then((rows) => rows[0]!.id)
+            .catch((error: unknown) => {
+              if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2010"
+              )
+                throw conflict(
+                  /Earlier declaration/.test(JSON.stringify(error.meta ?? {}))
+                    ? "Сначала проверьте более раннюю декларацию занятия."
+                    : "Декларация уже проверена или изменилась.",
+                );
+              throw error;
             });
-            const rel = await tx.parentGroupRelationship.findUniqueOrThrow({
-              where: { id: e.relationshipId },
-            });
-            if (
-              !rel.weekStart &&
-              (await tx.tuitionEvent.count({
-                where: {
-                  relationshipId: e.relationshipId,
-                  kind: "PAYMENT",
-                  review: null,
-                  lesson: { localDate: { lt: lesson.localDate } },
-                },
-              }))
-            )
-              throw conflict(
-                "Сначала проверьте более раннюю декларацию занятия.",
-              );
-            // weekStart is no longer set here: before the first issued line the week
-            // is derived from the earliest approved conducted lesson (calculation()).
-            // A lesson earlier than an already fixed week is recorded for review.
-            const inForce = await tx.commissionWeekRevision.findFirst({
-              where: { relationshipId: rel.id, decision: "APPROVED" },
-              orderBy: { sequence: "desc" },
-            });
-            const start = inForce?.proposedStart ?? rel.weekStart;
-            if (start && lesson.conducted && lesson.localDate < start)
-              await tx.auditEvent.create({
-                data: {
-                  actorId: actor.id,
-                  action: "finance.week.earlier-lesson-after-issue",
-                  targetId: rel.id,
-                },
-              });
-          }
-          if (c.decision === "REJECTED")
-            await tx.tuitionEvent.create({
-              data: {
-                teacherId,
-                relationshipId: e.relationshipId,
-                enrollmentId: e.enrollmentId,
-                lessonId: e.lessonId,
-                serviceMonth: e.serviceMonth,
-                kind: "REVERSAL",
-                originalId: e.id,
-                amountTiyn: e.amountTiyn,
-                reason: c.reason,
-                review: {
-                  create: {
-                    actorId: actor.id,
-                    decision: "APPROVED",
-                    reason: "AUTOMATIC_REVERSAL",
-                  },
-                },
-              },
-            });
-          if (c.decision === "APPROVED" && e.kind === "REFUND" && e.lessonId) {
-            const state = await calculation(tx, teacherId);
-            if (state.weeklyEstimates.get(e.relationshipId)?.confirmed === 0n) {
-              await tx.auditEvent.create({
-                data: {
-                  actorId: actor.id,
-                  action: "finance.week.fully-refunded-review",
-                  targetId: e.relationshipId,
-                },
-              });
-            }
-          }
-          resultId = e.id;
         } else if (c.action === "week-revision") {
           if (
             (c.decision === "APPROVED") !==
@@ -982,6 +921,13 @@ export async function financeData(headers: Headers, teacherId?: string) {
   return db.$transaction(
     async (tx) => {
       const calc = await calculation(tx, id);
+      // Declarations whose decision was requested and waits for the trusted path.
+      const pendingReviews = new Map(
+        (
+          await tx.$queryRaw<{ event_id: string; decision: string }[]>`
+            SELECT event_id, decision::text AS decision FROM synyp_admin.pending_review_events(${id})`
+        ).map((r) => [r.event_id, r.decision as "APPROVED" | "REJECTED"]),
+      );
       const statements = await tx.financeStatement.findMany({
         where: { teacherId: id },
         // Explicit order for every relation: PostgreSQL guarantees none otherwise,
@@ -1032,6 +978,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
         owner,
         role: user.role,
         events: calc.events,
+        pendingReviews,
         lessons: calc.lessons,
         terms: calc.terms,
         weeklyEstimates: calc.weeklyEstimates,

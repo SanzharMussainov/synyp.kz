@@ -320,7 +320,9 @@ export async function FinancePage({
                             ? e.review.decision === "APPROVED"
                               ? "Подтверждено"
                               : "Отклонено"
-                            : "На проверке"}
+                            : d.pendingReviews.has(e.id)
+                              ? "Ожидает подтверждения"
+                              : "На проверке"}
                         </p>
                       ))}
                     {!isAdmin &&
@@ -404,9 +406,20 @@ export async function FinancePage({
                 ? e.review.decision === "APPROVED"
                   ? "Проверена"
                   : "Отклонена, записано сторно"
-                : "Ожидает проверки"}
+                : d.pendingReviews.has(e.id)
+                  ? (d.pendingReviews.get(e.id) === "APPROVED"
+                      ? "Одобрение"
+                      : "Отклонение") +
+                    " запрошено, ожидает подтверждения администратора с кодом TOTP"
+                  : "Ожидает проверки"}
             </p>
-            {isAdmin && !e.review && (
+            {isAdmin && !e.review && d.pendingReviews.has(e.id) && (
+              <p className="text-sm" data-testid="review-pending">
+                Решение подтверждается в инструменте администратора: npm run
+                finance:admin -- reviews
+              </p>
+            )}
+            {isAdmin && !e.review && !d.pendingReviews.has(e.id) && (
               <div className="grid gap-3 md:grid-cols-2">
                 <FinanceForm
                   label="Подтвердить декларацию"
