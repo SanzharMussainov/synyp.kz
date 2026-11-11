@@ -88,6 +88,7 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 - Better Auth с HTTP-only cookies, подтверждением email, одноразовыми хешированными токенами, отзывом сессий и ограничением частоты.
 - Для `ADMIN` обязательна TOTP MFA. С миграции 16 секрет и хеши 10 резервных кодов хранятся в `synyp_admin.mfa_factor`, недоступной роли приложения. Настраивает оператор (`npm run admin:operator -- enroll-mfa`). Код проверяет `synyp_admin.verify_mfa()` — только она выставляет `Session.mfaVerifiedAt`. `verifiedAdminSession()` пропускает в административные страницы и команды только сессию с `mfaVerifiedAt`.
 - Роль `ADMIN`, учётные данные и личность администратора меняет только оператор: триггеры `admin_user_guard`, `admin_account_guard`, `admin_session_guard`, права по столбцам. Подробности — [ADMIN_PRIVILEGE_HARDENING_REPORT.md](ADMIN_PRIVILEGE_HARDENING_REPORT.md).
+- Решения по декларациям (миграция 18): панель только запрашивает решение (`synyp_admin.request_review`, снимок и его SHA-256 считает база). Подтверждает доверенный инструмент `scripts/finance-admin.ts` под ролью `synyp_finance_admin`: свежий шаг TOTP администратора и совпадение показанного, сохранённого и пересчитанного снимка (`synyp_admin.confirm_reviews`). Runtime не пишет `TuitionReview` и `REVERSAL`.
 - Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
 
 ## Фотографии и отзывы
