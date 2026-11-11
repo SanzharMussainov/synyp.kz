@@ -1134,6 +1134,8 @@ test("FIN02 пересмотр первой недели после выпуск
   page,
   browser,
 }) => {
+  // Multiple trusted confirmations must wait for distinct real TOTP steps.
+  test.setTimeout(150000);
   // Continues FIN01: week 10–16 January fixed by statement 2027-02, refund in 2027-03,
   // 7 500 ₸ billed. A paid lesson on 8 January is declared afterwards.
   async function submit(
