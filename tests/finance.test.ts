@@ -1,4 +1,16 @@
 import { enrollTestAdmin } from "./mfa-helper";
+import {
+  confirmPendingReviews,
+  financeAdminClient,
+  freshConfirmer,
+  usableStep,
+  type Confirmer,
+} from "./review-confirm-helper";
+import {
+  confirmReviews,
+  listPendingReviews,
+} from "@/admin-tools/review-confirm";
+import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { db } from "./fixture-db";
@@ -24,6 +36,8 @@ let hashed = "",
   applicationId = "",
   groupId = "",
   revisionId = "";
+let adminConfirmer: Confirmer = { email: "", secret: "" },
+  adminRecovery: string[] = [];
 let teacher = new Headers(),
   admin = new Headers(),
   parent = new Headers(),
@@ -102,7 +116,9 @@ beforeEach(async () => {
     const h = await login(u.id, email);
     if (role === "ADMIN") {
       admin = h;
-      await enrollTestAdmin(h);
+      const enrolled = await enrollTestAdmin(h);
+      adminConfirmer = { email, secret: enrolled.secret };
+      adminRecovery = enrolled.codes;
     } else if (role === "PARENT") parent = h;
     else outsider = h;
   }
@@ -137,13 +153,18 @@ const declare = (serviceMonth = "2026-01", amountKzt = "10000") =>
     amountKzt,
     reason: "PAYMENT_RECEIVED",
   });
-const review = (eventId: string, decision = "APPROVED") =>
-  cmd(admin, {
+// The admin panel only requests a decision; the trusted administrative path confirms
+// it with a TOTP code (migration 202611110001, tests/review-confirm-helper.ts).
+const review = async (eventId: string, decision = "APPROVED") => {
+  const requested = await cmd(admin, {
     action: "review",
     eventId,
     decision,
     reason: decision === "APPROVED" ? "VERIFIED" : "NOT_CONFIRMED",
   });
+  await confirmPendingReviews();
+  return requested;
+};
 async function payment(month = "2026-01", amount = "10000") {
   const p = await declare(month, amount);
   await review(p.id);
@@ -2679,13 +2700,316 @@ it("HISTORY-03 решение на одобрениях не от админис
   await issue();
   const first = await cmd(teacher, lessonOn(en, "2026-01-05"));
   const second = await cmd(teacher, lessonOn(en, "2026-01-06"));
-  await asRuntime(async (r) => {
-    for (const eventId of [first.id, second.id])
-      await r.query(
-        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES($1,$2,$3,'APPROVED','VERIFIED')`,
-        [randomUUID(), eventId, randomUUID()],
-      );
-  });
+  // Since migration 202611110001 the runtime role cannot write approvals; such forged
+  // rows can only predate it, so the fixture plants them as history.
+  for (const eventId of [first.id, second.id])
+    await db.$executeRaw`INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES(${randomUUID()},${eventId},${randomUUID()},'APPROVED','VERIFIED')`;
   await decide(await openCase());
   expect(await violations()).toEqual(["APPROVER_NOT_ADMIN"]);
+});
+
+// Stage 2a (docs/FINANCE_ADMIN_BOUNDARY_IMPLEMENTATION.md): the public application only
+// requests declaration decisions; the trusted path confirms them with a fresh TOTP step
+// bound to the snapshot it displayed.
+const requestOnly = (eventId: string, decision = "APPROVED", h = admin) =>
+  cmd(h, {
+    action: "review",
+    eventId,
+    decision,
+    reason: decision === "APPROVED" ? "VERIFIED" : "NOT_CONFIRMED",
+  });
+async function trusted<T>(work: (c: Sql) => Promise<T>) {
+  const c = await financeAdminClient();
+  try {
+    return await work(c);
+  } finally {
+    await c.end();
+  }
+}
+const confirmAs = async (
+  who: Confirmer,
+  pick?: (r: Awaited<ReturnType<typeof listPendingReviews>>) => typeof r,
+) =>
+  trusted(async (c) => {
+    const all = await listPendingReviews(c);
+    return confirmReviews(c, {
+      actorEmail: who.email,
+      code: totp(who.secret, await usableStep(who.email)),
+      reviews: pick ? pick(all) : all,
+    });
+  });
+
+it("BOUNDARY-01 runtime не одобряет декларацию: нет INSERT отзывов и сторно, нет вызова подтверждения", async () => {
+  const p = await declare();
+  await requestOnly(p.id);
+  await asRuntime(async (r) => {
+    for (const [sql, params] of [
+      [
+        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES($1,$2,$3,'APPROVED','VERIFIED')`,
+        [randomUUID(), p.id, await adminId()],
+      ],
+      [
+        `INSERT INTO "TuitionEvent"(id,"teacherId","relationshipId","enrollmentId","serviceMonth",kind,"amountTiyn","originalId",reason)
+         SELECT $1,"teacherId","relationshipId","enrollmentId","serviceMonth",'REVERSAL',"amountTiyn",id,'NOT_CONFIRMED' FROM "TuitionEvent" WHERE id=$2`,
+        [randomUUID(), p.id],
+      ],
+      [
+        `SELECT synyp_admin.confirm_reviews($1,'000000','[]'::jsonb)`,
+        ["finance-admin@example.test"],
+      ],
+      ["SELECT * FROM synyp_admin.pending_review_requests()", []],
+      ["SELECT * FROM synyp_admin.review_request", []],
+      [`SELECT synyp_admin.review_snapshot($1,'APPROVED','VERIFIED')`, [p.id]],
+    ] as const)
+      expect(await sqlCode(r, sql, [...params])).toBe("42501");
+  });
+  expect(await db.tuitionReview.count({ where: { eventId: p.id } })).toBe(0);
+  await expect(issue()).rejects.toMatchObject({ status: 409 });
+  expect((await data()).pendingReviews.get(p.id)).toBe("APPROVED");
+});
+
+it("BOUNDARY-02 доверенный путь требует действующего ADMIN, его TOTP и свежего шага; резервный код не принимается", async () => {
+  const p = await declare();
+  await requestOnly(p.id);
+  const noMfa = await newAdmin("finance-boundary-nomfa@example.test", false);
+  await expect(requestOnly(p.id, "APPROVED", noMfa)).rejects.toMatchObject({
+    status: 403,
+  });
+  await trusted(async (c) => {
+    const reviews = await listPendingReviews(c);
+    expect(reviews).toHaveLength(1);
+    const attempt = (actorEmail: string, code: string) =>
+      confirmReviews(c, { actorEmail, code, reviews }).then(
+        (r) => r.status,
+        (e: { code?: string }) => e.code,
+      );
+    expect(
+      await attempt("catalog-fixture@example.test", totp("A".repeat(32), 1)),
+    ).toBe("42501");
+    expect(await attempt("finance-boundary-nomfa@example.test", "123456")).toBe(
+      "42501",
+    );
+    expect(await attempt(adminConfirmer.email, "000000")).toBe("DENIED");
+    expect(await attempt(adminConfirmer.email, adminRecovery[0]!)).toBe(
+      "DENIED",
+    );
+    // The trusted role reads and writes nothing directly.
+    for (const sql of [
+      'SELECT * FROM public."TuitionEvent"',
+      `INSERT INTO public."TuitionReview"(id,"eventId","actorId",decision,reason) VALUES('x','y','z','APPROVED','VERIFIED')`,
+      "SELECT * FROM synyp_admin.mfa_factor",
+      "SELECT synyp_admin.request_review('x','APPROVED','VERIFIED','y')",
+    ])
+      expect(await sqlCode(c, sql)).toBe("42501");
+  });
+  expect(await db.tuitionReview.count()).toBe(0);
+  const used = await usableStep(adminConfirmer.email);
+  const code = totp(adminConfirmer.secret, used);
+  expect((await confirmAs(adminConfirmer)).status).toBe("CONFIRMED");
+  // The same step cannot confirm anything else.
+  const q = await declare("2026-02");
+  await requestOnly(q.id);
+  expect(
+    await trusted(
+      async (c) =>
+        (
+          await confirmReviews(c, {
+            actorEmail: adminConfirmer.email,
+            code,
+            reviews: await listPendingReviews(c),
+          })
+        ).status,
+    ),
+  ).toBe("DENIED");
+  expect(
+    await db.auditEvent.count({
+      where: { action: "FINANCE_CONFIRM_MFA_FAILED" },
+    }),
+  ).toBe(3);
+});
+
+it("BOUNDARY-03 подтверждение связано со снимком: подменённый хеш, заменённое решение и изменившиеся данные отклоняются", async () => {
+  const p = await payment();
+  const first = await cmd(teacher, {
+    action: "refund",
+    originalId: p,
+    amountKzt: "2000",
+    reason: "REFUND_TO_PARENT",
+  });
+  const second = await cmd(teacher, {
+    action: "refund",
+    originalId: p,
+    amountKzt: "3000",
+    reason: "REFUND_TO_PARENT",
+  });
+  await requestOnly(first.id);
+  await requestOnly(second.id);
+  const shown = await trusted((c) => listPendingReviews(c));
+  expect(shown).toHaveLength(2);
+  const refusal = (reviews: typeof shown) =>
+    trusted(async (c) =>
+      confirmReviews(c, {
+        actorEmail: adminConfirmer.email,
+        code: totp(
+          adminConfirmer.secret,
+          await usableStep(adminConfirmer.email),
+        ),
+        reviews,
+      }).then(
+        (r) => r.status,
+        (e: { code?: string }) => e.code,
+      ),
+    );
+  // A hash other than the stored snapshot's is refused before anything is written.
+  expect(await refusal([{ ...shown[0]!, snapshotHash: "f".repeat(64) }])).toBe(
+    "40001",
+  );
+  // The administrator in the panel replaces the decision: the shown request is closed.
+  await requestOnly(second.id, "REJECTED");
+  expect(await refusal(shown)).toBe("40001");
+  expect(await db.tuitionReview.count({ where: { eventId: first.id } })).toBe(
+    0,
+  );
+  // Approving the first refund changes what the second one is decided against: the
+  // request shown before that is refused and must be requested again.
+  const firstNow = (await trusted((c) => listPendingReviews(c))).filter(
+    (r) => r.snapshot.eventId === first.id,
+  );
+  expect((await confirmAs(adminConfirmer, () => firstNow)).status).toBe(
+    "CONFIRMED",
+  );
+  expect(await refusal(await trusted((c) => listPendingReviews(c)))).toBe(
+    "40001",
+  );
+  await requestOnly(second.id, "REJECTED");
+  const secondNow = (await trusted((c) => listPendingReviews(c)))[0]!;
+  expect(secondNow.snapshot).toMatchObject({
+    eventId: second.id,
+    decision: "REJECTED",
+    approvedRefundsBeforeTiyn: "200000",
+    reversalTiyn: "300000",
+  });
+  expect((await confirmAs(adminConfirmer)).status).toBe("CONFIRMED");
+  expect(
+    await db.tuitionEvent.findFirstOrThrow({
+      where: { originalId: second.id, kind: "REVERSAL" },
+    }),
+  ).toMatchObject({ amountTiyn: 300000n });
+});
+
+it("BOUNDARY-04 корректное решение: запрос из панели, подтверждение администратором, история и аудит", async () => {
+  const p = await declare();
+  const requested = await requestOnly(p.id);
+  const before = await db.financeStatement.count();
+  const result = await confirmAs(adminConfirmer);
+  expect(result.status).toBe("CONFIRMED");
+  const batchId = (result as { batchId: string }).batchId;
+  const adminUser = await adminId();
+  expect(
+    await db.tuitionReview.findUniqueOrThrow({ where: { eventId: p.id } }),
+  ).toMatchObject({
+    actorId: adminUser,
+    decision: "APPROVED",
+    reason: "VERIFIED",
+  });
+  const [request] = await db.$queryRaw<
+    { status: string; batch_id: string; requested_by: string }[]
+  >`SELECT status, batch_id, requested_by FROM synyp_admin.review_request WHERE id = ${requested.id}`;
+  expect(request).toEqual({
+    status: "CONFIRMED",
+    batch_id: batchId,
+    requested_by: adminUser,
+  });
+  const [batch] = await db.$queryRaw<{ actor_id: string; n: number }[]>`
+    SELECT actor_id, jsonb_array_length(items) AS n FROM synyp_admin.review_batch WHERE id = ${batchId}`;
+  expect(batch).toEqual({ actor_id: adminUser, n: 1 });
+  expect(
+    (
+      await db.auditEvent.findMany({
+        where: { action: { startsWith: "finance.review" } },
+        orderBy: { action: "asc" },
+      })
+    ).map((a) => a.action),
+  ).toEqual([
+    "finance.review-batch.1",
+    "finance.review-confirmed.APPROVED.VERIFIED",
+    "finance.review.VERIFIED",
+  ]);
+  expect(await db.financeStatement.count()).toBe(before);
+  await issue();
+  expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
+});
+
+it("BOUNDARY-05 история неизменна: закрытый запрос и пакет не переписываются даже владельцем", async () => {
+  const p = await declare();
+  await requestOnly(p.id, "REJECTED");
+  await requestOnly(p.id);
+  await confirmAs(adminConfirmer);
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    for (const sql of [
+      "UPDATE synyp_admin.review_request SET status='PENDING', closed_at=NULL, batch_id=NULL",
+      "UPDATE synyp_admin.review_request SET reason='DECLARATION_ERROR'",
+      "DELETE FROM synyp_admin.review_request",
+      "UPDATE synyp_admin.review_batch SET totp_step=0",
+      "DELETE FROM synyp_admin.review_batch",
+    ]) {
+      await owner.query("BEGIN");
+      expect(await sqlCode(owner, sql)).toBe("23514");
+      await owner.query("ROLLBACK");
+    }
+  } finally {
+    await owner.end();
+  }
+  expect(
+    (
+      await db.$queryRaw<{ status: string }[]>`
+        SELECT status FROM synyp_admin.review_request ORDER BY requested_at`
+    ).map((r) => r.status),
+  ).toEqual(["SUPERSEDED", "CONFIRMED"]);
+});
+
+it("BOUNDARY-06 повторы и конкуренция: тот же запрос идемпотентен, два подтверждения дают одно решение", async () => {
+  const p = await declare();
+  const body = {
+    action: "review",
+    requestId: randomUUID(),
+    eventId: p.id,
+    decision: "APPROVED",
+    reason: "VERIFIED",
+  };
+  const [a, b] = await Promise.all([
+    financeCommand(admin, body),
+    financeCommand(admin, body),
+  ]);
+  expect(a.id).toBe(b.id);
+  expect((await requestOnly(p.id)).id).toBe(a.id);
+  const other = await freshConfirmer();
+  const outcomes = await Promise.allSettled([
+    confirmAs(adminConfirmer),
+    confirmAs(other),
+  ]);
+  const statuses = outcomes.map((o) =>
+    o.status === "fulfilled"
+      ? o.value.status
+      : (o.reason as { code?: string }).code,
+  );
+  expect(statuses.sort()).toEqual(["40001", "CONFIRMED"]);
+  expect(await db.tuitionReview.count({ where: { eventId: p.id } })).toBe(1);
+  expect(await trusted((c) => listPendingReviews(c))).toEqual([]);
+});
+
+it("BOUNDARY-07 правило ранних занятий: поздняя без ранней отклоняется, пакет решает по порядку дат", async () => {
+  const en = await weeklyEnrollment();
+  const early = await cmd(teacher, lessonOn(en, "2026-01-05"));
+  const late = await cmd(teacher, lessonOn(en, "2026-01-12"));
+  await expect(requestOnly(late.id)).rejects.toMatchObject({ status: 409 });
+  await requestOnly(early.id);
+  await requestOnly(late.id);
+  expect((await confirmAs(adminConfirmer)).status).toBe("CONFIRMED");
+  expect(await db.tuitionReview.count()).toBe(2);
+  expect((await weekState()).estimate).toMatchObject({
+    start: "2026-01-05",
+    confirmed: 300000n,
+  });
 });

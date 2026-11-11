@@ -6,6 +6,7 @@ import { startServer, stopServer } from "./server";
 import { restoreAvatarRuntime } from "./avatar-volume";
 import { guard } from "./guard";
 import { operatorEnroll } from "../tests/mfa-helper";
+import { confirmPendingReviews } from "../tests/review-confirm-helper";
 guard();
 const password = "Synthetic-QA-only-password-2026";
 const parent = "qa-parent@example.test",
@@ -484,6 +485,17 @@ test("SEO02 non-demo robots/sitemap and anonymous crawler", async ({
     await startServer();
   }
 });
+// TOTP key of the synthetic administrator, enrolled by the operator in T04. Declaration
+// decisions requested in the panel are confirmed with it on the trusted path
+// (migration 202611110001, scripts/finance-admin.ts).
+let adminTotp = "";
+const confirmDeclarations = async () => {
+  const batch = await confirmPendingReviews({
+    email: adminEmail,
+    secret: adminTotp,
+  });
+  expect(batch).toBeTruthy();
+};
 const adminEmail = "qa-admin@example.test",
   secondParent = "qa-second-parent@example.test";
 let liveId = "",
@@ -571,6 +583,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   const { secret } = await operatorEnroll(
     (await db.user.findUniqueOrThrow({ where: { email: adminEmail } })).id,
   );
+  adminTotp = secret;
   await page.reload();
   await page
     .getByRole("button", { name: "Настроить или подтвердить второй фактор" })
@@ -1013,6 +1026,10 @@ test("FIN01 декларация → проверка → ведомость →
     );
     await page.reload();
   }
+  // The panel only requested the three decisions; the administrator confirms the
+  // batch on the trusted path with one TOTP code bound to the displayed snapshots.
+  await expect(page.getByTestId("review-pending")).toHaveCount(3);
+  await confirmDeclarations();
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-02" });
   await login(page, teacher);
@@ -1070,6 +1087,7 @@ test("FIN01 декларация → проверка → ведомость →
   await login(page, adminEmail);
   await page.goto(adminPath);
   await submit("Подтвердить декларацию");
+  await confirmDeclarations();
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-03" }, 409);
   await expect(page.locator("[data-statement-id]")).toHaveCount(1);
@@ -1100,6 +1118,7 @@ test("FIN01 декларация → проверка → ведомость →
   await login(page, adminEmail);
   await page.goto(adminPath);
   await submit("Подтвердить декларацию");
+  await confirmDeclarations();
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-03" });
   const correction = await db.financeStatement.findFirstOrThrow({
@@ -1186,6 +1205,7 @@ test("FIN02 пересмотр первой недели после выпуск
       })
       .first(),
   );
+  await confirmDeclarations();
   await page.reload();
   const revision = page.locator("[data-week-revision]");
   await expect(revision).toHaveCount(1);
@@ -1306,6 +1326,7 @@ test("FIN02 пересмотр первой недели после выпуск
   await login(page, adminEmail);
   await page.goto(adminPath);
   await submit("Подтвердить декларацию");
+  await confirmDeclarations();
   await page.reload();
   await expect(revision).toContainText("2026-01-05 — 2026-01-11");
   const secondKey = await revision.getAttribute("data-week-revision");

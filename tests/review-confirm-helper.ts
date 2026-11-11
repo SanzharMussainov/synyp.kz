@@ -1,0 +1,74 @@
+// Tests play the trusted administrative tool (scripts/finance-admin.ts): they list the
+// pending declaration decisions through the synyp_finance_admin connection and confirm
+// them with a TOTP code of an enrolled administrator (migration 202611110001).
+import pg from "pg";
+import { randomUUID } from "node:crypto";
+import { db as fixture } from "./fixture-db";
+import { operatorEnroll } from "./mfa-helper";
+import { totp } from "@/modules/auth/totp";
+import {
+  confirmReviews,
+  listPendingReviews,
+} from "@/admin-tools/review-confirm";
+
+export type Confirmer = { email: string; secret: string };
+
+/** A distinct synthetic administrator, so that each batch has a fresh TOTP step. */
+export async function freshConfirmer(): Promise<Confirmer> {
+  const email = `confirm-${randomUUID().slice(0, 8)}@example.test`;
+  const user = await fixture.user.create({
+    data: {
+      email,
+      name: "Синтетический администратор",
+      emailVerified: true,
+      role: "ADMIN",
+    },
+  });
+  const { secret } = await operatorEnroll(user.id);
+  return { email, secret };
+}
+
+/** The next TOTP step the database will accept for this administrator. */
+export async function usableStep(email: string) {
+  const [row] = await fixture.$queryRaw<{ last: bigint | null }[]>`
+    SELECT f.last_step AS last FROM synyp_admin.mfa_factor f
+    JOIN "User" u ON u."id" = f.user_id WHERE u."email" = ${email}`;
+  const last = row?.last == null ? -1 : Number(row.last);
+  for (;;) {
+    const now = Math.floor(Date.now() / 30000);
+    const step = Math.max(now, last + 1);
+    if (step <= now + 1) return step;
+    await new Promise((r) =>
+      setTimeout(r, (step - 1) * 30000 - Date.now() + 50),
+    );
+  }
+}
+
+export async function financeAdminClient() {
+  const client = new pg.Client({
+    connectionString: process.env.FINANCE_ADMIN_DATABASE_URL,
+  });
+  await client.connect();
+  return client;
+}
+
+/** Confirms every pending request as one batch; returns the batch id or null. */
+export async function confirmPendingReviews(actor?: Confirmer) {
+  const client = await financeAdminClient();
+  try {
+    const reviews = await listPendingReviews(client);
+    if (!reviews.length) return null;
+    const who = actor ?? (await freshConfirmer());
+    const code = totp(who.secret, await usableStep(who.email));
+    const result = await confirmReviews(client, {
+      actorEmail: who.email,
+      code,
+      reviews,
+    });
+    if (result.status !== "CONFIRMED")
+      throw new Error("Подтверждение отклонено: " + result.status);
+    return result.batchId;
+  } finally {
+    await client.end();
+  }
+}
