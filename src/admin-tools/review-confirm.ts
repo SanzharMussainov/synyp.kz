@@ -56,7 +56,7 @@ export function describeReview(r: PendingReview) {
   };
   return [
     `${s.decision === "APPROVED" ? "ОДОБРИТЬ" : "ОТКЛОНИТЬ (" + s.reason + ")"} ${s.eventKind === "REFUND" ? "возврат" : "оплату"} ${tenge(s.amountTiyn)}`,
-    `  преподаватель ${s.teacherName} · месяц ${s.serviceMonth}` +
+    `  преподаватель ${JSON.stringify(s.teacherName)} · месяц ${s.serviceMonth}` +
       (s.lessonDate
         ? ` · занятие ${s.lessonDate} (${s.lessonConducted ? "проведено" : "отменено"}, цена ${tenge(s.lessonPriceTiyn)})`
         : ""),
@@ -64,7 +64,10 @@ export function describeReview(r: PendingReview) {
       ? `  исходная оплата ${tenge(s.originalAmountTiyn)}, уже одобрено возвратов ${tenge(s.approvedRefundsBeforeTiyn)}`
       : "",
     s.decision === "REJECTED" ? `  сторно ${tenge(s.reversalTiyn)}` : "",
-    `  запрос ${r.requestId.slice(0, 8)} от ${r.requestedByEmail ?? "—"} · снимок ${r.snapshotHash.slice(0, 16)}`,
+    `  запрос ${r.requestId} от ${JSON.stringify(r.requestedByEmail)} · снимок ${r.snapshotHash}`,
+    // Display every field bound to the decision, including full identifiers.
+    // JSON escaping prevents declaration text from emitting terminal controls.
+    JSON.stringify(r.snapshot, null, 2),
   ]
     .filter(Boolean)
     .join("\n");
