@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+11 ноября 2026 года. Проверка административных ролей на Windows и запуск тестового preview — [результаты регрессии](CODEX_ADMIN_PREVIEW_VERIFICATION.md).
+
 > Обновлено 9 ноября 2026 года, ночь (Claude Code). Этап 1 — защита ролей и MFA: [ADMIN_PRIVILEGE_HARDENING_REPORT.md](ADMIN_PRIVILEGE_HARDENING_REPORT.md). Архитектура финансовых полномочий — [FINANCIAL_SECURITY_ARCHITECTURE_REVIEW.md](FINANCIAL_SECURITY_ARCHITECTURE_REVIEW.md). Защита пересмотров от прямого SQL — [FINANCIAL_SQL_HARDENING_REPORT.md](FINANCIAL_SQL_HARDENING_REPORT.md). Финансовый аудит — [CODEX_REVIEW_CLAUDE_WEEK_CORRECTION.md](CODEX_REVIEW_CLAUDE_WEEK_CORRECTION.md). Обновляйте этот файл в конце каждой задачи. Подробности последней передачи — [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
 
 Production не развёрнут и не разрешён. Основная локальная БД `toptap_dev` содержит схему недельной комиссии (10 миграций). При проверке 9 ноября её контейнер был остановлен, хеш тома совпал с проверенной копией 6 ноября. Отзывы и фотографии преподавателей реализованы в ветках, но к `toptap_dev` не применены.
