@@ -16,7 +16,12 @@ export async function setupRoles(env) {
   const passwords = {};
   try {
     await admin.query("BEGIN");
-    for (const role of ["synyp_owner", "synyp_migrator", "synyp_runtime"]) {
+    for (const role of [
+      "synyp_owner",
+      "synyp_migrator",
+      "synyp_runtime",
+      "synyp_finance_admin",
+    ]) {
       if (
         !(await admin.query("SELECT 1 FROM pg_roles WHERE rolname=$1", [role]))
           .rowCount
@@ -36,7 +41,7 @@ export async function setupRoles(env) {
       "ALTER ROLE synyp_migrator IN DATABASE synyp_test SET role TO synyp_owner",
     );
     await admin.query(
-      "ALTER DATABASE synyp_test OWNER TO synyp_owner; REVOKE ALL ON DATABASE synyp_test FROM PUBLIC; GRANT CONNECT ON DATABASE synyp_test TO synyp_migrator,synyp_runtime; ALTER SCHEMA public OWNER TO synyp_owner; REVOKE ALL ON SCHEMA public FROM PUBLIC",
+      "ALTER DATABASE synyp_test OWNER TO synyp_owner; REVOKE ALL ON DATABASE synyp_test FROM PUBLIC; GRANT CONNECT ON DATABASE synyp_test TO synyp_migrator,synyp_runtime,synyp_finance_admin; ALTER SCHEMA public OWNER TO synyp_owner; REVOKE ALL ON SCHEMA public FROM PUBLIC",
     );
     // Adopt only objects of the isolated application schema from older owner-based test runs.
     await admin.query(`DO $$ DECLARE r record; BEGIN
@@ -95,6 +100,12 @@ export async function setupRoles(env) {
         "utf8",
       ),
     );
+    await migrationClient.query(
+      await readFile(
+        new URL("../ops/postgres/finance-admin-grants.sql", import.meta.url),
+        "utf8",
+      ),
+    );
   } finally {
     await migrationClient.end();
   }
@@ -102,4 +113,7 @@ export async function setupRoles(env) {
   env.DATABASE_URL = conn("synyp_runtime");
   env.MFA_ENCRYPTION_KEY = randomBytes(32).toString("hex");
   delete env.MIGRATION_DATABASE_URL;
+  // The trusted financial path is returned, never put into env: whoever starts the
+  // public application from this env must not receive it (scripts/preflight-runtime.ts).
+  return { financeAdminUrl: conn("synyp_finance_admin") };
 }

@@ -32,6 +32,11 @@ const stop = (reason: string) => {
   process.exit(1);
 };
 if (target.kind === "invalid") stop("DATABASE_URL не задан или некорректен.");
+// Secrets of the trusted administrative path never belong to the public application.
+if (process.env.FINANCE_ADMIN_DATABASE_URL)
+  stop(
+    "FINANCE_ADMIN_DATABASE_URL задан в окружении публичного приложения. Уберите его: он нужен только scripts/finance-admin.ts.",
+  );
 if (target.kind === "isolated-test") {
   console.log(
     `Предпроверка: тестовая БД ${target.label}, проверка схемы пропущена.`,

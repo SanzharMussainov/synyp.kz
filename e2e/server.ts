@@ -137,6 +137,7 @@ export async function startServer(demo = true) {
         env: {
           ...process.env,
           FIXTURE_DATABASE_URL: "",
+          FINANCE_ADMIN_DATABASE_URL: "",
           TEST_DATABASE_URL: "",
           MIGRATION_DATABASE_URL: "",
           CATALOG_DEMO_MODE: String(demo),

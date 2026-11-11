@@ -24,7 +24,8 @@ const env = {
   APP_ORIGIN: "http://127.0.0.1:3000",
   SMTP_MODE: "local",
 };
-await setupRoles(env);
+// Vitest plays the trusted administrative tool as well (tests/review-confirm-helper.ts).
+env.FINANCE_ADMIN_DATABASE_URL = (await setupRoles(env)).financeAdminUrl;
 for (const args of [
   ["node_modules/vitest/vitest.mjs", "run", ...process.argv.slice(2)],
 ]) {

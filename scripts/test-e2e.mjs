@@ -22,7 +22,8 @@ const env = {
   SMTP_HOST: "127.0.0.1",
   SMTP_PORT: "1025",
 };
-await setupRoles(env);
+// Given to the Playwright runner only; e2e/server.ts removes it for the Next.js server.
+env.FINANCE_ADMIN_DATABASE_URL = (await setupRoles(env)).financeAdminUrl;
 for (const args of [
   ["--import", "tsx", "e2e/setup.ts"],
   ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)],
