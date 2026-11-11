@@ -15,8 +15,8 @@ DO $$ DECLARE r record; BEGIN
  FOR r IN SELECT oid::regprocedure AS f FROM pg_proc WHERE pronamespace='public'::regnamespace LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO synyp_owner',r.f); END LOOP;
  -- Migration 202611090002: administrator MFA schema and the pgcrypto schema.
  IF to_regnamespace('synyp_admin') IS NOT NULL THEN
-  IF EXISTS(SELECT FROM pg_class WHERE relnamespace='synyp_admin'::regnamespace AND relkind NOT IN ('i','I') AND (relkind<>'r' OR relname<>'mfa_factor')) THEN RAISE EXCEPTION 'Unexpected synyp_admin relation; inventory required'; END IF;
-  IF EXISTS(SELECT FROM pg_proc WHERE pronamespace='synyp_admin'::regnamespace AND proname NOT IN ('totp','trusted_writer','user_guard','account_guard','session_guard','verify_mfa','mfa_status','enroll_mfa','reset_mfa','set_role','week_revision_violations')) THEN RAISE EXCEPTION 'Unexpected synyp_admin function; review required'; END IF;
+  IF EXISTS(SELECT FROM pg_class WHERE relnamespace='synyp_admin'::regnamespace AND relkind NOT IN ('i','I') AND (relkind<>'r' OR relname NOT IN ('mfa_factor','review_request','review_batch'))) THEN RAISE EXCEPTION 'Unexpected synyp_admin relation; inventory required'; END IF;
+  IF EXISTS(SELECT FROM pg_proc WHERE pronamespace='synyp_admin'::regnamespace AND proname NOT IN ('totp','trusted_writer','user_guard','account_guard','session_guard','verify_mfa','mfa_status','enroll_mfa','reset_mfa','set_role','week_revision_violations','review_request_guard','tuition_reversal_guard','current_step','review_snapshot','earlier_undecided','request_review','pending_review_events','pending_review_requests','confirm_reviews')) THEN RAISE EXCEPTION 'Unexpected synyp_admin function; review required'; END IF;
   ALTER SCHEMA synyp_admin OWNER TO synyp_owner;
   FOR r IN SELECT relname FROM pg_class WHERE relnamespace='synyp_admin'::regnamespace AND relkind='r' LOOP EXECUTE format('ALTER TABLE synyp_admin.%I OWNER TO synyp_owner',r.relname); END LOOP;
   FOR r IN SELECT oid::regprocedure AS f FROM pg_proc WHERE pronamespace='synyp_admin'::regnamespace LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO synyp_owner',r.f); END LOOP;

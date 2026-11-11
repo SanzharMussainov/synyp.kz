@@ -9,7 +9,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA synyp_admin FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA synyp_admin, synyp_crypto FROM PUBLIC,synyp_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
-GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","TuitionReview","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
+GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE ON "Account","AccountDeletionRequest","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
 -- Only these trigger functions acquire row locks on immutable financial tables.
@@ -36,3 +36,8 @@ GRANT SELECT, DELETE ON "Session" TO synyp_runtime;
 GRANT INSERT ("id","token","expiresAt","createdAt","updatedAt","ipAddress","userAgent","userId") ON "Session" TO synyp_runtime;
 GRANT USAGE ON SCHEMA synyp_admin TO synyp_runtime;
 GRANT EXECUTE ON FUNCTION synyp_admin.verify_mfa(text,text), synyp_admin.mfa_status(text) TO synyp_runtime;
+-- Declaration decisions (migration 202611110001): the application only requests them;
+-- "TuitionReview" is read-only and confirmations run on the trusted path
+-- (ops/postgres/finance-admin-grants.sql, scripts/finance-admin.ts).
+GRANT SELECT ON "TuitionReview" TO synyp_runtime;
+GRANT EXECUTE ON FUNCTION synyp_admin.request_review(text,"FinanceDecision",text,text), synyp_admin.pending_review_events(text) TO synyp_runtime;
