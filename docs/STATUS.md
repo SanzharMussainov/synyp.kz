@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+11 ноября 2026 года. Независимая Windows-проверка границы решений деклараций — [CODEX_FINANCE_BOUNDARY_VERIFICATION.md](CODEX_FINANCE_BOUNDARY_VERIFICATION.md). Vitest 223 PASS, 10 SKIP; повторный E2E 42 PASS. Preview на synyp_test с 18 миграциями. Основная БД не использовалась.
+
 11 ноября 2026 года, день (Claude Code). Этап 2a — решения по декларациям только на доверенном пути: [FINANCE_ADMIN_BOUNDARY_IMPLEMENTATION.md](FINANCE_ADMIN_BOUNDARY_IMPLEMENTATION.md).
 
 11 ноября 2026 года. Проверка административных ролей на Windows и запуск тестового preview — [результаты регрессии](CODEX_ADMIN_PREVIEW_VERIFICATION.md).
