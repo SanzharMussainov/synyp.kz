@@ -152,6 +152,32 @@ export async function applicationCommand(headers: Headers, input: unknown) {
       return { id: app.id }; // Повтор не создаёт зачисление или письмо.
     if (app.version !== c.version) throw conflict();
     const group = app.relationship.group;
+    if (c.action === "plan-first-lesson") {
+      if (
+        app.status !== "APPROVED" ||
+        !app.enrollment ||
+        !["ACTIVE", "CANCELLATION_REQUESTED"].includes(app.enrollment.status)
+      )
+        throw conflict(
+          "Планировать занятие можно для действующего участника группы.",
+        );
+      await tx.enrollment.update({
+        where: { id: app.enrollment.id },
+        data: { plannedFirstLessonDate: new Date(c.date + "T00:00:00Z") },
+      });
+      await tx.application.update({
+        where: { id: app.id },
+        data: { version: { increment: 1 } },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: user.id,
+          targetId: app.enrollment.id,
+          action: "application.first-lesson-planned",
+        },
+      });
+      return { id: app.id };
+    }
     if (c.action === "approve") {
       if (app.status !== "PENDING") throw conflict("Заявка уже обработана.");
       await actor(tx, app.relationship.parentId, "PARENT");
@@ -347,7 +373,13 @@ export async function applicationList(
         status: true,
         createdAt: true,
         revision: { select: { title: true, startDate: true } },
-        enrollment: { select: { status: true, startedAt: true } },
+        enrollment: {
+          select: {
+            status: true,
+            startedAt: true,
+            plannedFirstLessonDate: true,
+          },
+        },
         relationship: { select: { parent: { select: { name: true } } } },
       },
     }),
@@ -405,6 +437,7 @@ export async function applicationDetail(headers: Headers, id: string) {
               id: true,
               status: true,
               startedAt: true,
+              plannedFirstLessonDate: true,
               endedAt: true,
               cancellationReason: true,
               endedReason: true,

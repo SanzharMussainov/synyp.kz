@@ -17,7 +17,7 @@ import {
   scheduleText,
   dateText,
 } from "@/modules/catalog/presentation";
-import { ApplicationActions } from "./forms";
+import { ApplicationActions, PlannedLessonForm } from "./forms";
 import { StatusBadge } from "@/components/ui/status-badge";
 type Role = "PARENT" | "TEACHER";
 export async function ApplicationsList({
@@ -230,6 +230,25 @@ export async function ApplicationPage({
         enrollment={a.enrollment?.status || null}
         role={role}
       />
+      {a.enrollment?.plannedFirstLessonDate && (
+        <p className="my-4">
+          Первое занятие запланировано на{" "}
+          {dateText(a.enrollment.plannedFirstLessonDate)}.
+        </p>
+      )}
+      {role === "TEACHER" &&
+        a.status === "APPROVED" &&
+        a.enrollment &&
+        ["ACTIVE", "CANCELLATION_REQUESTED"].includes(a.enrollment.status) && (
+          <PlannedLessonForm
+            key={`plan-${a.version}`}
+            id={a.id}
+            version={a.version}
+            date={a.enrollment.plannedFirstLessonDate
+              ?.toISOString()
+              .slice(0, 10)}
+          />
+        )}
       {role === "TEACHER" && a.commissionRateBps !== null && (
         <p className="mt-6 text-xs text-muted-foreground">
           Условия связи: {a.commissionRateBps / 100}% за первые{" "}

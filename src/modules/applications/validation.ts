@@ -12,6 +12,23 @@ const reason = z.enum(reasons);
 export const applicationCommandSchema = z.discriminatedUnion("action", [
   z
     .object({
+      action: z.literal("plan-first-lesson"),
+      id,
+      version: z.number().int().min(0),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine((value) => {
+          const parsed = new Date(value + "T00:00:00Z");
+          return (
+            Number.isFinite(parsed.getTime()) &&
+            parsed.toISOString().slice(0, 10) === value
+          );
+        }),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("apply"),
       groupId: id,
       revisionId: id,

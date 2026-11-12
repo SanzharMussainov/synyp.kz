@@ -81,6 +81,7 @@ beforeEach(async () => {
     const user = await fixture.user.create({
       data: {
         name: "Synthetic adult",
+        phone: "+77000000004",
         email,
         emailVerified: true,
         role,
@@ -257,6 +258,7 @@ it("REV rejects missing enrollment, foreign enrollment, early review and unconfi
   const stranger = await fixture.user.create({
     data: {
       name: "Synthetic parent",
+      phone: "+77000000005",
       email: "unrelated-parent@example.test",
       role: "PARENT",
       emailVerified: true,
@@ -506,6 +508,7 @@ it("REV aggregate keeps exact integer total 19 for four approved ratings", async
     const user = await fixture.user.create({
       data: {
         name: "Synthetic parent",
+        phone: "+77000000005",
         email,
         role: "PARENT",
         emailVerified: true,

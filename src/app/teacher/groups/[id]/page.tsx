@@ -99,6 +99,7 @@ export default async function Page({
           id={g.id}
           version={g.version}
           initial={initial}
+          pendingReview={r?.status === "PENDING_REVIEW"}
           options={options}
         />
       ) : (

@@ -650,8 +650,8 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
     .fill(
       "Синтетическая программа для проверки публикации, заявок и реального обмена контактами в тестовой среде.",
     );
-  const subject = await db.subject.findUniqueOrThrow({
-    where: { slug: "mathematics" },
+  const subject = await db.subject.findFirstOrThrow({
+    where: { name: "Математика" },
   });
   await page.locator('[name="subjectId"]').selectOption(subject.id);
   await page.locator('[name="startDate"]').fill("2027-03-01");
@@ -829,6 +829,18 @@ test("P05 teacher approves, contacts open, seat decreases and data survive resta
 });
 test("P06 second approval cannot overfill the last seat", async ({ page }) => {
   await login(page, teacher);
+  await page.goto(`/teacher/applications/${applicationId}`);
+  await page.getByLabel("Запланированное первое занятие").fill("2027-03-02");
+  const planned = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/applications") &&
+      r.request().postDataJSON()?.action === "plan-first-lesson",
+  );
+  await page.getByRole("button", { name: "Сохранить дату занятия" }).click();
+  expect((await planned).status()).toBe(200);
+  await expect(page.locator("main")).toContainText(
+    "Первое занятие запланировано",
+  );
   await page.goto(`/teacher/applications/${secondApplicationId}`);
   expect(
     (await applicationAction(page, "Одобрить и выделить место")).status(),

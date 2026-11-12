@@ -402,6 +402,7 @@ model Enrollment {
   relationship       ParentGroupRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
   status             EnrollmentStatus        @default(ACTIVE)
   startedAt          DateTime                @default(now()) @db.Timestamptz(3)
+  plannedFirstLessonDate DateTime?           @db.Date
   endedAt            DateTime?               @db.Timestamptz(3)
 
   @@unique([applicationId, relationshipId])

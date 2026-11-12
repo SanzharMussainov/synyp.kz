@@ -307,7 +307,9 @@ export async function FinancePage({
                 ))}
               {d.weeklyEstimates.has(t.id) && (
                 <p>
-                  По {d.weeklyEstimates.get(t.id)!.end} включительно ·
+                  Проведено и оплачено за первую неделю:{" "}
+                  {d.weeklyEstimates.get(t.id)!.paidLessonCount} занятий. По{" "}
+                  {d.weeklyEstimates.get(t.id)!.end} включительно ·
                   предварительно{" "}
                   {money(d.weeklyEstimates.get(t.id)!.preliminary)} ·
                   подтверждено {money(d.weeklyEstimates.get(t.id)!.confirmed)}

@@ -102,6 +102,54 @@ export function ApplicationForm({
     </form>
   );
 }
+export function PlannedLessonForm({
+  id,
+  version,
+  date,
+}: {
+  id: string;
+  version: number;
+  date?: string;
+}) {
+  const { busy, message, send } = useCommand();
+  return (
+    <form
+      className="my-6 rounded-xl border bg-white p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send({
+          action: "plan-first-lesson",
+          id,
+          version,
+          date: String(new FormData(event.currentTarget).get("date")),
+        });
+      }}
+    >
+      <label className="block font-medium">
+        Запланированное первое занятие
+        <input
+          className={field}
+          type="date"
+          name="date"
+          required
+          defaultValue={date}
+        />
+      </label>
+      <p className="my-3 text-sm text-muted-foreground">
+        Это план занятий. Комиссия появится только по фактически проведённым и
+        подтверждённым оплаченным занятиям.
+      </p>
+      <Button disabled={busy}>
+        {busy ? "Сохраняем…" : "Сохранить дату занятия"}
+      </Button>
+      {message && (
+        <p role="status" className="mt-3 text-sm">
+          {message}
+        </p>
+      )}
+    </form>
+  );
+}
 export function ApplicationActions({
   id,
   version,

@@ -86,11 +86,13 @@ export function GroupEditor({
   version = 0,
   initial,
   options,
+  pendingReview = false,
 }: {
   id?: string;
   version?: number;
   initial?: GroupInput;
   options: Options;
+  pendingReview?: boolean;
 }) {
   const { busy, message, send } = useCommand();
   const [format, setFormat] = useState(initial?.format || "ONLINE");
@@ -415,11 +417,17 @@ export function GroupEditor({
             type="submit"
             name="intent"
             value="publish"
-            disabled={!options.subjects.length}
+            disabled={!options.subjects.length || pendingReview}
           >
             Опубликовать группу
           </Button>
         </div>
+        {pendingReview && (
+          <p className="text-sm text-amber-950">
+            Группа на проверке. Чтобы изменить заявку на публикацию, сохраните
+            изменения как новый черновик.
+          </p>
+        )}
         {!options.subjects.length && (
           <p className="text-sm">
             Справочник предметов пока не заполнен. Создание группы станет
@@ -451,9 +459,9 @@ export function GroupActions({
     <section className="my-6 rounded-2xl border bg-white p-5">
       <h2 className="mb-4 text-xl font-semibold">Управление группой</h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        На проверку отправляется сохранённый черновик. После редактирования
-        сначала сохраните изменения. При паузе группа скрывается из каталога;
-        архивирование необратимо через кабинет.
+        Кнопка «Опубликовать группу» сохраняет изменения и отправляет их на
+        проверку. При паузе группа скрывается из каталога; архивирование
+        необратимо через кабинет.
       </p>
       <div className="flex flex-wrap gap-3">
         {status === "PUBLISHED" && (

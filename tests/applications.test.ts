@@ -454,3 +454,32 @@ it("не принимает заявку без контактного теле�
     }),
   ).rejects.toMatchObject({ status: 400 });
 });
+it("план первого занятия принадлежит преподавателю и не создаёт финансовых событий", async () => {
+  const { id } = await apply();
+  await approve(id);
+  const command = {
+    action: "plan-first-lesson",
+    id,
+    version: 1,
+    date: "2027-03-02",
+  };
+  await expect(applicationCommand(parent, command)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(applicationCommand(outsider, command)).rejects.toMatchObject({
+    status: 404,
+  });
+  await applicationCommand(teacher, command);
+  const detail = await applicationDetail(parent, id);
+  expect(
+    detail.enrollment?.plannedFirstLessonDate?.toISOString().slice(0, 10),
+  ).toBe(command.date);
+  expect(await db.tuitionEvent.count()).toBe(0);
+  expect(await db.commissionLesson.count()).toBe(0);
+  expect(
+    (await db.parentGroupRelationship.findFirstOrThrow()).weekStart,
+  ).toBeNull();
+  await expect(applicationCommand(teacher, command)).rejects.toMatchObject({
+    status: 409,
+  });
+});

@@ -27,7 +27,14 @@ export default async function Layout({
         <Link href="/account">Личные данные</Link>
         <Link href="/groups">Публичный каталог</Link>
       </nav>
-      {!user.phone && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Для публикации группы добавьте свой контактный телефон. <Link className="font-semibold underline" href="/account">Заполнить личные данные</Link></p>}
+      {!user.phone && (
+        <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          Для публикации группы добавьте свой контактный телефон.{" "}
+          <Link className="font-semibold underline" href="/account">
+            Заполнить личные данные
+          </Link>
+        </p>
+      )}
       {children}
     </div>
   );

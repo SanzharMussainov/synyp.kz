@@ -67,6 +67,7 @@ async function calculation(tx: Tx, teacherId: string) {
     {
       preliminary: bigint;
       confirmed: bigint;
+      paidLessonCount: number;
       start: string;
       end: string;
       fixed: boolean;
@@ -155,6 +156,13 @@ async function calculation(tx: Tx, teacherId: string) {
     weeklyEstimates.set(t.id, {
       preliminary,
       confirmed: net,
+      paidLessonCount: rows.filter(
+        (row) =>
+          row.conducted &&
+          row.localDate >= week.start &&
+          row.localDate <= week.end &&
+          row.approvedPaidTiyn > row.approvedRefundTiyn,
+      ).length,
       start: week.start,
       end: week.end,
       fixed: Boolean(fixed),

@@ -19,4 +19,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611090002_admin_privilege_hardening",
   "202611090003_week_revision_history_audit",
   "202611110001_declaration_review_boundary",
+  "202611120001_enrollment_planned_lesson",
 ] as const;
