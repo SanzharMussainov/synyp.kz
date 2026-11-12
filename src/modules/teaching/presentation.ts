@@ -1,9 +1,9 @@
 export const stateText: Record<string, string> = {
   DRAFT: "Черновик",
-  PENDING_REVIEW: "На модерации",
+  PENDING_REVIEW: "На проверке",
   PUBLISHED: "Опубликована",
   APPROVED: "Одобрена",
-  REJECTED: "Отклонена",
+  REJECTED: "Нужны исправления",
   PAUSED: "Набор приостановлен",
   ARCHIVED: "В архиве",
   SUPERSEDED: "Заменена новой редакцией",

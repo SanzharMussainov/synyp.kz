@@ -1,5 +1,5 @@
 import { PrismaClient } from "../src/generated/prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { SerialPrismaPg } from "../src/lib/serial-pg";
 const url = new URL(process.env.FIXTURE_DATABASE_URL || "about:blank");
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -10,6 +10,6 @@ if (
 )
   throw Error("Fixture connection restricted to synyp_test");
 export const db = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: url.href }),
+  adapter: new SerialPrismaPg({ connectionString: url.href }),
   log: [],
 });

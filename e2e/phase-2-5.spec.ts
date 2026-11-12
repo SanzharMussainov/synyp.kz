@@ -70,7 +70,11 @@ async function verifyEmail(page: Page, email: string) {
 }
 async function teachingAction(page: Page, name: string) {
   const response = page.waitForResponse(
-    (r) => r.url().endsWith("/api/teaching") && r.request().method() === "POST",
+    (r) =>
+      r.url().endsWith("/api/teaching") &&
+      r.request().method() === "POST" &&
+      (name !== "Опубликовать группу" ||
+        r.request().postDataJSON().action === "submit"),
   );
   await page.getByRole("button", { name, exact: true }).click();
   return response;
@@ -266,10 +270,10 @@ test("T02 external seats, capacity validation, submit without publication", asyn
   expect((await teachingAction(page, "Обновить места")).status()).toBe(200);
   await page.reload();
   await expect(page.locator('[name="seats"]')).toHaveValue("2");
-  expect((await teachingAction(page, "Отправить на модерацию")).status()).toBe(
+  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
     200,
   );
-  await expect(page.locator("main")).toContainText("На модерации");
+  await expect(page.locator("main")).toContainText("На проверке");
   expect((await page.request.get(`/groups/${groupSlug}`)).status()).toBe(404);
 });
 test("S01 teacher IDOR and parent cannot read or mutate group", async ({
@@ -642,7 +646,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   expect(created.status()).toBe(200);
   liveId = (await created.json()).id;
   await expect(page).toHaveURL(new RegExp(`/teacher/groups/${liveId}$`));
-  expect((await teachingAction(page, "Отправить на модерацию")).status()).toBe(
+  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
     200,
   );
   liveSlug = (await db.group.findUniqueOrThrow({ where: { id: liveId } }))

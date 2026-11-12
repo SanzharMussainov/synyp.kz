@@ -19,7 +19,8 @@ export default async function Page({
       ? q.section
       : "groups";
   const page = Math.floor(Math.min(10000, Math.max(1, Number(q.page) || 1)));
-  const data = await adminData(await headers(), section, page);
+  const search = typeof q.search === "string" ? q.search.slice(0, 100) : "";
+  const data = await adminData(await headers(), section, page, search);
   return (
     <main id="main">
       <h1 className="mb-6 text-3xl font-bold">Администрирование</h1>
@@ -148,6 +149,21 @@ export default async function Page({
       {data.kind === "users" && (
         <>
           <h2 className="text-2xl">Пользователи</h2>
+          <form className="my-5 flex flex-wrap gap-3">
+            <input type="hidden" name="section" value="users" />
+            <input
+              aria-label="Поиск пользователей"
+              name="search"
+              defaultValue={search}
+              maxLength={100}
+              placeholder="Имя, email или ID"
+              className="min-w-0 flex-1 rounded-xl border p-3"
+            />
+            <button className="rounded-xl bg-primary px-5 py-3 text-primary-foreground">
+              Найти
+            </button>
+          </form>
+          {!data.items.length && <p>Ничего не найдено.</p>}
           {data.items.map((u) => (
             <article
               key={u.id}
@@ -306,13 +322,17 @@ export default async function Page({
       {data.kind !== "taxonomy" && (
         <nav className="mt-8 flex gap-5">
           {page > 1 && (
-            <Link href={`/admin?section=${section}&page=${page - 1}`}>
+            <Link
+              href={`/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page - 1}`}
+            >
               Назад
             </Link>
           )}
           <span>Страница {page}</span>
           {data.items.length === 20 && (
-            <Link href={`/admin?section=${section}&page=${page + 1}`}>
+            <Link
+              href={`/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page + 1}`}
+            >
               Далее
             </Link>
           )}

@@ -5,6 +5,7 @@ import { teachingData } from "@/modules/teaching/service";
 import { PublicProfileEditor } from "@/components/teaching/forms";
 import { stateText, flagText } from "@/modules/teaching/presentation";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { notFound } from "next/navigation";
 export default async function Page({
   searchParams,
@@ -31,21 +32,30 @@ export default async function Page({
             Создавайте занятия и готовьте их к публикации.
           </p>
         </div>
-        <Button asChild>
-          <Link href="/teacher/groups/new">Создать группу</Link>
-        </Button>
+        {!!groups.length && (
+          <Button asChild>
+            <Link href="/teacher/groups/new">Создать группу</Link>
+          </Button>
+        )}
       </div>
       <p className="my-5 rounded-xl bg-muted p-4 text-sm">
         Публикация доступна только после проверки группы и публичного профиля.
-        Интерфейс модератора появится позже; отправка на проверку пока сохраняет
-        очередь.
+        Сохраните описание и расписание, затем отправьте группу на проверку.
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {groups.map((g) => (
           <article key={g.id} className="rounded-2xl border bg-white p-5">
-            <p className="mb-2 text-xs font-semibold text-primary">
+            <StatusBadge
+              tone={
+                g.status === "PUBLISHED"
+                  ? "success"
+                  : g.status === "PENDING_REVIEW"
+                    ? "pending"
+                    : "neutral"
+              }
+            >
               {stateText[g.status]}
-            </p>
+            </StatusBadge>
             <h2 className="text-xl font-semibold">
               <Link href={`/teacher/groups/${g.id}`}>
                 {g.revisions[0]?.title || "Группа без редакции"}
@@ -70,9 +80,16 @@ export default async function Page({
         ))}
       </div>
       {!groups.length && (
-        <p className="rounded-2xl border border-dashed p-8 text-muted-foreground">
-          У вас пока нет групп. Начните с описания программы и расписания.
-        </p>
+        <section className="rounded-2xl border border-dashed bg-white p-8 text-center sm:p-12">
+          <h2 className="text-2xl font-semibold">У вас пока нет групп</h2>
+          <p className="mx-auto my-4 max-w-md text-muted-foreground">
+            Создайте объявление: расскажите о занятиях, выберите предмет и
+            расписание, чтобы начать набор.
+          </p>
+          <Button asChild>
+            <Link href="/teacher/groups/new">Создать первую группу</Link>
+          </Button>
+        </section>
       )}
       {total > 20 && (
         <nav className="mt-6 flex gap-5" aria-label="Страницы моих групп">

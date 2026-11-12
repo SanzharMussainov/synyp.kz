@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import type { GroupInput } from "@/modules/teaching/validation";
@@ -9,16 +9,46 @@ function useCommand() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const router = useRouter();
-  async function send(body: unknown, create = false) {
+  const sending = useRef(false);
+  async function send(
+    body: {
+      action: string;
+      id?: string;
+      version?: number;
+      [key: string]: unknown;
+    },
+    create = false,
+    publish = false,
+  ) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/teaching", {
+      let response = await fetch("/api/teaching", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const result = await response.json();
+      let result = await response.json();
+      if (response.ok && publish) {
+        response = await fetch("/api/teaching", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "submit",
+            id: result.id,
+            version: create ? 0 : (body.version ?? 0) + 1,
+          }),
+        });
+        const submitted = await response.json();
+        result = {
+          ...result,
+          message: response.ok
+            ? "Группа отправлена на проверку. После одобрения она появится в каталоге"
+            : submitted.message,
+        };
+      }
       setMessage(result.message);
       if (response.ok) {
         if (create) router.push(`/teacher/groups/${result.id}`);
@@ -27,6 +57,7 @@ function useCommand() {
     } catch {
       setMessage("Не удалось связаться с сервером. Проверьте соединение.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -366,9 +397,23 @@ export function GroupEditor({
             Добавить занятие
           </Button>
         </div>
-        <Button type="submit" disabled={!options.subjects.length}>
-          {busy ? "Сохраняем…" : "Сохранить черновик"}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="outline"
+            type="submit"
+            disabled={!options.subjects.length}
+          >
+            {busy ? "Сохраняем…" : "Сохранить черновик"}
+          </Button>
+          <Button
+            type="submit"
+            name="intent"
+            value="publish"
+            disabled={!options.subjects.length}
+          >
+            Опубликовать группу
+          </Button>
+        </div>
         {!options.subjects.length && (
           <p className="text-sm">
             Справочник предметов пока не заполнен. Создание группы станет
@@ -386,7 +431,6 @@ export function GroupActions({
   id,
   version,
   status,
-  hasDraft,
   seats,
 }: {
   id: string;
@@ -406,14 +450,6 @@ export function GroupActions({
         архивирование необратимо через кабинет.
       </p>
       <div className="flex flex-wrap gap-3">
-        {hasDraft && (
-          <Button
-            disabled={busy}
-            onClick={() => send({ action: "submit", id, version })}
-          >
-            Отправить на модерацию
-          </Button>
-        )}
         {status === "PUBLISHED" && (
           <Button
             variant="outline"

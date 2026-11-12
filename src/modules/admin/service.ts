@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
 import { DomainError } from "@/modules/auth/errors";
 import { contactFlags } from "@/modules/teaching/contacts";
+import { limit } from "@/modules/auth/rate-limit";
 import { commandSchema } from "./validation";
 const conflict = (message = "Запись изменилась. Обновите страницу.") =>
   new DomainError(409, message);
@@ -341,8 +342,13 @@ export async function adminCommand(headers: Headers, input: unknown) {
     throw error;
   }
 }
-export async function adminData(headers: Headers, section: string, page = 1) {
-  await requireUser(headers, ["ADMIN"]);
+export async function adminData(
+  headers: Headers,
+  section: string,
+  page = 1,
+  search = "",
+) {
+  const viewer = await requireUser(headers, ["ADMIN"]);
   const skip = (page - 1) * 20,
     take = 20;
   if (section === "groups")
@@ -377,10 +383,21 @@ export async function adminData(headers: Headers, section: string, page = 1) {
         take,
       }),
     };
-  if (section === "users")
+  if (section === "users") {
+    await limit("admin-user-search", viewer.id, 120, 60);
+    const term = search.trim().slice(0, 100);
     return {
       kind: "users" as const,
       items: await db.user.findMany({
+        where: term
+          ? {
+              OR: [
+                { name: { contains: term, mode: "insensitive" } },
+                { email: { contains: term, mode: "insensitive" } },
+                { id: term },
+              ],
+            }
+          : {},
         select: {
           id: true,
           name: true,
@@ -395,6 +412,7 @@ export async function adminData(headers: Headers, section: string, page = 1) {
         take,
       }),
     };
+  }
   if (section === "deletions")
     return {
       kind: "deletions" as const,

@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 // The authenticator secret is enrolled by the operator (npm run admin:operator --
 // enroll-mfa); this page only checks codes. It never receives or shows the secret.
 export function MfaForm() {
@@ -35,10 +37,25 @@ export function MfaForm() {
   }
   return (
     <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Подтвердите вход кодом из приложения-аутентификатора. Это защищает
+        доступ к управлению платформой.
+      </p>
+      <StatusBadge tone={done ? "success" : "pending"}>
+        {done
+          ? "Подтверждено"
+          : ready && !configured
+            ? "Не настроено"
+            : "Требуется подтверждение"}
+      </StatusBadge>
       {!ready && (
-        <button disabled={busy} onClick={() => request({ action: "start" })}>
+        <Button
+          className="block"
+          disabled={busy}
+          onClick={() => request({ action: "start" })}
+        >
           Настроить или подтвердить второй фактор
-        </button>
+        </Button>
       )}
       {ready && !configured && (
         <p>
@@ -65,10 +82,12 @@ export function MfaForm() {
               name="code"
               autoComplete="one-time-code"
               maxLength={24}
-              className="block border p-2"
+              className="mt-2 block w-full rounded-xl border bg-white p-3 text-lg tracking-widest focus-visible:outline-2 focus-visible:outline-primary"
             />
           </label>
-          <button disabled={busy}>Проверить код</button>
+          <Button disabled={busy}>
+            {busy ? "Проверяем…" : "Проверить код"}
+          </Button>
         </form>
       )}
       {done && <Link href="/admin">Открыть панель администратора</Link>}

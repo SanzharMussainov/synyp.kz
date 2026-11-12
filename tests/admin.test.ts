@@ -449,3 +449,20 @@ it("проверяет Origin, тело, явную проверку и не р�
     adminCommand(admin, { ...(await reviewGroup(id)), checked: false }),
   ).rejects.toBeDefined();
 });
+it("поиск пользователей фильтруется сервером без учёта регистра и сохраняет границу MFA", async () => {
+  const email = (await db.user.findUniqueOrThrow({ where: { id: parentId } }))
+    .email;
+  const found = await adminData(admin, "users", 1, email.toUpperCase());
+  expect(found.kind).toBe("users");
+  expect(found.items).toHaveLength(1);
+  const empty = await adminData(
+    admin,
+    "users",
+    1,
+    "missing-synthetic@example.test",
+  );
+  expect(empty.items).toHaveLength(0);
+  await expect(adminData(parent, "users", 1, email)).rejects.toMatchObject({
+    status: 403,
+  });
+});
