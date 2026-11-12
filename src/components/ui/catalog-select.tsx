@@ -30,7 +30,7 @@ export function CatalogSelect({
     trigger = useRef<HTMLButtonElement>(null),
     input = useRef<HTMLInputElement>(null);
   const id = useId();
-  const options = (
+  const filtered = (
     required ? items : [{ id: "", name: "Не указано" }, ...items]
   ).filter((item) =>
     item.name
@@ -38,8 +38,11 @@ export function CatalogSelect({
       .includes(search.trim().toLocaleLowerCase("ru")),
   );
   const categories = [
-    ...new Set(options.map((item) => item.category?.name || "")),
+    ...new Set(filtered.map((item) => item.category?.name || "")),
   ];
+  const options = categories.flatMap((category) =>
+    filtered.filter((item) => (item.category?.name || "") === category),
+  );
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);

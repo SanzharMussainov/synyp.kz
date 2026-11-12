@@ -60,6 +60,7 @@ export const examCatalog = [
   "testdaf:TestDaF",
 ];
 export async function seedTaxonomies(tx: Prisma.TransactionClient) {
+  const subjectIds = new Map<string, string>();
   for (const [slug, name, subjects] of subjectCatalog) {
     const category = await tx.category.upsert({
       where: { slug },
@@ -77,16 +78,18 @@ export async function seedTaxonomies(tx: Prisma.TransactionClient) {
         },
         orderBy: { slug: "asc" },
       });
-      if (!existing)
-        await tx.subject.create({
+      const subject =
+        existing ||
+        (await tx.subject.create({
           data: {
             slug: subjectSlug,
             name: subjectName,
             categoryId: category.id,
             description: `Занятия по направлению «${subjectName}»: программы преподавателей, расписание и условия обучения в группе.`,
           },
-        });
-      else if (existing.slug.startsWith("demo-"))
+        }));
+      subjectIds.set(subjectName, subject.id);
+      if (existing?.slug.startsWith("demo-"))
         await tx.subject.update({
           where: { id: existing.id },
           data: { categoryId: category.id },
@@ -126,7 +129,7 @@ export async function seedTaxonomies(tx: Prisma.TransactionClient) {
     else if (existing.name.endsWith(" · демо"))
       await tx.examType.update({ where: { id: existing.id }, data: { name } });
   }
-  await seedExamComponents(tx);
+  await seedExamComponents(tx, subjectIds);
   await tx.city.upsert({
     where: { slug: "almaty" },
     update: {},

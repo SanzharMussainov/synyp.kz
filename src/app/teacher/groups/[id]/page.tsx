@@ -65,7 +65,7 @@ export default async function Page({
         </StatusNotice>
       )}
       {r?.status === "REJECTED" && (
-        <p className="my-4 rounded-xl bg-rose-50 p-4 text-rose-900">
+        <StatusNotice tone="danger">
           Нужны исправления:{" "}
           {(
             {
@@ -78,7 +78,7 @@ export default async function Page({
           )[data.rejectionReasons.get(r.id) || ""] ||
             "проверьте содержание объявления"}
           . Сохраните исправления и отправьте группу повторно.
-        </p>
+        </StatusNotice>
       )}
       {g.publishedRevisionId && (
         <a

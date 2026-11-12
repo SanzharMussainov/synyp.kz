@@ -116,15 +116,17 @@ export const examSpecifications = [
     ["pure-math", "mechanics", "probability-statistics"],
   ],
 ] as const;
-export async function seedExamComponents(tx: Prisma.TransactionClient) {
+export async function seedExamComponents(
+  tx: Prisma.TransactionClient,
+  subjectIds: Map<string, string>,
+) {
   for (const [slug, name, subjectName] of componentDefinitions) {
-    const subject = await tx.subject.findFirstOrThrow({
-      where: { name: subjectName },
-    });
+    const subjectId = subjectIds.get(subjectName);
+    if (!subjectId) throw new Error("Incomplete reference catalog.");
     await tx.examComponent.upsert({
       where: { slug },
       update: {},
-      create: { slug, name, subjectId: subject.id },
+      create: { slug, name, subjectId },
     });
   }
   for (const [

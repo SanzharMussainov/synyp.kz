@@ -468,12 +468,22 @@ it("поиск пользователей фильтруется серверо�
   });
 });
 it("каталог покрывает обязательные направления и остаётся без дублей", async () => {
+  const math = await db.subject.findUniqueOrThrow({
+    where: { slug: "mathematics" },
+  });
+  await db.subject.update({
+    where: { id: math.id },
+    data: { name: "Математика — уточнённое название" },
+  });
   expect(await db.subject.count()).toBeGreaterThanOrEqual(90);
   expect(await db.educationLevel.count()).toBeGreaterThanOrEqual(17);
   expect(await db.examType.count()).toBeGreaterThanOrEqual(15);
   const before = await db.subject.count();
   await adminCommand(admin, { action: "seed-taxonomies", confirm: true });
   expect(await db.subject.count()).toBe(before);
+  expect(
+    (await db.subject.findUniqueOrThrow({ where: { id: math.id } })).name,
+  ).toBe("Математика — уточнённое название");
 });
 it("демо-генератор сохраняет расширенный справочник без дублей", async () => {
   const { createCatalogFixture } = await import("../scripts/catalog-fixture");

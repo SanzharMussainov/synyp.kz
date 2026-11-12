@@ -218,6 +218,7 @@ export function GroupEditor({
   return (
     <form
       id="group-editor"
+      noValidate
       onSubmit={submit}
       className="space-y-6 rounded-2xl border bg-white p-5 sm:p-8"
     >

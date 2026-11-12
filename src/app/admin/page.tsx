@@ -42,7 +42,9 @@ export default async function Page({
                 <p className="whitespace-pre-wrap my-4">{r.description}</p>
                 <p>
                   {r.subject.name} · {r.level?.name || "Любой уровень"} ·{" "}
-                  {r.format} · {r.city?.name} · {r.venue} · {r.teachingLanguage}
+                  {r.exam?.name} · {r.examComponent?.component.name} ·{" "}
+                  {r.examComponent?.specification} · {r.format} · {r.city?.name}{" "}
+                  · {r.venue} · {r.teachingLanguage}
                 </p>
                 <p>
                   {priceText(r.monthlyPriceTiyn)} / месяц · вместимость{" "}
@@ -90,6 +92,12 @@ export default async function Page({
                           "Цена в месяц",
                           priceText(g.publishedRevision.monthlyPriceTiyn),
                           priceText(r.monthlyPriceTiyn),
+                        ],
+                        [
+                          "Раздел экзамена",
+                          g.publishedRevision.examComponent?.component.name ||
+                            "Весь экзамен",
+                          r.examComponent?.component.name || "Весь экзамен",
                         ],
                         [
                           "Цена занятия",

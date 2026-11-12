@@ -87,11 +87,13 @@ export const groupSchema = z
     if (v.format === "OFFLINE" && !v.cityId)
       ctx.addIssue({
         code: "custom",
+        path: ["cityId"],
         message: "Для офлайн-занятий выберите город.",
       });
     if (v.format === "ONLINE" && (v.cityId || v.venue))
       ctx.addIssue({
         code: "custom",
+        path: ["venue"],
         message: "Для онлайн-занятий город и место не указываются.",
       });
   });
@@ -139,7 +141,12 @@ export const commandSchema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("suggest-level"),
-      name: z.string().trim().min(2).max(100),
+      name: z
+        .string()
+        .trim()
+        .min(2)
+        .max(100)
+        .transform((value) => value.replace(/\s+/g, " ")),
     })
     .strict(),
   z.object({ action: z.literal("create"), data: groupSchema }).strict(),

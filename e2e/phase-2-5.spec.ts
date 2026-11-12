@@ -205,7 +205,7 @@ for (const [name, values, expected] of [
 ] as const)
   test(`C02 ${name}`, async ({ page }) => {
     await page.goto("/groups");
-    await page.locator("summary").click();
+    await page.locator("main summary").click();
     for (const [key, value] of Object.entries(values)) {
       const control = page.locator(`[name="${key}"]`);
       if (["subject", "level", "city", "format", "sort"].includes(key))
@@ -227,21 +227,40 @@ test("T01 create, persist and edit a draft", async ({ page }) => {
   await expect(page.getByRole("status")).toContainText("Профиль сохранён");
   await login(page, teacher);
   await page.goto("/teacher/groups/new");
-  await page.getByLabel("Найти предмет").fill("pYtHoN");
-  await expect(page.locator('[name="subjectId"] option')).toHaveCount(2);
-  await expect(page.locator('[name="subjectId"] option').last()).toHaveText(
+  await page.getByRole("combobox", { name: "Предмет", exact: true }).click();
+  await page.getByLabel("Поиск: Предмет", { exact: true }).press("ArrowDown");
+  await expect(
+    page.getByLabel("Поиск: Предмет", { exact: true }),
+  ).toHaveAttribute(
+    "aria-activedescendant",
+    (await page
+      .getByRole("listbox")
+      .getByRole("option")
+      .nth(1)
+      .getAttribute("id"))!,
+  );
+  await expect(
+    page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Математика", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Поиск: Предмет", { exact: true }).fill("pYtHoN");
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(
     "Python",
   );
-  await page.getByLabel("Найти предмет").fill("");
+  await page.getByLabel("Поиск: Предмет", { exact: true }).press("Escape");
   await page.locator('[name="title"]').fill("Синтетическая QA группа");
   await page
     .locator('textarea[name="description"]')
     .fill(
       "Синтетическое описание программы для проверки сохранения и редактирования черновика.",
     );
+  await page.getByRole("combobox", { name: "Предмет", exact: true }).click();
   await page
-    .locator('[name="subjectId"]')
-    .selectOption({ label: "Математика" });
+    .getByRole("listbox")
+    .getByRole("option", { name: "Математика", exact: true })
+    .click();
   await page.locator('[name="startDate"]').fill("2027-02-01");
   await page.locator('[name="lessonPrice"]').fill("3000");
   await page.locator('[name="monthlyPrice"]').fill("15000");
@@ -362,7 +381,7 @@ test("S02 public HTML, RSC and API responses do not expose private contacts", as
 }) => {
   const secrets = [
     "catalog-fixture@example.test",
-    "+70000000000",
+    "+77000000000",
     "SYNTHETIC_PRIVATE_NAME",
     "SYNTHETIC_UNREVIEWED_NAME",
     parent,
@@ -433,7 +452,7 @@ for (const width of [360, 390, 768, 1440])
     await page.setViewportSize({ width, height: 900 });
     for (const path of ["/", "/groups", "/groups/demo-lesson-2", "/register"]) {
       await page.goto(path);
-      if (path === "/groups") await page.locator("summary").click();
+      if (path === "/groups") await page.locator("main summary").click();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -650,10 +669,11 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
     .fill(
       "Синтетическая программа для проверки публикации, заявок и реального обмена контактами в тестовой среде.",
     );
-  const subject = await db.subject.findFirstOrThrow({
-    where: { name: "Математика" },
-  });
-  await page.locator('[name="subjectId"]').selectOption(subject.id);
+  await page.getByRole("combobox", { name: "Предмет", exact: true }).click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Математика", exact: true })
+    .click();
   await page.locator('[name="startDate"]').fill("2027-03-01");
   await page.locator('[name="monthlyPrice"]').fill("15000");
   await page.locator('[name="lessonPrice"]').fill("3000");
@@ -745,7 +765,7 @@ test("P01 parent finds published group, submits application and sees cabinet ent
 }) => {
   await login(page, parent);
   await page.goto("/groups");
-  await page.locator("summary").click();
+  await page.locator("main summary").click();
   await page.locator('[name="q"]').fill("Живая синтетическая");
   await page.getByRole("button", { name: "Показать занятия" }).click();
   await page.locator(`article h3 a[href="/groups/${liveSlug}"]`).click();
@@ -1606,4 +1626,343 @@ test("AVA01 приватное превью, публикация в катал�
   } finally {
     await anonymous.close();
   }
+});
+
+test("UX01 role-aware SSR header, keyboard menus, mobile navigation and logout", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  for (const [email, role, cabinet] of [
+    [teacher, "Преподаватель", "Кабинет преподавателя"],
+    [parent, "Родитель", "Кабинет родителя"],
+    [adminEmail, "Администратор", "Кабинет администратора"],
+  ]) {
+    await login(page, email!);
+    await page.goto("/groups");
+    const header = page.locator("header");
+    await expect(
+      header.getByRole("link", { name: "Войти", exact: true }),
+    ).toHaveCount(0);
+    const html = await (await page.request.get("/groups")).text();
+    expect(html.match(/<header[\s\S]*?<\/header>/)?.[0]).not.toContain(
+      'href="/login"',
+    );
+    if (role === "Преподаватель") {
+      await expect(header.locator("img")).toBeVisible();
+      await expect
+        .poll(() =>
+          header
+            .locator("img")
+            .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page.route("**/api/avatars/**", (route) => route.abort());
+      await page.reload();
+      await expect(header.locator('[aria-label^="Аватар:"]')).toBeVisible();
+      await page.unroute("**/api/avatars/**");
+      await page.reload();
+    }
+    for (const width of [360, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width < 1280) await header.getByLabel("Открыть главное меню").click();
+      await expect(
+        header.getByRole("link", { name: cabinet!, exact: true }),
+      ).toBeVisible();
+      if (role !== "Администратор")
+        await expect(
+          header.getByRole("link", { name: "Кабинет администратора" }),
+        ).toHaveCount(0);
+      if (width < 1280) await page.keyboard.press("Escape");
+      const trigger = header.getByRole("button", { name: "Меню аккаунта" });
+      await trigger.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(
+        header.getByRole("menuitem", { name: "Мой кабинет", exact: true }),
+      ).toBeFocused();
+      await expect(header.getByRole("menu")).toContainText(role!);
+      await page.keyboard.press("End");
+      await expect(
+        header.getByRole("menuitem", { name: "Выйти", exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(header.getByRole("menu")).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await page
+        .locator("main h1")
+        .first()
+        .click({ position: { x: 1, y: 1 } });
+      await expect(header.getByRole("menu")).toHaveCount(0);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(`header-${role}-${width}.png`),
+        fullPage: false,
+      });
+    }
+  }
+  await login(page, parent);
+  await page
+    .locator("header")
+    .getByRole("button", { name: "Меню аккаунта" })
+    .click();
+  await page.getByRole("menuitem", { name: "Выйти", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/");
+  await expect(
+    page.locator("header").getByRole("link", { name: "Войти", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("header").getByRole("button", { name: "Меню аккаунта" }),
+  ).toHaveCount(0);
+});
+
+test("UX02 Cyrillic and Kazakh names and Unicode passwords through browser and Mailpit", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const unicodePassword = "ҚазақшаПароль-2026-安全";
+  for (const [index, name] of [
+    "Александр",
+    "Айгерім",
+    "Әлихан",
+    "Нұрсұлтан",
+  ].entries()) {
+    const email = `unicode-browser-${index}@example.test`;
+    await page.context().clearCookies();
+    await page.goto("/register");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel(/^Пароль/).fill(unicodePassword);
+    await page
+      .getByLabel("Тип аккаунта")
+      .selectOption(index % 2 ? "TEACHER" : "PARENT");
+    await page.locator('[name="displayName"]').fill(name);
+    await page.locator('[name="consent"]').check();
+    const registered = page.waitForResponse((r) =>
+      r.url().endsWith("/api/auth/register"),
+    );
+    await page.getByRole("button", { name: "Создать аккаунт" }).click();
+    expect((await registered).status()).toBe(200);
+    await verifyEmail(page, email);
+    await page.goto("/login");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel(/^Пароль/).fill(unicodePassword);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(page).toHaveURL(/\/account$/);
+    await page
+      .locator("header")
+      .getByRole("button", { name: "Меню аккаунта" })
+      .click();
+    await expect(page.getByRole("menu")).toContainText(name);
+    expect((await db.user.findUniqueOrThrow({ where: { email } })).name).toBe(
+      name,
+    );
+  }
+});
+
+test("UX03 searchable subjects, levels, explicit exam pairs, publication notices and moderated suggestion", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  await login(page, teacher);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto("/teacher/groups/new");
+  const select = async (label: string, search: string, name: string) => {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByLabel(`Поиск: ${label}`, { exact: true }).fill(search);
+    await page
+      .getByRole("listbox")
+      .getByRole("option", { name, exact: true })
+      .click();
+  };
+  await page
+    .getByRole("button", { name: "Сохранить черновик", exact: true })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Проверьте поля:" }),
+  ).toContainText("название");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Проверьте поля:" }),
+  ).toContainText("предмет");
+  await page.getByRole("combobox", { name: "Предмет", exact: true }).click();
+  await expect(
+    page.getByRole("listbox").getByRole("option").first(),
+  ).toBeVisible();
+  await page
+    .getByLabel("Поиск: Предмет", { exact: true })
+    .fill("несуществующийпредмет");
+  await expect(
+    page.getByText("Ничего не найдено", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Поиск: Предмет", { exact: true }).fill("мАт");
+  await expect(
+    page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Математика", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Высшая математика", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Поиск: Предмет", { exact: true }).press("Escape");
+  await select("Класс или уровень", "7 класс", "7 класс");
+  await select("Экзамен", "SAT", "SAT");
+  await select("Раздел экзамена", "Math", "Math / Математика");
+  await expect(
+    page.getByRole("combobox", { name: "Предмет", exact: true }),
+  ).toContainText("Математика");
+  await select("Экзамен", "IELTS", "IELTS");
+  await expect(page.locator('[name="examComponentId"]')).toHaveValue("");
+  await page
+    .getByRole("combobox", { name: "Раздел экзамена", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Math / Математика", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByLabel("Поиск: Раздел экзамена", { exact: true })
+    .fill("sPeAk");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("combobox", { name: "Раздел экзамена", exact: true }),
+  ).toContainText("Speaking");
+  await expect(page.getByText("IELTS Academic", { exact: true })).toBeVisible();
+  await page
+    .getByText("Предложить отсутствующий уровень", { exact: true })
+    .click();
+  await page
+    .getByLabel("Название нового уровня")
+    .fill("Синтетический разговорный уровень UX");
+  const suggested = page.waitForResponse((r) =>
+    r.url().endsWith("/api/teaching"),
+  );
+  await page
+    .getByRole("button", { name: "Предложить уровень", exact: true })
+    .click();
+  expect((await suggested).status()).toBe(200);
+  await expect(
+    page.getByText(/Предложение передано администратору/),
+  ).toBeVisible();
+  await page.locator('[name="title"]').fill("Синтетический IELTS Speaking UX");
+  await page
+    .locator('textarea[name="description"]')
+    .fill(
+      "Синтетическое описание программы разговорных занятий для взрослых, без контактов и персональных данных.",
+    );
+  await page.locator('[name="startDate"]').fill("2027-05-01");
+  await page.locator('[name="lessonPrice"]').fill("3000");
+  await page.locator('[name="monthlyPrice"]').fill("24000");
+  const submitted = await teachingAction(page, "Опубликовать группу");
+  expect(submitted.status()).toBe(200);
+  await expect(page).toHaveURL(/\/teacher\/groups\/[a-f0-9-]+$/);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Группа отправлена на проверку" })
+      .first(),
+  ).toBeVisible();
+  const editUrl = page.url();
+  await page.reload();
+  await expect(
+    page.getByRole("status").filter({ hasText: "На проверке" }),
+  ).toBeVisible();
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: info.outputPath(`group-form-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await login(page, adminEmail);
+  await page.goto("/admin?section=taxonomy");
+  const article = page
+    .locator("article")
+    .filter({ hasText: "Синтетический разговорный уровень UX" });
+  const form = article.locator("form").filter({
+    has: page.getByRole("button", { name: "Одобрить уровень", exact: true }),
+  });
+  await form.getByRole("checkbox").check();
+  const approved = page.waitForResponse((r) => r.url().endsWith("/api/admin"));
+  await form
+    .getByRole("button", { name: "Одобрить уровень", exact: true })
+    .click();
+  expect((await approved).status()).toBe(200);
+  expect(
+    await db.educationLevel.count({
+      where: { name: "Синтетический разговорный уровень UX" },
+    }),
+  ).toBe(1);
+  await page.goto("/admin?section=groups");
+  const groupArticle = page
+    .locator("article")
+    .filter({ hasText: "Синтетический IELTS Speaking UX" });
+  await expect(groupArticle).toContainText("IELTS Academic");
+  const groupForm = groupArticle.locator("form").filter({
+    has: page.getByRole("button", { name: "Одобрить группу", exact: true }),
+  });
+  await groupForm.locator('[name="reason"]').selectOption("APPROVED_CONTENT");
+  await groupForm.getByRole("checkbox").check();
+  const published = page.waitForResponse((r) => r.url().endsWith("/api/admin"));
+  await groupForm
+    .getByRole("button", { name: "Одобрить группу", exact: true })
+    .click();
+  expect((await published).status()).toBe(200);
+  const publicGroup = await db.group.findUniqueOrThrow({
+    where: { id: editUrl.split("/").at(-1)! },
+  });
+  await page.goto(`/groups/${publicGroup.slug}`);
+  await expect(page.locator("main")).toContainText("Speaking / Говорение");
+  await expect(page.locator("main")).toContainText("IELTS Academic");
+  await login(page, teacher);
+  await page.goto(editUrl);
+  await select(
+    "Класс или уровень",
+    "Синтетический разговорный",
+    "Синтетический разговорный уровень UX",
+  );
+});
+
+test("UX04 shared phone normalization in browser and server", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await login(page, other);
+  for (const input of ["77000000095", "87000000095", "+7 (700) 000-00-95"]) {
+    await page.goto("/account");
+    const field = page.getByLabel("Контактный телефон / WhatsApp");
+    await field.fill(input);
+    await field.blur();
+    await expect(field).toHaveValue("+7 7000000095");
+    const saved = page.waitForResponse((r) =>
+      r.url().endsWith("/api/auth/profile"),
+    );
+    await page
+      .getByRole("button", { name: "Сохранить профиль", exact: true })
+      .click();
+    expect((await saved).status()).toBe(200);
+    expect(
+      (await db.user.findUniqueOrThrow({ where: { email: other } })).phone,
+    ).toBe("+77000000095");
+  }
+  const invalid = await page.request.post("/api/auth/profile", {
+    headers: { Origin: origin },
+    data: { phone: "89161234567", city: "" },
+  });
+  expect(invalid.status()).toBe(400);
+  const field = page.getByLabel("Контактный телефон / WhatsApp");
+  await field.fill("123");
+  await field.blur();
+  expect(
+    await field.evaluate((el) => (el as HTMLInputElement).checkValidity()),
+  ).toBe(false);
 });

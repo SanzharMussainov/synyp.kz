@@ -9,7 +9,8 @@ export function normalizePhone(input: string): string | null {
   if (text.length > 50 || !/^[+\d ()-]+$/.test(text)) return null;
   const compact = text.replace(/[ ()-]/g, "");
   if (compact.startsWith("+")) {
-    const phone = parsePhoneNumberFromString(compact);
+    if (!/^\+[1-9]\d{7,14}$/.test(compact)) return null;
+    const phone = parsePhoneNumberFromString(compact, { extract: false });
     return phone?.isValid() ? phone.number : null;
   }
   if (!/^[78]\d{10}$/.test(compact)) return null;
