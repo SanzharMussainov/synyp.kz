@@ -740,7 +740,16 @@ export async function FinancePage({
                   )}
                 </div>
               ))}
-              {!s.cancelled && (
+              {!s.cancelled && d.pendingActions.has(s.id) && (
+                <p data-testid="statement-action-pending">
+                  {d.pendingActions.get(s.id) === "CANCEL"
+                    ? "Отмена ведомости"
+                    : "Закрытие спора"}{" "}
+                  запрошено, ожидает подтверждения администратора с кодом TOTP
+                  {isAdmin ? ": npm run finance:admin -- actions" : ""}
+                </p>
+              )}
+              {!s.cancelled && !d.pendingActions.has(s.id) && (
                 <div className="grid gap-3 md:grid-cols-2">
                   {!s.disputed ? (
                     <FinanceForm

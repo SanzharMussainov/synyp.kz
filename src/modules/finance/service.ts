@@ -808,39 +808,34 @@ export async function financeCommand(headers: Headers, input: unknown) {
             throw conflict(
               "Кредит этой ведомости уже использован. Нужна корректировка деклараций в новой ведомости.",
             );
-          const action = await tx.financeStatementAction.create({
-            data: {
-              statementId: s.id,
-              actorId: actor.id,
-              kind: c.kind,
-              reason: c.reason,
-            },
-          });
-          if (c.kind === "CANCEL") {
-            for (const line of s.lines)
-              await tx.financeCompensation.create({
+          if (c.kind === "DISPUTE") {
+            // A dispute is opened by the teacher (or an administrator) directly.
+            resultId = (
+              await tx.financeStatementAction.create({
                 data: {
-                  lineId: line.id,
-                  actionId: action.id,
-                  amountTiyn: -line.amountTiyn,
+                  statementId: s.id,
+                  actorId: actor.id,
+                  kind: c.kind,
+                  reason: c.reason,
                 },
+              })
+            ).id;
+          } else {
+            // RESOLVE and CANCEL are only REQUESTED here (migration 202611130002).
+            // The action, compensations, credit reversals, the returned credit and
+            // the settlement are written by the trusted path after TOTP confirmation.
+            resultId = await tx.$queryRaw<{ id: string }[]>`
+                SELECT synyp_admin.request_statement_action(${s.id}, ${c.kind}, ${c.reason}, ${actor.id}) AS "id"`
+              .then((rows) => rows[0]!.id)
+              .catch((error: unknown) => {
+                if (
+                  error instanceof Prisma.PrismaClientKnownRequestError &&
+                  error.code === "P2010"
+                )
+                  throw conflict("Ведомость изменилась. Обновите страницу.");
+                throw error;
               });
-            for (const credit of s.credits)
-              await tx.financeCreditReversal.create({
-                data: {
-                  creditId: credit.id,
-                  actionId: action.id,
-                  amountTiyn: credit.amountTiyn,
-                },
-              });
-            const paid = s.allocations.reduce((v, a) => v + a.amountTiyn, 0n);
-            if (paid > 0n)
-              await tx.financeCredit.create({
-                data: { teacherId, actionId: action.id, amountTiyn: paid },
-              });
-            await settle(tx, teacherId);
           }
-          resultId = action.id;
         }
         await tx.auditEvent.create({
           data: {
@@ -908,6 +903,13 @@ export async function financeData(headers: Headers, teacherId?: string) {
             SELECT transfer_id, decision::text AS decision FROM synyp_admin.pending_transfer_events(${id})`
         ).map((r) => [r.transfer_id, r.decision as "APPROVED" | "REJECTED"]),
       );
+      // Statements with a requested RESOLVE or CANCEL waiting for the trusted path.
+      const pendingActions = new Map(
+        (
+          await tx.$queryRaw<{ statement_id: string; kind: string }[]>`
+            SELECT statement_id, kind FROM synyp_admin.pending_statement_action_events(${id})`
+        ).map((r) => [r.statement_id, r.kind as "RESOLVE" | "CANCEL"]),
+      );
       const statements = await tx.financeStatement.findMany({
         where: { teacherId: id },
         // Explicit order for every relation: PostgreSQL guarantees none otherwise,
@@ -962,6 +964,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
         events: calc.events,
         pendingReviews,
         pendingTransfers,
+        pendingActions,
         lessons: calc.lessons,
         terms: calc.terms,
         weeklyEstimates: calc.weeklyEstimates,
