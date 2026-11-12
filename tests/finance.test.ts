@@ -1,6 +1,7 @@
 import { enrollTestAdmin } from "./mfa-helper";
 import {
   confirmPendingReviews,
+  confirmPendingStatementActions,
   confirmPendingTransfers,
   financeAdminClient,
   freshConfirmer,
@@ -15,6 +16,10 @@ import {
   confirmTransfers,
   listPendingTransfers,
 } from "@/admin-tools/transfer-confirm";
+import {
+  confirmStatementActions,
+  listPendingStatementActions,
+} from "@/admin-tools/statement-action-confirm";
 import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -218,13 +223,24 @@ const confirm = async (transferId: string, bankReference = "SYNTHETIC-001") => {
   await confirmPendingTransfers();
   return requested;
 };
-const cancel = (statementId: string) =>
-  cmd(admin, {
+// The admin panel only requests RESOLVE and CANCEL; the trusted path confirms them
+// with a TOTP code (migration 202611130002, tests/review-confirm-helper.ts).
+const requestAction = (
+  statementId: string,
+  kind: "CANCEL" | "RESOLVE" = "CANCEL",
+  h = admin,
+) =>
+  cmd(h, {
     action: "statement-action",
     statementId,
-    kind: "CANCEL",
-    reason: "WRONG_PERIOD",
+    kind,
+    reason: kind === "CANCEL" ? "WRONG_PERIOD" : "REVIEW_COMPLETED",
   });
+const cancel = async (statementId: string) => {
+  const requested = await requestAction(statementId);
+  await confirmPendingStatementActions();
+  return requested;
+};
 
 it("FIN-JAN-APR: полный возврат января переносит комиссию на апрель после оплаты трёх ведомостей", async () => {
   let january = "";
@@ -470,12 +486,9 @@ it("спор не стирает оплату, отмена оплаченной
     paidTiyn: 100000n,
     dueTiyn: 0n,
   });
-  await cmd(admin, {
-    action: "statement-action",
-    statementId: s.id,
-    kind: "RESOLVE",
-    reason: "REVIEW_COMPLETED",
-  });
+  await requestAction(s.id, "RESOLVE");
+  await confirmPendingStatementActions();
+  expect((await data()).statements[0]!.disputed).toBe(false);
   await cancel(s.id);
   expect((await data()).creditTiyn).toBe(100000n);
   await expect(issue()).rejects.toMatchObject({ status: 409 });
@@ -3356,4 +3369,259 @@ it("RECEIPT-06 повторы и конкуренция: тот же запро�
     paidTiyn: 70000n,
     dueTiyn: 30000n,
   });
+});
+
+// Stage 2c (docs/FINANCE_STATEMENT_ACTION_BOUNDARY.md): closing a dispute and cancelling
+// a statement are only requested by the public application; the trusted path confirms
+// them with a fresh TOTP step bound to the displayed snapshot.
+type ShownActions = Awaited<ReturnType<typeof listPendingStatementActions>>;
+const confirmActionsAs = async (
+  who: Confirmer,
+  pick?: (all: ShownActions) => ShownActions,
+) =>
+  trusted(async (c) => {
+    const all = await listPendingStatementActions(c);
+    return confirmStatementActions(c, {
+      actorEmail: who.email,
+      code: totp(who.secret, await usableStep(who.email)),
+      actions: pick ? pick(all) : all,
+    }).then(
+      (r) => r.status,
+      (e: { code?: string }) => e.code ?? "error",
+    );
+  });
+const dispute = (statementId: string) =>
+  cmd(teacher, {
+    action: "statement-action",
+    statementId,
+    kind: "DISPUTE",
+    reason: "AMOUNT_DISAGREEMENT",
+  });
+
+it("ACTION-01 runtime не отменяет ведомость и не закрывает спор: решения, компенсации, снятие кредита и кредит отмены запрещены", async () => {
+  await payment();
+  const s = await issue();
+  const lineId = (await db.financeLine.findFirstOrThrow()).id;
+  await requestAction(s.id);
+  await asRuntime(async (r) => {
+    const admin1 = await adminId();
+    for (const [sql, params] of [
+      [
+        `INSERT INTO "FinanceStatementAction"(id,"statementId",kind,"actorId",reason) VALUES($1,$2,'CANCEL',$3,'WRONG_PERIOD')`,
+        [randomUUID(), s.id, admin1],
+      ],
+      [
+        `INSERT INTO "FinanceStatementAction"(id,"statementId",kind,"actorId",reason) VALUES($1,$2,'RESOLVE',$3,'REVIEW_COMPLETED')`,
+        [randomUUID(), s.id, admin1],
+      ],
+      [
+        `INSERT INTO "FinanceCompensation"(id,"lineId","actionId","amountTiyn") VALUES($1,$2,$3,-100000)`,
+        [randomUUID(), lineId, randomUUID()],
+      ],
+      [
+        `INSERT INTO "FinanceCreditReversal"(id,"creditId","actionId","amountTiyn") VALUES($1,$2,$3,1)`,
+        [randomUUID(), randomUUID(), randomUUID()],
+      ],
+      [
+        `INSERT INTO "FinanceCredit"(id,"teacherId","amountTiyn","actionId") VALUES($1,$2,100000,$3)`,
+        [randomUUID(), teacherId, randomUUID()],
+      ],
+      [
+        `SELECT synyp_admin.confirm_statement_actions($1,'000000','[]'::jsonb)`,
+        ["finance-admin@example.test"],
+      ],
+      ["SELECT * FROM synyp_admin.pending_statement_action_requests()", []],
+      ["SELECT * FROM synyp_admin.statement_action_request", []],
+      [
+        `SELECT synyp_admin.statement_action_snapshot($1,'CANCEL','WRONG_PERIOD')`,
+        [s.id],
+      ],
+    ] as const)
+      expect(await sqlCode(r, sql, [...params])).toBe("42501");
+    // Opening a dispute stays with the application role.
+    await r.query("BEGIN");
+    expect(
+      await sqlCode(
+        r,
+        `INSERT INTO "FinanceStatementAction"(id,"statementId",kind,"actorId",reason) VALUES($1,$2,'DISPUTE',$3,'AMOUNT_DISAGREEMENT')`,
+        [randomUUID(), s.id, teacherId],
+      ),
+    ).toBe("ok");
+    await r.query("ROLLBACK");
+  });
+  const d = await data();
+  expect(d.statements[0]).toMatchObject({ cancelled: false, dueTiyn: 100000n });
+  expect(d.pendingActions.get(s.id)).toBe("CANCEL");
+  expect(await db.financeStatementAction.count()).toBe(0);
+});
+
+it("ACTION-02 закрытие спора: запрос только от администратора с MFA и при открытом споре; подтверждение — свежим TOTP", async () => {
+  await payment();
+  const s = await issue();
+  await expect(requestAction(s.id, "RESOLVE")).rejects.toMatchObject({
+    status: 409,
+  });
+  await dispute(s.id);
+  const noMfa = await newAdmin("finance-action-nomfa@example.test", false);
+  for (const [h, status] of [
+    [noMfa, 403],
+    [teacher, 403],
+    [parent, 403],
+    [new Headers(), 401],
+  ] as const)
+    for (const kind of ["RESOLVE", "CANCEL"] as const)
+      await expect(requestAction(s.id, kind, h)).rejects.toMatchObject({
+        status,
+      });
+  await requestAction(s.id, "RESOLVE");
+  await trusted(async (c) => {
+    const actions = await listPendingStatementActions(c);
+    expect(actions[0]!.snapshot).toMatchObject({
+      kind: "STATEMENT_ACTION",
+      action: "RESOLVE",
+      disputed: true,
+      compensationTiyn: "0",
+      refundCreditTiyn: "0",
+    });
+    const attempt = (actorEmail: string, code: string) =>
+      confirmStatementActions(c, { actorEmail, code, actions }).then(
+        (r) => r.status,
+        (e: { code?: string }) => e.code,
+      );
+    expect(await attempt("catalog-fixture@example.test", "123456")).toBe(
+      "42501",
+    );
+    expect(await attempt(adminConfirmer.email, "000000")).toBe("DENIED");
+    expect(await attempt(adminConfirmer.email, adminRecovery[0]!)).toBe(
+      "DENIED",
+    );
+  });
+  expect((await data()).statements[0]!.disputed).toBe(true);
+  expect(await confirmActionsAs(adminConfirmer)).toBe("CONFIRMED");
+  expect((await data()).statements[0]!.disputed).toBe(false);
+  expect(
+    await db.financeStatementAction.findFirstOrThrow({
+      where: { kind: "RESOLVE" },
+    }),
+  ).toMatchObject({ actorId: await adminId(), reason: "REVIEW_COMPLETED" });
+  // Nothing to resolve any more.
+  await expect(requestAction(s.id, "RESOLVE")).rejects.toMatchObject({
+    status: 409,
+  });
+});
+
+it("ACTION-03 отмена связана со снимком: поступление после запроса меняет возврат в кредит и требует нового запроса", async () => {
+  await payment();
+  const s = await issue();
+  const t = await transfer(s.id, "400");
+  await requestAction(s.id);
+  const shown = await trusted((c) => listPendingStatementActions(c));
+  expect(shown[0]!.snapshot).toMatchObject({
+    action: "CANCEL",
+    statementAmountTiyn: "100000",
+    lineCount: 1,
+    paidTiyn: "0",
+    compensationTiyn: "-100000",
+    refundCreditTiyn: "0",
+  });
+  expect(
+    await confirmActionsAs(adminConfirmer, (all) => [
+      { ...all[0]!, snapshotHash: "f".repeat(64) },
+    ]),
+  ).toBe("40001");
+  // 4 000 ₸ are received after the request: the shown snapshot no longer holds.
+  await confirm(t.id);
+  expect(await confirmActionsAs(adminConfirmer, () => shown)).toBe("40001");
+  expect((await data()).statements[0]!.cancelled).toBe(false);
+  await requestAction(s.id);
+  const fresh = await trusted((c) => listPendingStatementActions(c));
+  expect(fresh[0]!.snapshot).toMatchObject({
+    paidTiyn: "40000",
+    refundCreditTiyn: "40000",
+  });
+  expect(await confirmActionsAs(adminConfirmer)).toBe("CONFIRMED");
+  const adminUser = await adminId();
+  const action = await db.financeStatementAction.findFirstOrThrow({
+    where: { kind: "CANCEL" },
+    include: { compensations: true, credits: true },
+  });
+  expect(action).toMatchObject({ actorId: adminUser, reason: "WRONG_PERIOD" });
+  expect(action.compensations.map((c) => c.amountTiyn)).toEqual([-100000n]);
+  expect(action.credits.map((c) => c.amountTiyn)).toEqual([40000n]);
+  const d = await data();
+  expect(d.statements[0]).toMatchObject({ cancelled: true, dueTiyn: 0n });
+  expect(d.creditTiyn).toBe(40000n);
+  expect(d.pendingActions.size).toBe(0);
+  expect(
+    (
+      await db.auditEvent.findMany({
+        where: { action: { startsWith: "finance.statement-action-" } },
+        orderBy: { action: "asc" },
+      })
+    ).map((a) => a.action),
+  ).toEqual([
+    "finance.statement-action-batch.1",
+    "finance.statement-action-confirmed.CANCEL.WRONG_PERIOD",
+  ]);
+  // The commission is billable again and the returned credit pays the new statement.
+  await issue("2026-12");
+  const after = await data();
+  expect(after.statements[0]).toMatchObject({
+    amountTiyn: 100000n,
+    paidTiyn: 40000n,
+    dueTiyn: 60000n,
+  });
+  await expect(requestAction(s.id)).rejects.toMatchObject({ status: 409 });
+});
+
+it("ACTION-04 кредитовая ведомость, повторы и конкуренция: снятие кредита, одно решение, история неизменна", async () => {
+  const p = await payment();
+  const s = await issue();
+  await confirm((await transfer(s.id, "1000")).id);
+  await refund(p, "10000");
+  const negative = await issue("2026-12");
+  const body = {
+    action: "statement-action",
+    requestId: randomUUID(),
+    statementId: negative.id,
+    kind: "CANCEL",
+    reason: "DUPLICATE_STATEMENT",
+  };
+  const [a, b] = await Promise.all([
+    financeCommand(admin, body),
+    financeCommand(admin, body),
+  ]);
+  expect(a.id).toBe(b.id);
+  const shown = await trusted((c) => listPendingStatementActions(c));
+  expect(shown[0]!.snapshot).toMatchObject({
+    statementAmountTiyn: "-100000",
+    compensationTiyn: "100000",
+    creditReversalTiyn: "100000",
+    refundCreditTiyn: "0",
+  });
+  const other = await freshConfirmer();
+  const outcomes = await Promise.all([
+    confirmActionsAs(adminConfirmer),
+    confirmActionsAs(other),
+  ]);
+  expect(outcomes.sort()).toEqual(["40001", "CONFIRMED"]);
+  expect(await db.financeStatementAction.count()).toBe(1);
+  expect(
+    (await db.financeCreditReversal.findMany()).map((r) => r.amountTiyn),
+  ).toEqual([100000n]);
+  expect((await data()).creditTiyn).toBe(0n);
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    for (const sql of [
+      "UPDATE synyp_admin.statement_action_request SET status='PENDING', closed_at=NULL, batch_id=NULL",
+      "UPDATE synyp_admin.statement_action_request SET reason='WRONG_PERIOD'",
+      "DELETE FROM synyp_admin.statement_action_request",
+    ]) {
+      await owner.query("BEGIN");
+      expect(await sqlCode(owner, sql)).toBe("23514");
+      await owner.query("ROLLBACK");
+    }
+  } finally {
+    await owner.end();
+  }
 });
