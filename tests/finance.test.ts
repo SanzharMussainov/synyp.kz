@@ -1,6 +1,7 @@
 import { enrollTestAdmin } from "./mfa-helper";
 import {
   confirmPendingReviews,
+  confirmPendingTransfers,
   financeAdminClient,
   freshConfirmer,
   usableStep,
@@ -10,6 +11,10 @@ import {
   confirmReviews,
   listPendingReviews,
 } from "@/admin-tools/review-confirm";
+import {
+  confirmTransfers,
+  listPendingTransfers,
+} from "@/admin-tools/transfer-confirm";
 import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -194,14 +199,25 @@ const transfer = (statementId: string, amountKzt: string) =>
     amountKzt,
     paymentDate: "2026-11-03",
   });
-const confirm = (transferId: string, bankReference = "SYNTHETIC-001") =>
-  cmd(admin, {
+// The admin panel only requests the receipt decision; the trusted path confirms it
+// with a TOTP code (migration 202611130001, tests/review-confirm-helper.ts).
+const requestReceipt = (
+  transferId: string,
+  bankReference = "SYNTHETIC-001",
+  h = admin,
+) =>
+  cmd(h, {
     action: "review-transfer",
     transferId,
     bankReference,
     decision: "APPROVED",
     reason: "BANK_RECEIPT",
   });
+const confirm = async (transferId: string, bankReference = "SYNTHETIC-001") => {
+  const requested = await requestReceipt(transferId, bankReference);
+  await confirmPendingTransfers();
+  return requested;
+};
 const cancel = (statementId: string) =>
   cmd(admin, {
     action: "statement-action",
@@ -423,6 +439,12 @@ it("частичные переводы суммируются, отклонён
     reason: "NOT_CONFIRMED",
     bankReference: "",
   });
+  await confirmPendingTransfers();
+  expect(
+    await db.financeTransferDecision.findUniqueOrThrow({
+      where: { transferId: t2.id },
+    }),
+  ).toMatchObject({ decision: "REJECTED", reason: "NOT_CONFIRMED" });
   expect((await data()).statements[0]!.dueTiyn).toBe(60000n);
 });
 it("полный возврат после оплаты комиссии создаёт кредит", async () => {
@@ -3011,5 +3033,327 @@ it("BOUNDARY-07 правило ранних занятий: поздняя бе�
   expect((await weekState()).estimate).toMatchObject({
     start: "2026-01-05",
     confirmed: 300000n,
+  });
+});
+
+// Stage 2b (docs/FINANCE_RECEIPT_BOUNDARY_IMPLEMENTATION.md): the public application only
+// requests bank receipt decisions; the trusted path confirms them with a fresh TOTP step
+// bound to the displayed snapshot and settles credits in the database.
+type ShownTransfers = Awaited<ReturnType<typeof listPendingTransfers>>;
+const confirmTransfersAs = async (
+  who: Confirmer,
+  pick?: (all: ShownTransfers) => ShownTransfers,
+) =>
+  trusted(async (c) => {
+    const all = await listPendingTransfers(c);
+    return confirmTransfers(c, {
+      actorEmail: who.email,
+      code: totp(who.secret, await usableStep(who.email)),
+      transfers: pick ? pick(all) : all,
+    }).then(
+      (r) => r.status,
+      (e: { code?: string }) => e.code ?? "error",
+    );
+  });
+// A 1 000 ₸ statement and a reported transfer of the given amount.
+async function reportedTransfer(amountKzt = "1000") {
+  await payment();
+  const s = await issue();
+  return { s, t: await transfer(s.id, amountKzt) };
+}
+
+it("RECEIPT-01 runtime не подтверждает поступление: нет INSERT поступлений, решений, кредитов по поступлению и зачётов", async () => {
+  const { s, t } = await reportedTransfer();
+  await requestReceipt(t.id);
+  await asRuntime(async (r) => {
+    for (const [sql, params] of [
+      [
+        `INSERT INTO "FinanceReceipt"(id,"transferId","bankReference","amountTiyn","actorId") VALUES($1,$2,'FORGED-0001',100000,$3)`,
+        [randomUUID(), t.id, await adminId()],
+      ],
+      [
+        `INSERT INTO "FinanceTransferDecision"(id,"transferId",decision,"actorId",reason) VALUES($1,$2,'APPROVED',$3,'BANK_RECEIPT')`,
+        [randomUUID(), t.id, await adminId()],
+      ],
+      [
+        `INSERT INTO "FinanceCredit"(id,"teacherId","amountTiyn","receiptId") VALUES($1,$2,100000,$3)`,
+        [randomUUID(), teacherId, randomUUID()],
+      ],
+      [
+        `INSERT INTO "FinanceAllocation"(id,"creditId","statementId","amountTiyn") VALUES($1,$2,$3,100000)`,
+        [randomUUID(), randomUUID(), s.id],
+      ],
+      [
+        `SELECT synyp_admin.confirm_transfers($1,'000000','[]'::jsonb)`,
+        ["finance-admin@example.test"],
+      ],
+      ["SELECT * FROM synyp_admin.pending_transfer_requests()", []],
+      ["SELECT * FROM synyp_admin.transfer_request", []],
+      [
+        `SELECT synyp_admin.transfer_snapshot($1,'APPROVED','BANK_RECEIPT','FORGED-0001')`,
+        [t.id],
+      ],
+      [
+        `SELECT * FROM synyp_admin.consume_finance_totp($1,'000000')`,
+        ["finance-admin@example.test"],
+      ],
+    ] as const)
+      expect(await sqlCode(r, sql, [...params])).toBe("42501");
+    // The deterministic settlement is callable and changes nothing without a credit.
+    expect(
+      (await r.query("SELECT synyp_admin.settle_credits($1) AS n", [teacherId]))
+        .rows[0].n,
+    ).toBe(0);
+  });
+  const d = await data();
+  expect(d.statements[0]!.dueTiyn).toBe(100000n);
+  expect(d.pendingTransfers.get(t.id)).toBe("APPROVED");
+  expect(await db.financeReceipt.count()).toBe(0);
+});
+
+it("RECEIPT-02 доверенный путь требует действующего ADMIN и свежего TOTP; запрос — только администратор с MFA", async () => {
+  const { t } = await reportedTransfer();
+  const noMfa = await newAdmin("finance-receipt-nomfa@example.test", false);
+  for (const [h, status] of [
+    [noMfa, 403],
+    [teacher, 403],
+    [parent, 403],
+    [new Headers(), 401],
+  ] as const)
+    await expect(
+      requestReceipt(t.id, "SYNTHETIC-001", h),
+    ).rejects.toMatchObject({ status });
+  await expect(requestReceipt(t.id, "SHORT")).rejects.toMatchObject({
+    status: 400,
+  });
+  await requestReceipt(t.id);
+  await trusted(async (c) => {
+    const transfers = await listPendingTransfers(c);
+    expect(transfers).toHaveLength(1);
+    const attempt = (actorEmail: string, code: string) =>
+      confirmTransfers(c, { actorEmail, code, transfers }).then(
+        (r) => r.status,
+        (e: { code?: string }) => e.code,
+      );
+    expect(await attempt("catalog-fixture@example.test", "123456")).toBe(
+      "42501",
+    );
+    expect(await attempt("finance-receipt-nomfa@example.test", "123456")).toBe(
+      "42501",
+    );
+    expect(await attempt(adminConfirmer.email, "000000")).toBe("DENIED");
+    expect(await attempt(adminConfirmer.email, adminRecovery[0]!)).toBe(
+      "DENIED",
+    );
+    for (const sql of [
+      'SELECT * FROM public."FinanceTransfer"',
+      `INSERT INTO public."FinanceReceipt"(id,"transferId","bankReference","amountTiyn","actorId") VALUES('x','y','FORGED-0001',1,'z')`,
+      "SELECT synyp_admin.settle_credits('x')",
+      "SELECT synyp_admin.request_transfer_review('x','APPROVED','BANK_RECEIPT','FORGED-0001','y')",
+    ])
+      expect(await sqlCode(c, sql)).toBe("42501");
+  });
+  expect(await db.financeReceipt.count()).toBe(0);
+  const step = await usableStep(adminConfirmer.email);
+  const code = totp(adminConfirmer.secret, step);
+  expect(await confirmTransfersAs(adminConfirmer)).toBe("CONFIRMED");
+  // The spent step confirms nothing else.
+  const s2 = (await data()).statements[0]!;
+  const t2 = await transfer(s2.id, "100");
+  await requestReceipt(t2.id, "SYNTHETIC-002");
+  expect(
+    await trusted(
+      async (c) =>
+        (
+          await confirmTransfers(c, {
+            actorEmail: adminConfirmer.email,
+            code,
+            transfers: await listPendingTransfers(c),
+          })
+        ).status,
+    ),
+  ).toBe("DENIED");
+  expect(await db.financeReceipt.count()).toBe(1);
+});
+
+it("RECEIPT-03 подтверждение связано со снимком: подменённый хеш, изменённый идентификатор и отменённая ведомость отклоняются", async () => {
+  const { s, t } = await reportedTransfer();
+  await requestReceipt(t.id, "SYNTHETIC-001");
+  const shown = await trusted((c) => listPendingTransfers(c));
+  expect(shown[0]!.snapshot).toMatchObject({
+    kind: "TRANSFER_REVIEW",
+    transferId: t.id,
+    amountTiyn: "100000",
+    statementId: s.id,
+    statementAmountTiyn: "100000",
+    statementCancelled: false,
+    bankReference: "SYNTHETIC-001",
+    creditTiyn: "100000",
+    decision: "APPROVED",
+  });
+  expect(
+    await confirmTransfersAs(adminConfirmer, (all) => [
+      { ...all[0]!, snapshotHash: "f".repeat(64) },
+    ]),
+  ).toBe("40001");
+  // The panel replaces the bank reference: the request shown before is closed.
+  await requestReceipt(t.id, "SYNTHETIC-009");
+  expect(await confirmTransfersAs(adminConfirmer, () => shown)).toBe("40001");
+  // The statement is cancelled after the request: the snapshot no longer holds.
+  await cancel(s.id);
+  expect(await confirmTransfersAs(adminConfirmer)).toBe("40001");
+  await expect(requestReceipt(t.id, "SYNTHETIC-010")).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await db.financeReceipt.count()).toBe(0);
+  expect(await db.financeTransferDecision.count()).toBe(0);
+  expect(await db.financeCredit.count()).toBe(0);
+});
+
+it("RECEIPT-04 корректное подтверждение: поступление, кредит, решение, зачёт и аудит от имени подтвердившего администратора", async () => {
+  const { s, t } = await reportedTransfer("1500");
+  const requested = await requestReceipt(t.id, "SYNTHETIC-777");
+  expect(await confirmTransfersAs(adminConfirmer)).toBe("CONFIRMED");
+  const adminUser = await adminId();
+  const receipt = await db.financeReceipt.findUniqueOrThrow({
+    where: { transferId: t.id },
+    include: { credit: { include: { allocations: true } } },
+  });
+  expect(receipt).toMatchObject({
+    bankReference: "SYNTHETIC-777",
+    amountTiyn: 150000n,
+    actorId: adminUser,
+  });
+  expect(receipt.credit).toMatchObject({ teacherId, amountTiyn: 150000n });
+  expect(
+    receipt.credit!.allocations.map((a) => [a.statementId, a.amountTiyn]),
+  ).toEqual([[s.id, 100000n]]);
+  expect(
+    await db.financeTransferDecision.findUniqueOrThrow({
+      where: { transferId: t.id },
+    }),
+  ).toMatchObject({
+    decision: "APPROVED",
+    reason: "BANK_RECEIPT",
+    actorId: adminUser,
+  });
+  const [request] = await db.$queryRaw<{ status: string; batch_id: string }[]>`
+    SELECT status, batch_id FROM synyp_admin.transfer_request WHERE id = ${requested.id}`;
+  const [batch] = await db.$queryRaw<{ kind: string; actor_id: string }[]>`
+    SELECT kind, actor_id FROM synyp_admin.review_batch WHERE id = ${request!.batch_id}`;
+  expect([request!.status, batch]).toEqual([
+    "CONFIRMED",
+    { kind: "TRANSFER_REVIEW", actor_id: adminUser },
+  ]);
+  expect(
+    (
+      await db.auditEvent.findMany({
+        where: { action: { startsWith: "finance.transfer-" } },
+        orderBy: { action: "asc" },
+      })
+    ).map((a) => [a.action, a.targetId === t.id]),
+  ).toEqual([
+    ["finance.transfer-batch.1", false],
+    ["finance.transfer-confirmed.APPROVED.BANK_RECEIPT", true],
+  ]);
+  const d = await data();
+  expect(d.statements[0]).toMatchObject({ paidTiyn: 100000n, dueTiyn: 0n });
+  expect(d.creditTiyn).toBe(50000n);
+  expect(d.pendingTransfers.size).toBe(0);
+  await expect(requestReceipt(t.id, "SYNTHETIC-778")).rejects.toMatchObject({
+    status: 409,
+  });
+});
+
+it("RECEIPT-05 пакет одним кодом: два частичных перевода и отказ; повтор идентификатора отклоняется; история неизменна", async () => {
+  const { s, t } = await reportedTransfer("400");
+  const t2 = await transfer(s.id, "600");
+  const t3 = await transfer(s.id, "250");
+  await requestReceipt(t.id, "SYNTHETIC-A01");
+  await expect(requestReceipt(t2.id, "SYNTHETIC-A01")).rejects.toMatchObject({
+    status: 409,
+  });
+  await requestReceipt(t2.id, "SYNTHETIC-A02");
+  await cmd(admin, {
+    action: "review-transfer",
+    transferId: t3.id,
+    decision: "REJECTED",
+    reason: "NOT_CONFIRMED",
+    bankReference: "",
+  });
+  expect(await trusted((c) => listPendingTransfers(c))).toHaveLength(3);
+  expect(await confirmTransfersAs(adminConfirmer)).toBe("CONFIRMED");
+  const d = await data();
+  expect(d.statements[0]).toMatchObject({ paidTiyn: 100000n, dueTiyn: 0n });
+  expect(d.creditTiyn).toBe(0n);
+  expect(await db.financeReceipt.count()).toBe(2);
+  expect(
+    (
+      await db.financeTransferDecision.findMany({
+        orderBy: { decision: "asc" },
+      })
+    ).map((x) => x.decision),
+  ).toEqual(["APPROVED", "APPROVED", "REJECTED"]);
+  // A used bank reference cannot be requested again for another transfer.
+  await payment("2026-02");
+  const next = await issue("2026-12");
+  const t4 = await transfer(next.id, "100");
+  await expect(requestReceipt(t4.id, "SYNTHETIC-A02")).rejects.toMatchObject({
+    status: 409,
+  });
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    for (const sql of [
+      "UPDATE synyp_admin.transfer_request SET status='PENDING', closed_at=NULL, batch_id=NULL",
+      "UPDATE synyp_admin.transfer_request SET bank_reference='SYNTHETIC-Z99' WHERE decision='APPROVED'",
+      "DELETE FROM synyp_admin.transfer_request",
+      "DELETE FROM synyp_admin.review_batch",
+    ]) {
+      await owner.query("BEGIN");
+      expect(await sqlCode(owner, sql)).toBe("23514");
+      await owner.query("ROLLBACK");
+    }
+  } finally {
+    await owner.end();
+  }
+});
+
+it("RECEIPT-06 повторы и конкуренция: тот же запрос идемпотентен, два подтверждения дают одно поступление; зачёт не дублируется", async () => {
+  const { t } = await reportedTransfer("700");
+  const body = {
+    action: "review-transfer",
+    requestId: randomUUID(),
+    transferId: t.id,
+    bankReference: "SYNTHETIC-C01",
+    decision: "APPROVED",
+    reason: "BANK_RECEIPT",
+  };
+  const [a, b] = await Promise.all([
+    financeCommand(admin, body),
+    financeCommand(admin, body),
+  ]);
+  expect(a.id).toBe(b.id);
+  expect((await requestReceipt(t.id, "SYNTHETIC-C01")).id).toBe(a.id);
+  const other = await freshConfirmer();
+  const outcomes = await Promise.all([
+    confirmTransfersAs(adminConfirmer),
+    confirmTransfersAs(other),
+  ]);
+  expect(outcomes.sort()).toEqual(["40001", "CONFIRMED"]);
+  expect(await db.financeReceipt.count()).toBe(1);
+  expect(await db.financeAllocation.count()).toBe(1);
+  await asRuntime(async (r) => {
+    for (let n = 0; n < 2; n++)
+      expect(
+        (
+          await r.query("SELECT synyp_admin.settle_credits($1) AS n", [
+            teacherId,
+          ])
+        ).rows[0].n,
+      ).toBe(0);
+  });
+  expect((await data()).statements[0]).toMatchObject({
+    paidTiyn: 70000n,
+    dueTiyn: 30000n,
   });
 });

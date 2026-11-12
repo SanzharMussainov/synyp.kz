@@ -10,6 +10,10 @@ import {
   confirmReviews,
   listPendingReviews,
 } from "@/admin-tools/review-confirm";
+import {
+  confirmTransfers,
+  listPendingTransfers,
+} from "@/admin-tools/transfer-confirm";
 
 export type Confirmer = { email: string; secret: string };
 
@@ -64,6 +68,27 @@ export async function confirmPendingReviews(actor?: Confirmer) {
       actorEmail: who.email,
       code,
       reviews,
+    });
+    if (result.status !== "CONFIRMED")
+      throw new Error("Подтверждение отклонено: " + result.status);
+    return result.batchId;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Confirms every pending bank-receipt request as one batch (migration 202611130001). */
+export async function confirmPendingTransfers(actor?: Confirmer) {
+  const client = await financeAdminClient();
+  try {
+    const transfers = await listPendingTransfers(client);
+    if (!transfers.length) return null;
+    const who = actor ?? (await freshConfirmer());
+    const code = totp(who.secret, await usableStep(who.email));
+    const result = await confirmTransfers(client, {
+      actorEmail: who.email,
+      code,
+      transfers,
     });
     if (result.status !== "CONFIRMED")
       throw new Error("Подтверждение отклонено: " + result.status);

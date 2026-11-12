@@ -6,7 +6,10 @@ import { startServer, stopServer } from "./server";
 import { restoreAvatarRuntime } from "./avatar-volume";
 import { guard } from "./guard";
 import { operatorEnroll } from "../tests/mfa-helper";
-import { confirmPendingReviews } from "../tests/review-confirm-helper";
+import {
+  confirmPendingReviews,
+  confirmPendingTransfers,
+} from "../tests/review-confirm-helper";
 guard();
 const password = "Synthetic-QA-only-password-2026";
 const parent = "qa-parent@example.test",
@@ -531,6 +534,14 @@ const confirmDeclarations = async () => {
   });
   expect(batch).toBeTruthy();
 };
+// Bank receipts requested in the panel are confirmed the same way (migration 202611130001).
+const confirmReceipts = async () => {
+  const batch = await confirmPendingTransfers({
+    email: adminEmail,
+    secret: adminTotp,
+  });
+  expect(batch).toBeTruthy();
+};
 const adminEmail = "qa-admin@example.test",
   secondParent = "qa-second-parent@example.test";
 let liveId = "",
@@ -1048,6 +1059,8 @@ test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
 test("FIN01 декларация → проверка → ведомость → подтверждение перевода и кредит", async ({
   page,
 }) => {
+  // Several trusted confirmations wait for distinct real TOTP steps.
+  test.setTimeout(180000);
   async function submit(
     label: string,
     fields: Record<string, string> = {},
@@ -1136,6 +1149,12 @@ test("FIN01 декларация → проверка → ведомость →
   await submit("Подтвердить поступление платформе", {
     bankReference: "SYNTHETIC-E2E-0001",
   });
+  // The panel only requested the decision: nothing is credited until the trusted path
+  // confirms the displayed snapshot with a TOTP code.
+  await page.reload();
+  await expect(page.getByTestId("transfer-pending")).toHaveCount(1);
+  expect(await db.financeReceipt.count()).toBe(0);
+  await confirmReceipts();
   await login(page, teacher);
   await page.goto("/teacher/finance");
   await expect(page.getByTestId("finance-credit")).toHaveText("500,00 ₸");
