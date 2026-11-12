@@ -9,7 +9,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA synyp_admin FROM PUBLIC,synyp_runtime;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA synyp_admin, synyp_crypto FROM PUBLIC,synyp_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE synyp_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT SELECT ON "CommissionPolicy","RetentionPolicy" TO synyp_runtime;
-GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceTransferDecision","FinanceReceipt","FinanceCredit","FinanceCreditReversal","FinanceAllocation" TO synyp_runtime;
+GRANT SELECT, INSERT ON "CommissionLesson","AuditEvent","ConsentRecord","EnrollmentEvent","TuitionEvent","FinanceRequest","FinanceStatement","FinanceLine","FinanceLineSource","FinanceStatementAction","FinanceCompensation","FinanceTransfer","FinanceCredit","FinanceCreditReversal" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE ON "Account","AccountDeletionRequest","Application","Enrollment","Group","GroupRevision","ParentGroupRelationship","TeacherProfile","TeacherProfileRevision" TO synyp_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "ActionToken","OutboxMessage","RateLimitBucket","Category","City","ExamType","EducationLevel","Subject","GroupSchedule" TO synyp_runtime;
 -- Only these trigger functions acquire row locks on immutable financial tables.
@@ -44,3 +44,8 @@ GRANT EXECUTE ON FUNCTION synyp_admin.request_review(text,"FinanceDecision",text
 
 -- Non-financial reference data and moderated level suggestions (migration 20).
 GRANT SELECT, INSERT, UPDATE ON "ExamComponent","ExamComponentLink","TaxonomySuggestion" TO synyp_runtime;
+-- Bank receipts (migration 202611130001): the application only requests the decision
+-- and calls the deterministic settlement; receipts, transfer decisions and allocations
+-- are read-only for it. A receipt-backed credit is refused by trigger.
+GRANT SELECT ON "FinanceTransferDecision","FinanceReceipt","FinanceAllocation" TO synyp_runtime;
+GRANT EXECUTE ON FUNCTION synyp_admin.request_transfer_review(text,"FinanceDecision",text,text,text), synyp_admin.pending_transfer_events(text), synyp_admin.settle_credits(text) TO synyp_runtime;

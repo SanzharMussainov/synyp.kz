@@ -21,4 +21,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611110001_declaration_review_boundary",
   "202611120001_enrollment_planned_lesson",
   "202611120002_exam_components_and_suggestions",
+  "202611130001_receipt_confirmation_boundary",
 ] as const;

@@ -10,3 +10,4 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public, synyp_admin FROM synyp_finance_admin;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public, synyp_admin, synyp_crypto FROM synyp_finance_admin;
 GRANT USAGE ON SCHEMA synyp_admin TO synyp_finance_admin;
 GRANT EXECUTE ON FUNCTION synyp_admin.pending_review_requests(), synyp_admin.confirm_reviews(text,text,jsonb) TO synyp_finance_admin;
+GRANT EXECUTE ON FUNCTION synyp_admin.pending_transfer_requests(), synyp_admin.confirm_transfers(text,text,jsonb) TO synyp_finance_admin;
