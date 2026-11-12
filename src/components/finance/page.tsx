@@ -695,9 +695,20 @@ export async function FinancePage({
                       ? t.decision.decision === "APPROVED"
                         ? "Получение подтверждено"
                         : "Отклонён"
-                      : "Ожидает подтверждения банка администратором"}
+                      : d.pendingTransfers.has(t.id)
+                        ? (d.pendingTransfers.get(t.id) === "APPROVED"
+                            ? "Подтверждение"
+                            : "Отклонение") +
+                          " запрошено, ожидает подтверждения администратора с кодом TOTP"
+                        : "Ожидает подтверждения банка администратором"}
                   </p>
-                  {isAdmin && !t.decision && (
+                  {isAdmin && !t.decision && d.pendingTransfers.has(t.id) && (
+                    <p className="text-sm" data-testid="transfer-pending">
+                      Решение подтверждается в инструменте администратора: npm
+                      run finance:admin -- transfers
+                    </p>
+                  )}
+                  {isAdmin && !t.decision && !d.pendingTransfers.has(t.id) && (
                     <>
                       <FinanceForm
                         label="Подтвердить поступление платформе"

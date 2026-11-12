@@ -293,41 +293,11 @@ async function calculation(tx: Tx, teacherId: string) {
     }),
   };
 }
+// Applies available credits to unpaid statements. The rule lives in one place, the
+// database function synyp_admin.settle_credits() (migration 202611130001); the
+// application role can no longer insert allocations itself.
 async function settle(tx: Tx, teacherId: string) {
-  const statements = await tx.financeStatement.findMany({
-    where: { teacherId, amountTiyn: { gt: 0 } },
-    include: { actions: true, allocations: true },
-    orderBy: [{ billingMonth: "asc" }, { id: "asc" }],
-  });
-  const credits = await tx.financeCredit.findMany({
-    where: { teacherId },
-    include: { allocations: true, reversal: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
-  for (const credit of credits) {
-    let available =
-      credit.amountTiyn -
-      credit.allocations.reduce((s, a) => s + a.amountTiyn, 0n) -
-      (credit.reversal?.amountTiyn || 0n);
-    for (const statement of statements) {
-      if (available <= 0n) break;
-      if (statement.actions.some((a) => a.kind === "CANCEL")) continue;
-      const due =
-        statement.amountTiyn -
-        statement.allocations.reduce((s, a) => s + a.amountTiyn, 0n);
-      if (due <= 0n) continue;
-      const used = due < available ? due : available;
-      const entry = await tx.financeAllocation.create({
-        data: {
-          creditId: credit.id,
-          statementId: statement.id,
-          amountTiyn: used,
-        },
-      });
-      statement.allocations.push(entry);
-      available -= used;
-    }
-  }
+  await tx.$queryRaw`SELECT synyp_admin.settle_credits(${teacherId}) AS "allocations"`;
 }
 export async function financeCommand(headers: Headers, input: unknown) {
   const actor = await requireUser(headers, ["TEACHER", "ADMIN"]),
@@ -779,33 +749,28 @@ export async function financeCommand(headers: Headers, input: unknown) {
               throw conflict(
                 "Ведомость отменена. Уточните назначение платежа.",
               );
-            const receipt = await tx.financeReceipt.create({
-              data: {
-                transferId: transfer.id,
-                bankReference: c.bankReference,
-                amountTiyn: transfer.amountTiyn,
-                actorId: actor.id,
-              },
-            });
-            await tx.financeCredit.create({
-              data: {
-                teacherId,
-                receiptId: receipt.id,
-                amountTiyn: receipt.amountTiyn,
-              },
-            });
           } else if (c.reason !== "NOT_CONFIRMED")
             throw new DomainError(400, "Укажите причину отказа.");
-          await tx.financeTransferDecision.create({
-            data: {
-              transferId: transfer.id,
-              decision: c.decision,
-              actorId: actor.id,
-              reason: c.reason,
-            },
-          });
-          await settle(tx, teacherId);
-          resultId = transfer.id;
+          // The application only REQUESTS the decision (migration 202611130001). The
+          // receipt, the credit, the decision and the settlement are written by the
+          // trusted path after the administrator confirms the snapshot with TOTP.
+          resultId = await tx.$queryRaw<{ id: string }[]>`
+              SELECT synyp_admin.request_transfer_review(${transfer.id}, ${c.decision}::"FinanceDecision", ${c.reason}, ${c.decision === "APPROVED" ? c.bankReference : ""}, ${actor.id}) AS "id"`
+            .then((rows) => rows[0]!.id)
+            .catch((error: unknown) => {
+              if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2010"
+              )
+                throw conflict(
+                  /Bank reference already used/.test(
+                    JSON.stringify(error.meta ?? {}),
+                  )
+                    ? "Этот идентификатор банковского поступления уже использован."
+                    : "Перевод уже рассмотрен или изменился.",
+                );
+              throw error;
+            });
         } else {
           const s = await tx.financeStatement.findUniqueOrThrow({
             where: { id: c.statementId },
@@ -936,6 +901,13 @@ export async function financeData(headers: Headers, teacherId?: string) {
             SELECT event_id, decision::text AS decision FROM synyp_admin.pending_review_events(${id})`
         ).map((r) => [r.event_id, r.decision as "APPROVED" | "REJECTED"]),
       );
+      // Reported transfers whose decision was requested and waits for the trusted path.
+      const pendingTransfers = new Map(
+        (
+          await tx.$queryRaw<{ transfer_id: string; decision: string }[]>`
+            SELECT transfer_id, decision::text AS decision FROM synyp_admin.pending_transfer_events(${id})`
+        ).map((r) => [r.transfer_id, r.decision as "APPROVED" | "REJECTED"]),
+      );
       const statements = await tx.financeStatement.findMany({
         where: { teacherId: id },
         // Explicit order for every relation: PostgreSQL guarantees none otherwise,
@@ -989,6 +961,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
         role: user.role,
         events: calc.events,
         pendingReviews,
+        pendingTransfers,
         lessons: calc.lessons,
         terms: calc.terms,
         weeklyEstimates: calc.weeklyEstimates,
