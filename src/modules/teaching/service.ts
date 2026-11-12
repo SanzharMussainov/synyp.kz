@@ -126,6 +126,7 @@ export async function teachingCommand(headers: Headers, input: unknown) {
           400,
           "Контакты и ссылки в названии уровня запрещены.",
         );
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id + ":" + command.name.toLocaleLowerCase("ru").replace(/\s+/g, " ")}))::text`;
       const suggestion = await tx.taxonomySuggestion.upsert({
         where: {
           userId_normalizedName: {

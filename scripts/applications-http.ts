@@ -16,7 +16,7 @@ export async function checkApplicationsHttp(base: string) {
       email,
       emailVerified: true,
       role: "PARENT",
-      phone: "+70000000002",
+      phone: "+77000000002",
     },
   });
   await db.account.create({

@@ -21,3 +21,32 @@ export function StatusBadge({
     </span>
   );
 }
+export function StatusNotice({
+  children,
+  tone = "info",
+  onClose,
+}: {
+  children: ReactNode;
+  tone?: keyof typeof colors;
+  onClose?: () => void;
+}) {
+  return (
+    <div
+      role={tone === "danger" ? "alert" : "status"}
+      aria-live={tone === "danger" ? "assertive" : "polite"}
+      className={`my-4 flex items-start justify-between gap-4 rounded-xl border p-4 text-sm ${colors[tone]}`}
+    >
+      <div className="min-w-0 break-words">{children}</div>
+      {onClose && (
+        <button
+          type="button"
+          aria-label="Закрыть сообщение"
+          className="shrink-0 rounded px-2 font-semibold focus-visible:outline-2"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}

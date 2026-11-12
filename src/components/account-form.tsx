@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { phoneSchema, formatPhone } from "@/modules/auth/phone";
 export function AccountForm({
   user,
 }: {
@@ -38,8 +39,13 @@ export function AccountForm({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const phone = phoneSchema.safeParse(data.get("phone"));
+    if (!phone.success) {
+      setMessage(phone.error.issues[0]!.message);
+      return;
+    }
     void post("profile", {
-      phone: data.get("phone"),
+      phone: phone.data,
       city: data.get("city"),
       ...(user.role === "TEACHER"
         ? { displayName: data.get("displayName") }
@@ -69,9 +75,18 @@ export function AccountForm({
             className={input}
             name="phone"
             type="tel"
-            placeholder="+7 700 000 00 00"
+            placeholder="77000000095 или +7 7000000095"
             defaultValue={user.phone || ""}
-            maxLength={30}
+            maxLength={50}
+            onBlur={(e) => {
+              const parsed = phoneSchema.safeParse(e.currentTarget.value);
+              e.currentTarget.setCustomValidity(
+                parsed.success ? "" : parsed.error.issues[0]!.message,
+              );
+              if (parsed.success)
+                e.currentTarget.value = formatPhone(parsed.data);
+            }}
+            onInput={(e) => e.currentTarget.setCustomValidity("")}
           />
         </label>
         <label className="block">

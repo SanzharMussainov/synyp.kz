@@ -4,6 +4,7 @@ import { settings } from "@/modules/auth/settings";
 import { requireUser } from "@/modules/auth/service";
 import { limit } from "@/modules/auth/rate-limit";
 import { teachingCommand } from "./service";
+import { groupFieldErrors } from "./validation";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -54,8 +55,7 @@ export async function handleTeaching(request: Request) {
     if (error instanceof ZodError)
       return json(
         {
-          message:
-            "Проверьте поля: название от 5 символов, описание от 40, цену, даты и непересекающееся расписание. Неизвестные поля запрещены.",
+          message: groupFieldErrors(error.issues),
         },
         400,
       );

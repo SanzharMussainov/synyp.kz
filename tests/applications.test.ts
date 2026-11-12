@@ -82,7 +82,7 @@ beforeEach(async () => {
       data: {
         name: "Synthetic adult",
         email,
-        phone: "+70000000001",
+        phone: "+77000000001",
         emailVerified: true,
         role,
         ...(role === "TEACHER"

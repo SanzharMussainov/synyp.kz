@@ -108,7 +108,7 @@ beforeEach(async () => {
       data: {
         email,
         name: "Synthetic adult",
-        phone: "+70000000001",
+        phone: "+77000000001",
         emailVerified: true,
         role,
       },
@@ -868,7 +868,7 @@ it("WEEK-CONSOLIDATED: пять связей в двух группах, 36 000 
         data: {
           email: "weekly-" + i + "@example.test",
           name: "Synthetic parent",
-          phone: "+70000000001",
+          phone: "+77000000001",
           emailVerified: true,
           role: "PARENT",
         },
@@ -1202,7 +1202,7 @@ async function newAdmin(email: string, mfa = true) {
     data: {
       email,
       name: "Synthetic adult",
-      phone: "+70000000002",
+      phone: "+77000000002",
       emailVerified: true,
       role: "ADMIN",
     },

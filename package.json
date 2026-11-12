@@ -50,6 +50,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "18.0.9",
+    "libphonenumber-js": "1.13.16",
     "lucide-react": "^0.468.0",
     "next": "16.4.3",
     "nodemailer": "10.3.1",

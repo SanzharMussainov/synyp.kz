@@ -6,6 +6,7 @@ import { DomainError } from "@/modules/auth/errors";
 import { GroupEditor, GroupActions } from "@/components/teaching/forms";
 import { stateText, flagText } from "@/modules/teaching/presentation";
 import type { GroupInput } from "@/modules/teaching/validation";
+import { StatusNotice } from "@/components/ui/status-badge";
 export default async function Page({
   params,
 }: {
@@ -54,6 +55,15 @@ export default async function Page({
         Группа: {stateText[g.status]} · Редакция:{" "}
         {stateText[r?.status || "DRAFT"]}
       </p>
+      {r?.status === "PENDING_REVIEW" && (
+        <StatusNotice tone="pending">
+          На проверке. Группа отправлена на проверку. После одобрения она
+          появится в каталоге
+          {g.publishedRevisionId
+            ? ". Пока доступна предыдущая одобренная версия."
+            : "."}
+        </StatusNotice>
+      )}
       {r?.status === "REJECTED" && (
         <p className="my-4 rounded-xl bg-rose-50 p-4 text-rose-900">
           Нужны исправления:{" "}

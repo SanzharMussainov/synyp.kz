@@ -2,15 +2,18 @@
 import { SubjectSelect } from "./subject-select";
 import { CatalogSelect } from "@/components/ui/catalog-select";
 import { useState, useRef, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import type { GroupInput } from "@/modules/teaching/validation";
+import { groupSchema, groupFieldErrors } from "@/modules/teaching/validation";
+import { useTeachingNotice } from "./notifications";
 const field =
   "mt-2 block w-full rounded-xl border bg-white px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
 function useCommand() {
-  const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
+  const path = usePathname();
+  const notify = useTeachingNotice();
   const sending = useRef(false);
   async function send(
     body: {
@@ -25,7 +28,6 @@ function useCommand() {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
-    setMessage("");
     try {
       let response = await fetch("/api/teaching", {
         method: "POST",
@@ -33,6 +35,7 @@ function useCommand() {
         body: JSON.stringify(body),
       });
       let result = await response.json();
+      const savedId = response.ok ? result.id : undefined;
       if (response.ok && publish) {
         response = await fetch("/api/teaching", {
           method: "POST",
@@ -56,19 +59,27 @@ function useCommand() {
             : submitted.message,
         };
       }
-      setMessage(result.message);
+      notify({
+        path: create && savedId ? `/teacher/groups/${savedId}` : path,
+        message: result.message,
+        error: !response.ok,
+      });
       if (response.ok) {
         if (create) router.push(`/teacher/groups/${result.id}`);
         router.refresh();
       }
     } catch {
-      setMessage("Не удалось связаться с сервером. Проверьте соединение.");
+      notify({
+        path,
+        message: "Не удалось связаться с сервером. Проверьте соединение.",
+        error: true,
+      });
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
-  return { busy, message, send };
+  return { busy, send };
 }
 type Options = {
   subjects: { id: string; name: string; category?: { name: string } }[];
@@ -102,7 +113,9 @@ export function GroupEditor({
   options: Options;
   pendingReview?: boolean;
 }) {
-  const { busy, message, send } = useCommand();
+  const { busy, send } = useCommand();
+  const notify = useTeachingNotice();
+  const path = usePathname();
   const [format, setFormat] = useState(initial?.format || "ONLINE");
   const [subjectId, setSubjectId] = useState(initial?.subjectId || "");
   const [examId, setExamId] = useState(initial?.examId || "");
@@ -160,6 +173,15 @@ export function GroupEditor({
       capacity: Number(f.get("capacity")),
       schedule: slots,
     };
+    const parsed = groupSchema.safeParse(data);
+    if (!parsed.success) {
+      notify({
+        path,
+        message: groupFieldErrors(parsed.error.issues),
+        error: true,
+      });
+      return;
+    }
     await send(
       id ? { action: "save", id, version, data } : { action: "create", data },
       !id,
@@ -529,9 +551,6 @@ export function GroupEditor({
           </p>
         )}
       </fieldset>
-      <p role="status" className="text-sm">
-        {message}
-      </p>
     </form>
   );
 }
@@ -547,7 +566,7 @@ export function GroupActions({
   hasDraft: boolean;
   seats: number;
 }) {
-  const { busy, message, send } = useCommand();
+  const { busy, send } = useCommand();
   const [archive, setArchive] = useState(false);
   return (
     <section className="my-6 rounded-2xl border bg-white p-5">
@@ -630,9 +649,6 @@ export function GroupActions({
           </Button>
         </form>
       )}
-      <p role="status" className="mt-4 text-sm">
-        {message}
-      </p>
     </section>
   );
 }
@@ -647,7 +663,7 @@ export function PublicProfileEditor({
   biography: string;
   hasDraft: boolean;
 }) {
-  const { busy, message, send } = useCommand();
+  const { busy, send } = useCommand();
   return (
     <section className="my-10 rounded-2xl border bg-white p-6">
       <h2 className="text-2xl font-semibold">Публичный профиль</h2>
@@ -706,9 +722,6 @@ export function PublicProfileEditor({
           Отправить сохранённый профиль на проверку
         </Button>
       )}
-      <p role="status" className="mt-3 text-sm">
-        {message}
-      </p>
     </section>
   );
 }

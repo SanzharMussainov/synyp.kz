@@ -112,7 +112,7 @@ export async function createCatalogFixture() {
         data: {
           name: "SYNTHETIC_PRIVATE_NAME",
           email: "catalog-fixture@example.test",
-          phone: "+70000000000",
+          phone: "+77000000000",
           role: "TEACHER",
           emailVerified: true,
           teacherProfile: {

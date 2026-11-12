@@ -222,7 +222,7 @@ it("ADMIN-PRIV-04 учётные данные и личность ADMIN неиз
       expect(await code(c, sql, [...params])).toBe("42501");
     // The administrator's own profile fields remain editable.
     expect(
-      await code(c, `UPDATE "User" SET "phone"='+70000000009' WHERE "id"=$1`, [
+      await code(c, `UPDATE "User" SET "phone"='+77000000009' WHERE "id"=$1`, [
         id,
       ]),
     ).toBe("ok");

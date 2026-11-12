@@ -2,6 +2,7 @@ import Link from "next/link";
 import { forbidden } from "next/navigation";
 import { pageUser } from "@/modules/auth/page-user";
 import type { Metadata } from "next";
+import { TeachingNotifications } from "@/components/teaching/notifications";
 export const metadata: Metadata = {
   title: "Кабинет преподавателя",
   robots: { index: false, follow: false },
@@ -35,7 +36,7 @@ export default async function Layout({
           </Link>
         </p>
       )}
-      {children}
+      <TeachingNotifications>{children}</TeachingNotifications>
     </div>
   );
 }

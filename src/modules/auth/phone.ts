@@ -1,17 +1,37 @@
 import { z } from "zod";
-export const phoneSchema = z
-  .string()
-  .trim()
-  .max(30)
-  .regex(
-    /^[+\d ()-]*$/,
-    "Укажите номер в международном формате, например +7 700 000 00 00.",
-  )
-  .transform((value) => value.replace(/[ ()-]/g, ""))
-  .refine(
-    (value) => value === "" || /^\+[1-9]\d{7,14}$/.test(value),
-    "Укажите полный номер с кодом страны, например +7 700 000 00 00.",
-  );
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+const message =
+  "Укажите полный телефон: 77000000095, 87000000095 или международный номер с +.";
+/** E.164; implicit country/trunk prefix is accepted only for a verified KZ number. */
+export function normalizePhone(input: string): string | null {
+  const text = input.trim();
+  if (!text) return "";
+  if (text.length > 50 || !/^[+\d ()-]+$/.test(text)) return null;
+  const compact = text.replace(/[ ()-]/g, "");
+  if (compact.startsWith("+")) {
+    const phone = parsePhoneNumberFromString(compact);
+    return phone?.isValid() ? phone.number : null;
+  }
+  if (!/^[78]\d{10}$/.test(compact)) return null;
+  const phone = parsePhoneNumberFromString("+7" + compact.slice(1));
+  return phone?.isValid() && phone.country === "KZ" ? phone.number : null;
+}
+export function formatPhone(input: string): string {
+  const normalized = normalizePhone(input);
+  if (!normalized) return input;
+  const phone = parsePhoneNumberFromString(normalized)!;
+  return phone.country === "KZ"
+    ? "+7 " + normalized.slice(2)
+    : phone.formatInternational();
+}
+export const phoneSchema = z.string().transform((value, ctx) => {
+  const phone = normalizePhone(value);
+  if (phone === null) {
+    ctx.addIssue({ code: "custom", message });
+    return z.NEVER;
+  }
+  return phone;
+});
 export function hasContactPhone(value: string | null | undefined) {
   const parsed = phoneSchema.safeParse(value ?? "");
   return parsed.success && parsed.data !== "";

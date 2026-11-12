@@ -96,6 +96,39 @@ export const groupSchema = z
       });
   });
 export type GroupInput = z.input<typeof groupSchema>;
+export function groupFieldErrors(issues: { path: PropertyKey[] }[]) {
+  const names: Record<string, string> = {
+    title: "название (5–120 символов)",
+    description: "описание (40–8000 символов)",
+    subjectId: "предмет",
+    levelId: "класс или уровень",
+    examId: "экзамен",
+    examComponentId: "раздел экзамена",
+    format: "формат",
+    cityId: "город",
+    venue: "место занятий",
+    teachingLanguage: "язык преподавания",
+    timezone: "часовой пояс",
+    startDate: "дата начала",
+    lessonPrice: "цена занятия больше нуля",
+    monthlyPrice: "стоимость в месяц",
+    capacity: "вместимость (1–1000)",
+    schedule: "расписание: время окончания позже начала, без пересечений",
+  };
+  return (
+    "Проверьте поля: " +
+    [
+      ...new Set(
+        issues.map(
+          (issue) =>
+            names[String(issue.path.find((p) => p !== "data"))] ||
+            "данные формы",
+        ),
+      ),
+    ].join("; ") +
+    "."
+  );
+}
 export const profileSchema = z
   .object({
     displayName: z.string().trim().min(2).max(100),

@@ -43,7 +43,7 @@ async function page(path: string, status = 200) {
   const html = await res.text();
   for (const secret of [
     "catalog-fixture@example.test",
-    "+70000000000",
+    "+77000000000",
     "SYNTHETIC_PRIVATE_NAME",
     "SYNTHETIC_UNREVIEWED_NAME",
     "encryptedPayload",

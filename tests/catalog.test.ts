@@ -153,7 +153,7 @@ describe("Публичный каталог — PostgreSQL", () => {
     );
     for (const secret of [
       "catalog-fixture@example.test",
-      "+70000000000",
+      "+77000000000",
       "SYNTHETIC_PRIVATE_NAME",
       "SYNTHETIC_UNREVIEWED_NAME",
       "UNREVIEWED_SECRET_TITLE",
