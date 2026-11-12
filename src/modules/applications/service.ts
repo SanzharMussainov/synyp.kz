@@ -370,6 +370,7 @@ export async function applicationList(
       skip: (page - 1) * 20,
       select: {
         id: true,
+        relationshipId: true,
         status: true,
         createdAt: true,
         revision: { select: { title: true, startDate: true } },

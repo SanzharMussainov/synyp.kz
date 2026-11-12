@@ -311,9 +311,23 @@ export async function adminData(
         include: {
           revisions: {
             where: { status: "PENDING_REVIEW" },
-            include: { subject: true, city: true, level: true, schedule: true },
+            include: {
+              subject: true,
+              city: true,
+              level: true,
+              exam: true,
+              schedule: true,
+            },
           },
-          publishedRevision: { include: { schedule: true } },
+          publishedRevision: {
+            include: {
+              subject: true,
+              city: true,
+              level: true,
+              exam: true,
+              schedule: true,
+            },
+          },
           teacher: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: "asc" },

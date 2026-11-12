@@ -19,6 +19,8 @@ import {
 } from "@/modules/catalog/presentation";
 import { ApplicationActions, PlannedLessonForm } from "./forms";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { financeData } from "@/modules/finance/service";
+import { money } from "@/modules/finance/calculation";
 type Role = "PARENT" | "TEACHER";
 export async function ApplicationsList({
   role,
@@ -35,6 +37,10 @@ export async function ApplicationsList({
     ? query.filter!
     : "all";
   const result = await applicationList(await headers(), page, filter);
+  const financial =
+    role === "TEACHER" && result.items.length
+      ? await financeData(await headers())
+      : null;
   if (page > 1 && !result.items.length) notFound();
   const path =
     role === "PARENT" ? "/parent/applications" : "/teacher/applications";
@@ -99,6 +105,59 @@ export async function ApplicationsList({
                 ? ` · ${enrollmentStatus[a.enrollment.status]}`
                 : ""}
             </StatusBadge>
+            {financial?.kind === "finance" && (
+              <div className="mt-3 space-y-2 text-sm">
+                <p>
+                  Оплата занятий:{" "}
+                  {financial.events.some(
+                    (event) =>
+                      event.relationshipId === a.relationshipId &&
+                      event.kind === "PAYMENT" &&
+                      event.review?.decision === "APPROVED",
+                  )
+                    ? "есть подтверждённые оплаты"
+                    : financial.events.some(
+                          (event) =>
+                            event.relationshipId === a.relationshipId &&
+                            event.kind === "PAYMENT" &&
+                            !event.review,
+                        )
+                      ? "сведения ожидают проверки"
+                      : "пока не отмечена"}
+                  .
+                </p>
+                <p>
+                  Комиссия Synyp:{" "}
+                  {financial.weeklyEstimates.has(a.relationshipId) ? (
+                    <>
+                      предварительно{" "}
+                      {money(
+                        financial.weeklyEstimates.get(a.relationshipId)!
+                          .preliminary,
+                      )}
+                      , подтверждено{" "}
+                      {money(
+                        financial.weeklyEstimates.get(a.relationshipId)!
+                          .confirmed,
+                      )}
+                    </>
+                  ) : financial.terms.find(
+                      (term) => term.id === a.relationshipId,
+                    )?.tariff === "LEGACY_THREE_MONTH_PERCENT" ? (
+                    "исторический тариф — подробности в платежах Synyp"
+                  ) : (
+                    "расчёт появится после проведённых и оплаченных занятий"
+                  )}
+                  .
+                </p>
+                <Link
+                  className="text-primary underline"
+                  href="/teacher/finance"
+                >
+                  Посмотреть занятия и общий счёт Synyp
+                </Link>
+              </div>
+            )}
             <Link
               className="mt-4 inline-block text-sm text-primary underline"
               href={`${path}/${a.id}`}

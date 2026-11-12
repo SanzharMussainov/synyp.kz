@@ -59,6 +59,105 @@ export default async function Page({
                     "не найдены; ручная проверка обязательна"}
                 </p>
                 {g.publishedRevision && (
+                  <section className="my-5 rounded-xl bg-muted p-4">
+                    <h4 className="font-semibold">
+                      Изменения опубликованной группы
+                    </h4>
+                    <dl className="mt-3 space-y-3 text-sm">
+                      {[
+                        ["Название", g.publishedRevision.title, r.title],
+                        [
+                          "Описание",
+                          g.publishedRevision.description,
+                          r.description,
+                        ],
+                        [
+                          "Предмет",
+                          g.publishedRevision.subject.name,
+                          r.subject.name,
+                        ],
+                        [
+                          "Уровень",
+                          g.publishedRevision.level?.name || "Любой",
+                          r.level?.name || "Любой",
+                        ],
+                        [
+                          "Экзамен",
+                          g.publishedRevision.exam?.name || "Не указан",
+                          r.exam?.name || "Не указан",
+                        ],
+                        [
+                          "Цена в месяц",
+                          priceText(g.publishedRevision.monthlyPriceTiyn),
+                          priceText(r.monthlyPriceTiyn),
+                        ],
+                        [
+                          "Цена занятия",
+                          g.publishedRevision.lessonPriceTiyn === null
+                            ? "Не указана"
+                            : priceText(g.publishedRevision.lessonPriceTiyn),
+                          r.lessonPriceTiyn === null
+                            ? "Не указана"
+                            : priceText(r.lessonPriceTiyn),
+                        ],
+                        [
+                          "Вместимость",
+                          String(g.capacity),
+                          String(r.proposedCapacity ?? g.capacity),
+                        ],
+                        [
+                          "Расписание",
+                          scheduleText(g.publishedRevision.schedule),
+                          scheduleText(r.schedule),
+                        ],
+                        ["Формат", g.publishedRevision.format, r.format],
+                        [
+                          "Город",
+                          g.publishedRevision.city?.name || "Не указан",
+                          r.city?.name || "Не указан",
+                        ],
+                        [
+                          "Место",
+                          g.publishedRevision.venue || "Не указано",
+                          r.venue || "Не указано",
+                        ],
+                        [
+                          "Язык",
+                          g.publishedRevision.teachingLanguage,
+                          r.teachingLanguage,
+                        ],
+                        [
+                          "Часовой пояс",
+                          g.publishedRevision.timezone,
+                          r.timezone,
+                        ],
+                        [
+                          "Начало занятий",
+                          g.publishedRevision.startDate
+                            .toISOString()
+                            .slice(0, 10),
+                          r.startDate.toISOString().slice(0, 10),
+                        ],
+                      ]
+                        .filter(([, before, after]) => before !== after)
+                        .map(([label, before, after]) => (
+                          <div
+                            key={label}
+                            className="break-words border-t pt-3"
+                          >
+                            <dt className="font-semibold">{label}</dt>
+                            <dd className="mt-1 whitespace-pre-wrap">
+                              Было: {before}
+                            </dd>
+                            <dd className="mt-1 whitespace-pre-wrap">
+                              Стало: {after}
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </section>
+                )}
+                {g.publishedRevision && (
                   <details className="my-4">
                     <summary>Действующая опубликованная редакция</summary>
                     <p>{g.publishedRevision.title}</p>

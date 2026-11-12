@@ -692,6 +692,40 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
     page.getByRole("button", { name: "Приостановить набор" }),
   ).toBeVisible();
   expect((await page.request.get(`/groups/${liveSlug}`)).status()).toBe(200);
+  await page
+    .getByRole("link", { name: "Изменить группу", exact: true })
+    .click();
+  const originalRevision = (
+    await db.group.findUniqueOrThrow({ where: { id: liveId } })
+  ).publishedRevisionId;
+  const updatedDescription =
+    "Обновлённая программа для проверки новой редакции опубликованной группы и согласования изменений преподавателя.";
+  await page.locator('textarea[name="description"]').fill(updatedDescription);
+  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
+    200,
+  );
+  expect(
+    (await db.group.findUniqueOrThrow({ where: { id: liveId } }))
+      .publishedRevisionId,
+  ).toBe(originalRevision);
+  expect(
+    await (await page.request.get(`/groups/${liveSlug}`)).text(),
+  ).not.toContain(updatedDescription);
+  await login(page, adminEmail);
+  await page.goto("/admin?section=groups");
+  await expect(
+    page.getByRole("heading", { name: "Изменения опубликованной группы" }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText("Было:");
+  await expect(page.locator("main")).toContainText("Стало:");
+  await adminAction(page, "Одобрить группу");
+  expect(
+    (await db.group.findUniqueOrThrow({ where: { id: liveId } }))
+      .publishedRevisionId,
+  ).not.toBe(originalRevision);
+  expect(
+    await (await page.request.get(`/groups/${liveSlug}`)).text(),
+  ).toContain(updatedDescription);
 });
 test("SEO03 real UI-approved publication appears in sitemap", async ({
   page,
