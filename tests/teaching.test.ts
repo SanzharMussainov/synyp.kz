@@ -354,3 +354,69 @@ it("не публикует группу без контактного теле�
     "DRAFT",
   );
 });
+
+it("exam components: explicit many-to-many, server validation and legacy compatibility", async () => {
+  const { seedTaxonomies } = await import("@/modules/admin/taxonomy-seed");
+  await db.$transaction(seedTaxonomies);
+  const sat = await db.examType.findUniqueOrThrow({ where: { slug: "sat" } });
+  const ielts = await db.examType.findUniqueOrThrow({
+    where: { slug: "ielts" },
+  });
+  const math = await db.examComponent.findUniqueOrThrow({
+    where: { slug: "math" },
+  });
+  const speaking = await db.examComponent.findUniqueOrThrow({
+    where: { slug: "speaking" },
+  });
+  const created = await command({
+    action: "create",
+    data: { ...input, examId: sat.id, examComponentId: math.id },
+  });
+  expect(
+    (
+      await db.groupRevision.findFirstOrThrow({
+        where: { groupId: created.id },
+      })
+    ).examComponentId,
+  ).toBe(math.id);
+  await expect(
+    command({
+      action: "create",
+      data: { ...input, examId: sat.id, examComponentId: speaking.id },
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(
+    groupSchema.safeParse({ ...input, examComponentId: math.id }).success,
+  ).toBe(false);
+  await expect(
+    command({
+      action: "create",
+      data: { ...input, examId: ielts.id, examComponentId: speaking.id },
+    }),
+  ).resolves.toHaveProperty("id");
+  const old = await command({ action: "create", data: input });
+  expect(
+    (await db.groupRevision.findFirstOrThrow({ where: { groupId: old.id } }))
+      .examComponentId,
+  ).toBeNull();
+  const before = await db.examComponent.count();
+  await db.$transaction(seedTaxonomies);
+  expect(await db.examComponent.count()).toBe(before);
+});
+
+it("level suggestions are deduplicated and do not modify the public dictionary", async () => {
+  const before = await db.educationLevel.count();
+  const [a, b] = await Promise.all([
+    command({ action: "suggest-level", name: "Разговорный клуб C2" }),
+    command({ action: "suggest-level", name: "Разговорный клуб C2" }),
+  ]);
+  expect(a.id).toBe(b.id);
+  expect(await db.educationLevel.count()).toBe(before);
+  expect(
+    (await db.taxonomySuggestion.findUniqueOrThrow({ where: { id: a.id } }))
+      .status,
+  ).toBe("PENDING");
+  await expect(
+    teachingCommand(parent, { action: "suggest-level", name: "Чужой уровень" }),
+  ).rejects.toMatchObject({ status: 403 });
+});

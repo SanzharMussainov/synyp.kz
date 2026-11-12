@@ -41,3 +41,6 @@ GRANT EXECUTE ON FUNCTION synyp_admin.verify_mfa(text,text), synyp_admin.mfa_sta
 -- (ops/postgres/finance-admin-grants.sql, scripts/finance-admin.ts).
 GRANT SELECT ON "TuitionReview" TO synyp_runtime;
 GRANT EXECUTE ON FUNCTION synyp_admin.request_review(text,"FinanceDecision",text,text), synyp_admin.pending_review_events(text) TO synyp_runtime;
+
+-- Non-financial reference data and moderated level suggestions (migration 20).
+GRANT SELECT, INSERT, UPDATE ON "ExamComponent","ExamComponentLink","TaxonomySuggestion" TO synyp_runtime;

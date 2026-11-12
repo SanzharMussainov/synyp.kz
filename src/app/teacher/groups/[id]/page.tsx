@@ -28,6 +28,7 @@ export default async function Page({
         subjectId: r.subjectId,
         levelId: r.levelId || "",
         examId: r.examId || "",
+        examComponentId: r.examComponentId || "",
         format: r.format,
         cityId: r.cityId || "",
         venue: r.venue || "",

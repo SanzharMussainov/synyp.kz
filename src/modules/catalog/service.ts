@@ -21,6 +21,8 @@ export type PublicGroup = {
   levelName: string | null;
   examSlug: string | null;
   examName: string | null;
+  examComponentName?: string | null;
+  examSpecification?: string | null;
   format: "ONLINE" | "OFFLINE";
   citySlug: string | null;
   cityName: string | null;
@@ -63,6 +65,7 @@ export function publicCte(realOnly = false) {
   SELECT g."id", g."slug", r."id" AS "revisionId", r."title", r."description",
     s."slug" AS "subjectSlug", s."name" AS "subjectName", c."slug" AS "categorySlug", c."name" AS "categoryName",
     l."slug" AS "levelSlug", l."name" AS "levelName", e."slug" AS "examSlug", e."name" AS "examName",
+    ec."name" AS "examComponentName", el."specification" AS "examSpecification",
     r."format", city."slug" AS "citySlug", city."name" AS "cityName", r."venue", r."teachingLanguage",
     r."timezone", r."startDate", r."monthlyPriceTiyn", r."lessonPriceTiyn", g."capacity",
     GREATEST(g."capacity" - g."externallyOccupiedSeats" - (
@@ -80,6 +83,8 @@ export function publicCte(realOnly = false) {
     JOIN "TeacherProfileRevision" t ON t."id" = p."publishedRevisionId" AND t."profileId" = p."userId"
     JOIN "Subject" s ON s."id" = r."subjectId" JOIN "Category" c ON c."id" = s."categoryId"
     LEFT JOIN "EducationLevel" l ON l."id" = r."levelId" LEFT JOIN "ExamType" e ON e."id" = r."examId"
+    LEFT JOIN "ExamComponent" ec ON ec."id" = r."examComponentId"
+    LEFT JOIN "ExamComponentLink" el ON el."examId" = r."examId" AND el."componentId" = r."examComponentId"
     LEFT JOIN "City" city ON city."id" = r."cityId"
   WHERE g."status" = 'PUBLISHED' AND g."slug" IS NOT NULL AND g."publishedAt" IS NOT NULL
     AND g."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND p."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
@@ -109,7 +114,7 @@ function conditions(f: CatalogFilters, scope: Scope) {
   if (f.q) {
     const pattern = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
     parts.push(
-      Prisma.sql`("title" ILIKE ${pattern} OR "description" ILIKE ${pattern} OR "subjectName" ILIKE ${pattern} OR "teacherName" ILIKE ${pattern})`,
+      Prisma.sql`("title" ILIKE ${pattern} OR "description" ILIKE ${pattern} OR "subjectName" ILIKE ${pattern} OR "teacherName" ILIKE ${pattern} OR "examName" ILIKE ${pattern} OR "examComponentName" ILIKE ${pattern})`,
     );
   }
   if (f.minPrice)
@@ -150,6 +155,10 @@ function safeGroup(row: PublicGroup): PublicGroup {
     levelName: row.levelName && publicText(row.levelName),
     examSlug: row.examSlug,
     examName: row.examName && publicText(row.examName),
+    examComponentName:
+      row.examComponentName && publicText(row.examComponentName),
+    examSpecification:
+      row.examSpecification && publicText(row.examSpecification),
     format: row.format,
     citySlug: row.citySlug,
     cityName: row.cityName && publicText(row.cityName),

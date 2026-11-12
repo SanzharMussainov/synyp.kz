@@ -205,6 +205,33 @@ export async function adminCommand(headers: Headers, input: unknown) {
             data: { status: c.status },
           });
           targetId = r.id;
+        } else if (c.action === "level-suggestion") {
+          await tx.$queryRaw`SELECT "id" FROM "TaxonomySuggestion" WHERE "id"=${c.id} FOR UPDATE`;
+          const suggestion = await tx.taxonomySuggestion.findUnique({
+            where: { id: c.id },
+          });
+          if (!suggestion || suggestion.status !== "PENDING") throw conflict();
+          if (c.decision === "approve") {
+            // Serialize approvals with identical names, including concurrent requests.
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${suggestion.normalizedName}))::text`;
+            if (contactFlags(suggestion.name).length)
+              throw new DomainError(400, "Контакты в справочниках запрещены.");
+            const existing = await tx.educationLevel.findFirst({
+              where: { name: { equals: suggestion.name, mode: "insensitive" } },
+            });
+            if (!existing)
+              await tx.educationLevel.create({
+                data: { name: suggestion.name, slug: `level-${randomUUID()}` },
+              });
+          }
+          await tx.taxonomySuggestion.update({
+            where: { id: c.id },
+            data: {
+              status: c.decision === "approve" ? "APPROVED" : "REJECTED",
+              decidedAt: new Date(),
+            },
+          });
+          targetId = c.id;
         } else if (c.action === "seed-taxonomies") {
           await seedTaxonomies(tx);
         } else {
@@ -406,5 +433,10 @@ export async function adminData(
     cities: await db.city.findMany({ orderBy: { name: "asc" } }),
     levels: await db.educationLevel.findMany({ orderBy: { name: "asc" } }),
     exams: await db.examType.findMany({ orderBy: { name: "asc" } }),
+    suggestions: await db.taxonomySuggestion.findMany({
+      where: { status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+    }),
   };
 }

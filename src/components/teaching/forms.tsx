@@ -1,5 +1,6 @@
 "use client";
 import { SubjectSelect } from "./subject-select";
+import { CatalogSelect } from "@/components/ui/catalog-select";
 import { useState, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,13 @@ type Options = {
   levels: { id: string; name: string }[];
   exams: { id: string; name: string }[];
   cities: { id: string; name: string }[];
+  components?: {
+    id: string;
+    name: string;
+    subjectId: string | null;
+    examId: string;
+    specification: string;
+  }[];
 };
 const clock = (n: number) =>
   `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -96,6 +104,37 @@ export function GroupEditor({
 }) {
   const { busy, message, send } = useCommand();
   const [format, setFormat] = useState(initial?.format || "ONLINE");
+  const [subjectId, setSubjectId] = useState(initial?.subjectId || "");
+  const [examId, setExamId] = useState(initial?.examId || "");
+  const [componentId, setComponentId] = useState(
+    initial?.examComponentId || "",
+  );
+  const [suggestion, setSuggestion] = useState("");
+  const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const components = (options.components || []).filter(
+    (c) => c.examId === examId,
+  );
+  async function suggestLevel() {
+    setSuggesting(true);
+    try {
+      const r = await fetch("/api/teaching", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "suggest-level", name: suggestion }),
+      });
+      const body = await r.json();
+      setSuggestionMessage(
+        r.ok
+          ? "Предложение передано администратору. После одобрения уровень появится в списке."
+          : body.message,
+      );
+    } catch {
+      setSuggestionMessage("Нет связи с сервером.");
+    } finally {
+      setSuggesting(false);
+    }
+  }
   const [slots, setSlots] = useState(
     initial?.schedule || [{ weekday: 1, startMinute: 1080, endMinute: 1140 }],
   );
@@ -109,6 +148,7 @@ export function GroupEditor({
       subjectId: text("subjectId"),
       levelId: text("levelId"),
       examId: text("examId"),
+      examComponentId: text("examComponentId"),
       format,
       cityId: format === "ONLINE" ? "" : text("cityId"),
       venue: format === "ONLINE" ? "" : text("venue"),
@@ -191,15 +231,44 @@ export function GroupEditor({
         <div className="grid gap-5 sm:grid-cols-2">
           <SubjectSelect
             items={options.subjects}
-            initial={initial?.subjectId}
+            value={subjectId}
+            onChange={setSubjectId}
           />
-          {select(
-            "levelId",
-            "Класс или уровень",
-            options.levels,
-            initial?.levelId,
+          <CatalogSelect
+            name="levelId"
+            label="Класс или уровень"
+            items={options.levels}
+            initial={initial?.levelId}
+          />
+          <CatalogSelect
+            name="examId"
+            label="Экзамен"
+            items={options.exams}
+            value={examId}
+            onChange={(value) => {
+              setExamId(value);
+              setComponentId("");
+            }}
+          />
+          {!!components.length && (
+            <div>
+              <CatalogSelect
+                name="examComponentId"
+                label="Раздел экзамена"
+                value={componentId}
+                items={components}
+                onChange={(value) => {
+                  setComponentId(value);
+                  const component = components.find((c) => c.id === value);
+                  if (component?.subjectId) setSubjectId(component.subjectId);
+                }}
+              />
+              <p className="mt-2 text-sm text-muted-foreground">
+                {components.find((c) => c.id === componentId)?.specification ||
+                  "Выберите раздел или оставьте весь экзамен. Перечень относится к указанной квалификации."}
+              </p>
+            </div>
           )}
-          {select("examId", "Экзамен", options.exams, initial?.examId)}
           <label className="text-sm font-medium">
             Формат
             <select
@@ -228,6 +297,31 @@ export function GroupEditor({
             </>
           )}
         </div>
+        <details className="rounded-xl border p-4">
+          <summary className="cursor-pointer font-medium">
+            Предложить отсутствующий уровень
+          </summary>
+          <label className="mt-3 block text-sm">
+            Название нового уровня
+            <input
+              className={field}
+              value={suggestion}
+              onChange={(e) => setSuggestion(e.target.value)}
+              maxLength={100}
+            />
+          </label>
+          <Button
+            type="button"
+            className="mt-3"
+            disabled={suggesting || suggestion.trim().length < 2}
+            onClick={suggestLevel}
+          >
+            Предложить уровень
+          </Button>
+          <p role="status" className="mt-2 text-sm">
+            {suggestionMessage}
+          </p>
+        </details>
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="text-sm font-medium">
             Язык преподавания

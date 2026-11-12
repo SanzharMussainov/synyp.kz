@@ -42,6 +42,7 @@ export const groupSchema = z
     subjectId: id,
     levelId: optionalId,
     examId: optionalId,
+    examComponentId: optionalId.optional().transform((v) => v || null),
     format: z.enum(["ONLINE", "OFFLINE"]),
     cityId: optionalId,
     venue: z.string().trim().max(200),
@@ -77,6 +78,12 @@ export const groupSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (v.examComponentId && !v.examId)
+      ctx.addIssue({
+        code: "custom",
+        path: ["examId"],
+        message: "Выберите экзамен для раздела.",
+      });
     if (v.format === "OFFLINE" && !v.cityId)
       ctx.addIssue({
         code: "custom",
@@ -96,6 +103,12 @@ export const profileSchema = z
   })
   .strict();
 export const commandSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("suggest-level"),
+      name: z.string().trim().min(2).max(100),
+    })
+    .strict(),
   z.object({ action: z.literal("create"), data: groupSchema }).strict(),
   z
     .object({

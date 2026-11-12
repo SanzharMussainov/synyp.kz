@@ -26,6 +26,7 @@ enum DeletionStatus {
 }
 
 model User {
+  taxonomySuggestions TaxonomySuggestion[]
   teacherReviews         TeacherContribution[]     @relation("ParentContributions")
   contributionComplaints ContributionComplaint[]
   reviewReminders        ReviewReminder[]
@@ -292,6 +293,7 @@ model Category {
 }
 
 model Subject {
+  examComponents ExamComponent[]
   id          String          @id @default(uuid())
   slug        String          @unique
   name        String
@@ -318,6 +320,7 @@ model EducationLevel {
 }
 
 model ExamType {
+  components ExamComponentLink[]
   id        String          @id @default(uuid())
   slug      String          @unique
   name      String
@@ -341,6 +344,8 @@ model TeacherProfileRevision {
 }
 
 model GroupRevision {
+  examComponentId String?
+  examComponent ExamComponentLink? @relation(fields:[examId,examComponentId],references:[examId,componentId],onDelete:Restrict,onUpdate:NoAction)
   lessonPriceTiyn       BigInt?
   applications          Application[]
   proposedCapacity      Int?
@@ -797,4 +802,36 @@ model LessonConcern {
   reporterId   String
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
   resolvedAt   DateTime?  @db.Timestamptz(3)
+}
+
+model ExamComponent {
+  id String @id @default(uuid())
+  slug String @unique
+  name String
+  subjectId String
+  subject Subject @relation(fields:[subjectId],references:[id],onDelete:Restrict)
+  exams ExamComponentLink[]
+}
+model ExamComponentLink {
+  examId String
+  componentId String
+  exam ExamType @relation(fields:[examId],references:[id],onDelete:Restrict)
+  component ExamComponent @relation(fields:[componentId],references:[id],onDelete:Restrict)
+  sourceUrl String
+  specification String
+  checkedAt DateTime @db.Timestamptz(3)
+  revisions GroupRevision[]
+  @@id([examId,componentId])
+}
+model TaxonomySuggestion {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  name String
+  normalizedName String
+  status String @default("PENDING")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  decidedAt DateTime? @db.Timestamptz(3)
+  @@unique([userId,normalizedName])
+  @@index([status,createdAt])
 }

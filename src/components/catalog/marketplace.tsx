@@ -82,8 +82,9 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
         )}
       </div>
       <p className="mb-2 text-xs text-muted-foreground">
-        {[g.levelName, g.examName].filter(Boolean).join(" · ") ||
-          "Открытый уровень"}
+        {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
+          .filter(Boolean)
+          .join(" · ") || "Открытый уровень"}
       </p>
       <h3 className="text-xl leading-snug font-semibold">
         <Link className="hover:text-primary" href={`/groups/${g.slug}`}>

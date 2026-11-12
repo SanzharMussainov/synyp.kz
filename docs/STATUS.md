@@ -110,3 +110,7 @@ Production не развёрнут и не разрешён. Основная л
 | Исторические | `IMPLEMENTATION_PLAN.md`, `ARCHITECTURE_PHASE_1_DESIGN.md`, `PHASE_1_REPORT.md`, `PHASE_2.md`, `PHASE_2_REPORT.md`, `PHASE_2_5_QA_REPORT.md`, `PHASE_3.md`, `PHASE_3_REPORT.md`, `PHASE_4.md`, `PHASE_4_REPORT.md`, `PHASE_5.md`, `PHASE_5_REPORT.md`, `PHASE_6_REPORT.md`, `PHASE_7_REPORT.md` и `PHASE_7_FINAL_VERIFICATION.md` (процентная модель), `PHASE_8_REPORT.md`, `PHASE_9_REPORT.md`, `POSTGRES_PASSWORD_ROTATION_REPORT.md`, `LOCAL_DATABASE_ROLE_MIGRATION_REPORT.md`, `ONE_WEEK_COMMISSION_MIGRATION_REPORT.md`, `FINAL_WEEKLY_COMMISSION_ACCEPTANCE.md`, `LOCAL_WEEKLY_COMMISSION_CUTOVER_REPORT.md`, `POST_CUTOVER_STABILIZATION_REPORT.md`, `TEACHER_AVATARS_REVIEWS_REPORT.md` |
 
 Каждый исторический и справочный документ помечен строкой в начале файла.
+
+### Навигация и создание групп — этап B (12 ноября)
+
+Миграция 20 `202611120002_exam_components_and_suggestions` применена только к synyp_test: разделы экзаменов, явные связи с квалификациями, nullable-ссылка в редакции группы и модерируемые предложения уровней. Runtime grants новых нефинансовых таблиц добавлены; финансовые grants не менялись. Выбор предмета/уровня/экзамена — общий searchable combobox. Целевые PostgreSQL-тесты: 3 PASS (23 исключены фильтром), typecheck/lint PASS. Подтверждённая ошибка Prisma при чтении void advisory lock исправлена приведением к text. Полная регрессия, browser QA и этап C впереди. Основная БД не затронута.

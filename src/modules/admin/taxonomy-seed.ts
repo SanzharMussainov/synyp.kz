@@ -1,10 +1,11 @@
+import { seedExamComponents } from "./exam-components-seed";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const subjectCatalog = [
   [
     "school",
     "Школьные предметы",
-    "mathematics:Математика|algebra:Алгебра|geometry:Геометрия|physics:Физика|chemistry:Химия|biology:Биология|geography:География|kazakhstan-history:История Казахстана|world-history:Всемирная история|russian:Русский язык|kazakh:Казахский язык|literature:Литература|informatics:Информатика|primary-school:Начальная школа|preschool:Подготовка к школе|astronomy:Астрономия",
+    "mathematics:Математика|algebra:Алгебра|geometry:Геометрия|physics:Физика|chemistry:Химия|biology:Биология|geography:География|kazakhstan-history:История Казахстана|world-history:Всемирная история|russian:Русский язык|kazakh:Казахский язык|literature:Литература|informatics:Информатика|primary-school:Начальная школа|preschool:Подготовка к школе|astronomy:Астрономия|natural-science:Естествознание",
   ],
   [
     "languages",
@@ -14,7 +15,7 @@ export const subjectCatalog = [
   [
     "university",
     "Университет и наука",
-    "higher-math:Высшая математика|calculus:Математический анализ|linear-algebra:Линейная алгебра|discrete-math:Дискретная математика|probability:Теория вероятностей|statistics:Статистика|differential-equations:Дифференциальные уравнения|mechanics:Теоретическая механика|analytical-geometry:Аналитическая геометрия|biochemistry:Биохимия|ecology:Экология|genetics:Генетика",
+    "higher-math:Высшая математика|calculus:Математический анализ|linear-algebra:Линейная алгебра|discrete-math:Дискретная математика|probability:Теория вероятностей|statistics:Статистика|differential-equations:Дифференциальные уравнения|mechanics:Теоретическая механика|analytical-geometry:Аналитическая геометрия|biochemistry:Биохимия|ecology:Экология|genetics:Генетика|critical-thinking:Критическое мышление|problem-solving:Решение задач",
   ],
   [
     "technology",
@@ -125,6 +126,7 @@ export async function seedTaxonomies(tx: Prisma.TransactionClient) {
     else if (existing.name.endsWith(" · демо"))
       await tx.examType.update({ where: { id: existing.id }, data: { name } });
   }
+  await seedExamComponents(tx);
   await tx.city.upsert({
     where: { slug: "almaty" },
     update: {},

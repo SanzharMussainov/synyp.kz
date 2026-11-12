@@ -487,3 +487,46 @@ it("демо-генератор сохраняет расширенный спр
   expect(await db.educationLevel.count()).toBe(levels);
   expect(await db.examType.count()).toBe(exams);
 });
+
+it("moderates level suggestions only through ADMIN with MFA", async () => {
+  const suggestion = await teachingCommand(teacher, {
+    action: "suggest-level",
+    name: "Синтетический уровень C2",
+  });
+  await expect(
+    adminCommand(teacher, {
+      action: "level-suggestion",
+      id: suggestion.id,
+      decision: "approve",
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await adminCommand(admin, {
+    action: "level-suggestion",
+    id: suggestion.id,
+    decision: "approve",
+  });
+  expect(
+    await db.educationLevel.count({
+      where: { name: "Синтетический уровень C2" },
+    }),
+  ).toBe(1);
+  await expect(
+    adminCommand(admin, {
+      action: "level-suggestion",
+      id: suggestion.id,
+      decision: "approve",
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  const rejected = await teachingCommand(teacher, {
+    action: "suggest-level",
+    name: "Отклонённый уровень",
+  });
+  await adminCommand(admin, {
+    action: "level-suggestion",
+    id: rejected.id,
+    decision: "reject",
+  });
+  expect(
+    await db.educationLevel.count({ where: { name: "Отклонённый уровень" } }),
+  ).toBe(0);
+});

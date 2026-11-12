@@ -368,6 +368,33 @@ export default async function Page({
       {data.kind === "taxonomy" && (
         <>
           <h2 className="text-2xl">Справочники</h2>
+          <section aria-label="Предложенные уровни" className="my-5 space-y-3">
+            <h3 className="text-xl">Предложенные уровни</h3>
+            {!data.suggestions.length && <p>Новых предложений нет.</p>}
+            {data.suggestions.map((s) => (
+              <article key={s.id} className="rounded-xl border p-4">
+                <h4>{s.name}</h4>
+                <AdminAction
+                  reasonRequired={false}
+                  label="Одобрить уровень"
+                  body={{
+                    action: "level-suggestion",
+                    id: s.id,
+                    decision: "approve",
+                  }}
+                />
+                <AdminAction
+                  reasonRequired={false}
+                  label="Отклонить уровень"
+                  body={{
+                    action: "level-suggestion",
+                    id: s.id,
+                    decision: "reject",
+                  }}
+                />
+              </article>
+            ))}
+          </section>
           <p className="my-4">
             Начальное заполнение добавляет только отсутствующие значения, не
             меняет существующие. Объявления и пользователи не создаются.

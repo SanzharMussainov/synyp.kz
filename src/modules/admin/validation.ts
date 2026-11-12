@@ -23,6 +23,13 @@ export const kinds = [
 export const commandSchema = z.discriminatedUnion("action", [
   z
     .object({
+      action: z.literal("level-suggestion"),
+      id,
+      decision: z.enum(["approve", "reject"]),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal("review"),
       kind: z.enum(["group", "profile"]),
       id,

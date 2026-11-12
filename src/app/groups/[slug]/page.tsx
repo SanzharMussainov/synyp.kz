@@ -43,8 +43,9 @@ export default async function Group({ params }: Props) {
             {g.title}
           </h1>
           <p className="mt-4 text-muted-foreground">
-            {[g.levelName, g.examName].filter(Boolean).join(" · ") ||
-              "Открытый уровень"}
+            {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
+              .filter(Boolean)
+              .join(" · ") || "Открытый уровень"}
           </p>
           <section className="mt-8 rounded-2xl border bg-white p-6">
             <h2 className="text-xl font-semibold">О занятиях</h2>

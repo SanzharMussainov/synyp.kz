@@ -39,6 +39,11 @@ async function taxonomy(
     data.levelId ? tx.educationLevel.count({ where: { id: data.levelId } }) : 1,
     data.examId ? tx.examType.count({ where: { id: data.examId } }) : 1,
     data.cityId ? tx.city.count({ where: { id: data.cityId } }) : 1,
+    data.examComponentId
+      ? tx.examComponentLink.count({
+          where: { examId: data.examId!, componentId: data.examComponentId },
+        })
+      : 1,
   ]);
   if (found.some((n) => n !== 1))
     throw new DomainError(400, "Выберите существующие значения справочников.");
@@ -115,6 +120,32 @@ export async function teachingCommand(headers: Headers, input: unknown) {
   const command = commandSchema.parse(input);
   return db.$transaction(async (tx) => {
     await actor(tx, user.id);
+    if (command.action === "suggest-level") {
+      if (contactFlags(command.name).length)
+        throw new DomainError(
+          400,
+          "Контакты и ссылки в названии уровня запрещены.",
+        );
+      const suggestion = await tx.taxonomySuggestion.upsert({
+        where: {
+          userId_normalizedName: {
+            userId: user.id,
+            normalizedName: command.name
+              .toLocaleLowerCase("ru")
+              .replace(/\s+/g, " "),
+          },
+        },
+        create: {
+          userId: user.id,
+          name: command.name,
+          normalizedName: command.name
+            .toLocaleLowerCase("ru")
+            .replace(/\s+/g, " "),
+        },
+        update: {},
+      });
+      return { id: suggestion.id };
+    }
     if (
       command.action === "profile-save" ||
       command.action === "profile-submit"
@@ -401,7 +432,7 @@ export async function teachingOptions(headers: Headers) {
   await requireUser(headers, ["TEACHER"]);
   const select = { id: true, name: true };
   const orderBy = { name: "asc" } as const;
-  const [subjects, levels, exams, cities] = await Promise.all([
+  const [subjects, levels, exams, cities, components] = await Promise.all([
     db.subject.findMany({
       select: { ...select, category: { select: { name: true } } },
       orderBy,
@@ -409,6 +440,23 @@ export async function teachingOptions(headers: Headers) {
     db.educationLevel.findMany({ select, orderBy }),
     db.examType.findMany({ select, orderBy }),
     db.city.findMany({ select, orderBy }),
+    db.examComponentLink.findMany({
+      select: {
+        examId: true,
+        specification: true,
+        component: { select: { id: true, name: true, subjectId: true } },
+      },
+      orderBy: { component: { name: "asc" } },
+    }),
   ]);
-  return { subjects, levels, exams, cities };
+  return {
+    subjects,
+    levels,
+    exams,
+    cities,
+    components: components.map(({ component, ...link }) => ({
+      ...component,
+      ...link,
+    })),
+  };
 }
