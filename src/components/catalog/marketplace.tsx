@@ -15,30 +15,6 @@ import { priceText, scheduleText } from "@/modules/catalog/presentation";
 export function Marketplace({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b py-5">
-        <Link
-          href="/"
-          className="flex items-center gap-2 text-2xl font-bold tracking-tight"
-          aria-label={`${appConfig.brandName} — главная`}
-        >
-          <span className="rounded-xl bg-primary p-2 text-white">
-            <BookOpen size={22} aria-hidden />
-          </span>
-          {appConfig.brandName}
-        </Link>
-        <nav
-          aria-label="Главное меню"
-          className="flex flex-wrap items-center gap-4 text-sm font-medium"
-        >
-          <Link href="/groups">Каталог занятий</Link>
-          <Link href="/account">Личный кабинет</Link>
-          <Button asChild variant="outline">
-            <Link href="/login">
-              Войти <ArrowUpRight aria-hidden />
-            </Link>
-          </Button>
-        </nav>
-      </header>
       {demoAllowed() && (
         <aside className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           Демонстрационный режим. Карточки с отметкой «Демо» — синтетические

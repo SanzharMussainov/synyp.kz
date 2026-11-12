@@ -1,3 +1,4 @@
+import { SiteHeader } from "@/components/navigation/site-header";
 import type { Metadata } from "next";
 import { appConfig } from "@/lib/config";
 import { ru } from "@/i18n/ru";
@@ -24,6 +25,7 @@ export default function RootLayout({
         >
           {ru.skip}
         </a>
+        <SiteHeader />
         {children}
       </body>
     </html>

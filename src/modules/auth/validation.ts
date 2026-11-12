@@ -7,12 +7,23 @@ export const registerSchema = z
     email: emailSchema,
     password: passwordSchema,
     role: z.enum(["PARENT", "TEACHER"]),
-    displayName: z.string().trim().max(80).optional(),
+    displayName: z
+      .string()
+      .trim()
+      .max(80, "Имя должно содержать не больше 80 символов.")
+      .optional(),
     consent: z.literal(true),
   })
   .strict()
   .refine(
-    (data) => data.role !== "TEACHER" || (data.displayName?.length ?? 0) >= 2,
+    (data) =>
+      (data.role !== "TEACHER" && !data.displayName) ||
+      (data.displayName?.length ?? 0) >= 2,
+    {
+      path: ["displayName"],
+      message:
+        "Укажите имя взрослого от 2 до 80 символов. Русские и казахские буквы поддерживаются.",
+    },
   );
 export const loginSchema = z
   .object({ email: emailSchema, password: z.string().min(1).max(128) })

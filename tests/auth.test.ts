@@ -493,3 +493,34 @@ it("MFA-RFC: совместимость с 30-секундным TOTP SHA-1 ау
   expect(totp(key, 1)).toBe("287082");
   expect(totp(key, Math.floor(1111111109 / 30))).toBe("081804");
 });
+describe("Регистрация с Unicode", () => {
+  it.each(["Александр", "Айгерім", "Әлихан", "Нұрсұлтан"])(
+    "принимает имя %s и Unicode-пароль",
+    async (name) => {
+      const address = "unicode@example.test";
+      const unicodePassword = "ҚазақшаПароль-2026-安全";
+      const created = await post("register", {
+        email: address,
+        password: unicodePassword,
+        role: "TEACHER",
+        displayName: name,
+        consent: true,
+      });
+      expect(created.status).toBe(200);
+      const user = await db.user.findUniqueOrThrow({
+        where: { email: address },
+        include: { accounts: true },
+      });
+      expect(user.name).toBe(name);
+      expect(
+        await verifyPassword(user.accounts[0]!.password!, unicodePassword),
+      ).toBe(true);
+      await post("verify-email", { token: await latestToken(address) });
+      const login = await post("login", {
+        email: address,
+        password: unicodePassword,
+      });
+      expect(login.status).toBe(200);
+    },
+  );
+});

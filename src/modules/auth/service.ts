@@ -42,7 +42,7 @@ export async function register(input: unknown) {
           id: userId,
           email: data.email,
           role: data.role,
-          name: data.role === "TEACHER" ? data.displayName! : "Родитель",
+          name: data.displayName || "Родитель",
           accounts: {
             create: { accountId: userId, providerId: "credential", password },
           },

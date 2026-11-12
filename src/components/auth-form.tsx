@@ -43,7 +43,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     if (mode === "register") {
       body.role = role;
       body.consent = data.get("consent") === "on";
-      if (role === "TEACHER") body.displayName = data.get("displayName");
+      if (data.get("displayName")) body.displayName = data.get("displayName");
     }
     if (mode === "verify-email" || mode === "reset-password")
       body.token =
@@ -120,19 +120,25 @@ export function AuthForm({ mode }: { mode: Mode }) {
               <option value="TEACHER">Преподаватель</option>
             </select>
           </label>
-          {role === "TEACHER" && (
+          {
             <label className="block">
-              Публичное имя
+              {role === "TEACHER"
+                ? "Публичное имя"
+                : "Ваше имя — необязательно"}
               <input
                 className={fieldClass}
                 name="displayName"
                 minLength={2}
                 maxLength={80}
                 autoComplete="name"
-                required
+                required={role === "TEACHER"}
               />
+              <span className="text-sm text-muted-foreground">
+                Можно использовать русские и казахские буквы: Александр,
+                Айгерім, Әлихан. Укажите имя взрослого.
+              </span>
             </label>
-          )}
+          }
           <label className="flex items-start gap-3 text-sm leading-relaxed">
             <input
               name="consent"
