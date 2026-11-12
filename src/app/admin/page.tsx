@@ -4,6 +4,7 @@ import { adminPageUser } from "@/modules/admin/page-user";
 import { adminData } from "@/modules/admin/service";
 import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
 import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import { StatusBadge } from "@/components/ui/status-badge";
 export default async function Page({
   searchParams,
 }: {
@@ -175,7 +176,9 @@ export default async function Page({
               <p>{u.email}</p>
               <p>
                 Email {u.emailVerified ? "подтверждён" : "не подтверждён"} ·{" "}
-                {u.suspended ? "Заблокирован" : "Активен"}
+                <StatusBadge tone={u.suspended ? "danger" : "success"}>
+                  {u.suspended ? "Заблокирован" : "Активен"}
+                </StatusBadge>
               </p>
               {u.role !== "ADMIN" && (
                 <AdminAction

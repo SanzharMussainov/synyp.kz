@@ -969,6 +969,8 @@ export async function financeData(headers: Headers, teacherId?: string) {
         select: {
           id: true,
           relationshipId: true,
+          startedAt: true,
+          relationship: { select: { parent: { select: { name: true } } } },
           application: { select: { revision: { select: { title: true } } } },
         },
         orderBy: { startedAt: "desc" },

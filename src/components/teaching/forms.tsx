@@ -121,7 +121,8 @@ export function GroupEditor({
     await send(
       id ? { action: "save", id, version, data } : { action: "create", data },
       !id,
-      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish",
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+        "publish",
     );
   }
   const select = (

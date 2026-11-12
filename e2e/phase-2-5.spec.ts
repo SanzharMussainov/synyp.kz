@@ -227,6 +227,12 @@ test("T01 create, persist and edit a draft", async ({ page }) => {
   await expect(page.getByRole("status")).toContainText("Профиль сохранён");
   await login(page, teacher);
   await page.goto("/teacher/groups/new");
+  await page.getByLabel("Найти предмет").fill("pYtHoN");
+  await expect(page.locator('[name="subjectId"] option')).toHaveCount(2);
+  await expect(page.locator('[name="subjectId"] option').last()).toHaveText(
+    "Python",
+  );
+  await page.getByLabel("Найти предмет").fill("");
   await page.locator('[name="title"]').fill("Синтетическая QA группа");
   await page
     .locator('textarea[name="description"]')
@@ -610,6 +616,10 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   await page.context().clearCookies();
   await register(page, secondParent, "PARENT");
   await verifyEmail(page, secondParent);
+  await login(page, secondParent);
+  await page.getByLabel("Контактный телефон / WhatsApp").fill("+77000000003");
+  await page.getByRole("button", { name: "Сохранить профиль" }).click();
+  await expect(page.getByRole("status")).toContainText("Профиль сохранён");
   await login(page, teacher);
   await page.goto("/teacher");
   await page
@@ -936,6 +946,9 @@ test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
   await adminAction(page, "Принять в обработку", "RETENTION_PENDING");
   await expect(page.locator("main")).toContainText("PROCESSING");
   await page.goto("/admin?section=users");
+  await page.getByLabel("Поиск пользователей").fill(secondParent.toUpperCase());
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(page.locator("article")).toHaveCount(1);
   const article = page.locator("article").filter({ hasText: secondParent });
   const form = article.locator("form");
   await form.locator('[name="reason"]').selectOption("POLICY_VIOLATION");

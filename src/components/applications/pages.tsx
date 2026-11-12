@@ -18,19 +18,23 @@ import {
   dateText,
 } from "@/modules/catalog/presentation";
 import { ApplicationActions } from "./forms";
+import { StatusBadge } from "@/components/ui/status-badge";
 type Role = "PARENT" | "TEACHER";
 export async function ApplicationsList({
   role,
   searchParams,
 }: {
   role: Role;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; filter?: string }>;
 }) {
   await applicationPageUser(role);
   const query = await searchParams;
   const page = Number(query.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
-  const result = await applicationList(await headers(), page);
+  const filter = ["new", "students"].includes(query.filter || "")
+    ? query.filter!
+    : "all";
+  const result = await applicationList(await headers(), page, filter);
   if (page > 1 && !result.items.length) notFound();
   const path =
     role === "PARENT" ? "/parent/applications" : "/teacher/applications";
@@ -39,6 +43,30 @@ export async function ApplicationsList({
       <h1 className="text-3xl font-bold">
         {role === "PARENT" ? "Мои заявки и занятия" : "Заявки в мои группы"}
       </h1>
+      {role === "TEACHER" && (
+        <nav className="my-5 flex flex-wrap gap-3" aria-label="Разделы заявок">
+          {[
+            ["all", "Все заявки"],
+            ["new", "Новые заявки"],
+            ["students", "Ученики в группах"],
+          ].map(([value, label]) => (
+            <Link
+              aria-current={filter === value ? "page" : undefined}
+              className="rounded-xl border bg-white px-4 py-2 text-primary"
+              href={`${path}?filter=${value}`}
+              key={value}
+            >
+              {label}
+            </Link>
+          ))}
+          <Link
+            className="rounded-xl border px-4 py-2 text-primary"
+            href="/teacher/finance"
+          >
+            Мои платежи Synyp
+          </Link>
+        </nav>
+      )}
       <p className="my-5 text-muted-foreground">
         {role === "PARENT"
           ? "Здесь можно следить за решением, увидеть контакты после одобрения и запросить отмену участия."
@@ -53,12 +81,24 @@ export async function ApplicationsList({
             <h2 className="mt-2 text-xl font-semibold">
               <Link href={`${path}/${a.id}`}>{a.revision.title}</Link>
             </h2>
-            <p className="mt-3 text-sm text-primary">
+            <p className="mt-2 text-sm">
+              {a.relationship.parent.name} · Начало группы:{" "}
+              {dateText(a.revision.startDate)}
+            </p>
+            <StatusBadge
+              tone={
+                a.status === "APPROVED"
+                  ? "success"
+                  : a.status === "PENDING"
+                    ? "pending"
+                    : "neutral"
+              }
+            >
               {applicationStatus[a.status]}
               {a.enrollment
                 ? ` · ${enrollmentStatus[a.enrollment.status]}`
                 : ""}
-            </p>
+            </StatusBadge>
             <Link
               className="mt-4 inline-block text-sm text-primary underline"
               href={`${path}/${a.id}`}
@@ -74,14 +114,14 @@ export async function ApplicationsList({
       <nav aria-label="Страницы заявок" className="mt-6 flex gap-5">
         {page > 1 && (
           <Link
-            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?page=${page - 1}`}
+            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?filter=${filter}&page=${page - 1}`}
           >
             ← Назад
           </Link>
         )}
         {page * 20 < result.total && (
           <Link
-            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?page=${page + 1}`}
+            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?filter=${filter}&page=${page + 1}`}
           >
             Далее →
           </Link>
@@ -105,16 +145,28 @@ export async function ApplicationPage({
   return (
     <main id="main">
       <h1 className="text-3xl font-bold">{a.revision.title}</h1>
-      <p className="mt-3 text-sm">
+      <StatusBadge
+        tone={
+          a.status === "APPROVED"
+            ? "success"
+            : a.status === "PENDING"
+              ? "pending"
+              : "neutral"
+        }
+      >
         {applicationStatus[a.status]}
         {a.enrollment ? ` · ${enrollmentStatus[a.enrollment.status]}` : ""}
-      </p>
+      </StatusBadge>
       <p className="mt-2 text-sm text-muted-foreground">
         Заявка от {dateText(a.createdAt)} · Уровень:{" "}
         {a.educationLevel?.name || "не указан"}
       </p>
       <section className="mt-6 rounded-2xl border bg-white p-6">
         <h2 className="text-xl font-semibold">Условия на момент заявки</h2>
+        <p className="mt-3">
+          Начало группы по расписанию: {dateText(a.revision.startDate)}. Оплату
+          занятий вы согласовываете с преподавателем напрямую.
+        </p>
         <p className="mt-4 text-xl font-bold">
           {priceText(a.revision.monthlyPriceTiyn)} / месяц
         </p>

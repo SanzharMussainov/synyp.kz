@@ -8,6 +8,8 @@ try {
     'TRUNCATE "User", "Category", "City", "EducationLevel", "ExamType", "RateLimitBucket", "AuditEvent", "OutboxMessage" CASCADE',
   );
   const fixture = await createCatalogFixture();
+  const { seedTaxonomies } = await import("../src/modules/admin/taxonomy-seed");
+  await db.$transaction(seedTaxonomies, { timeout: 30000 });
   const xssGroup = await db.group.findUniqueOrThrow({
     where: { slug: "demo-lesson-2" },
   });
