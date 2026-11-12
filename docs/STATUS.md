@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+13 ноября 2026 года (Claude Code). Этап 2b — банковские поступления только на доверенном пути, зачёт кредитов в базе: [FINANCE_RECEIPT_BOUNDARY_IMPLEMENTATION.md](FINANCE_RECEIPT_BOUNDARY_IMPLEMENTATION.md). Перед этим полный `npm run test:all` на Windows на `398cc17`: 248 PASS, 46/46 E2E.
+
 12 ноября 2026 года. Завершены навигация, Unicode-регистрация, выбор предметов/уровней и экзаменационных разделов, телефон и постоянные уведомления — [SYNYP_NAVIGATION_AND_GROUP_UX_REPORT.md](SYNYP_NAVIGATION_AND_GROUP_UX_REPORT.md). Ветка codex/navigation-registration-group-ux, миграция 20 только в synyp_test. Typecheck/lint/build PASS, 248 тестов PASS (10 диагностик SKIP), 46/46 E2E PASS, настоящий Prisma schema-compat PASS. Основная БД не изменялась.
 
 12 ноября 2026 года. Завершены UX-улучшения маркетплейса A/B/C; миграция 19 испытана на synyp_test, Vitest 233 PASS + целевые 13 PASS, E2E 42/42 PASS — [SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md](SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md).
@@ -76,7 +78,7 @@ Production не развёрнут и не разрешён. Основная л
 - [x] Linux-приёмка фотографий пройдена в AVA01, включая перезапуск и восстановление PostgreSQL вместе с файлами. Тестовые тома сохранены.
 - [x] Сдвиг первой недели до выпуска исправлен (C + B, `claude/week-anchor-fix`).
 - [x] Пересмотр первой недели после выпуска реализован (`claude/week-anchor-correction`, миграция 14). Исходная реализация прошла 191/191 тестов и 42/42 Playwright на Windows с реальными Prisma и Mailpit. Подделка решения прямым SQL закрыта миграцией 15 (`claude/secure-week-revisions`). Перенос в `toptap_dev` требует отдельного разрешения.
-- [ ] Повышение до администратора и подделка MFA закрыты (этап 1); решения по декларациям — только на доверенном пути (этап 2a, `claude/finance-admin-boundary`). Остаются прямые `INSERT` runtime для поступлений, выпуска и отмены ведомостей (`LEDGER-PROBE-3…5`) и пересмотр недели без доверенного пути — [FINANCE_ADMIN_BOUNDARY_IMPLEMENTATION.md](FINANCE_ADMIN_BOUNDARY_IMPLEMENTATION.md), раздел 9.
+- [ ] Закрыто: повышение до администратора, подделка MFA (этап 1), решения по декларациям (2a), банковские поступления и зачёты (2b, `claude/finance-receipt-boundary`). Остаются прямые `INSERT` runtime для выпуска и отмены ведомостей (`LEDGER-PROBE-4`, `-5`) и пересмотр недели без доверенного пути — [FINANCE_RECEIPT_BOUNDARY_IMPLEMENTATION.md](FINANCE_RECEIPT_BOUNDARY_IMPLEMENTATION.md), раздел 9.
 - [ ] Скрипт создания роли `synyp_finance_admin` для основной БД (пароль только на машине администратора).
 - [ ] Решение владельца: pgcrypto и схемы `synyp_admin`/`synyp_crypto` в `toptap_dev`; повторная настройка MFA администраторов оператором.
 - [ ] Перенос отзывов и фотографий в `toptap_dev` — чек-лист в [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
@@ -119,10 +121,8 @@ Production не развёрнут и не разрешён. Основная л
 
 Общая libphonenumber-js/max проверяет страну и валидность на клиенте/сервере: ввод 7/8 без плюса разрешён только для KZ; явные международные номера сохраняют страну. Хранение E.164, форматирование по blur. Невалидные синтетические +700… в fixtures заменены на синтетические +770…. Уведомления преподавателя сохраняются в общем layout при remount редактора; серверный статус модерации виден после reload. Ошибки называют поля. Дополнительно устранена гонка одновременных предложений уровня (advisory lock). Целевые тесты 44/44 PASS, typecheck/lint PASS; полная регрессия и новые браузерные проверки выполняются на этапе D.
 
-
 ### Этап D — общая регрессия (завершён)
 
 248 PASS + 10 SQL-диагностик SKIP, 46/46 E2E PASS. UX01–UX04, FIN01/FIN02, T04, REV01, AVA01 прошли. Подтверждены SSR-навигация всех ролей, fallback аватара, Unicode через Mailpit, SAT/IELTS, модерация уровня, сохранение уведомлений, KZ/E.164 и четыре ширины экрана. Уточнены селекторы тестов и порядок клавиатуры в сгруппированном списке. Prisma 10→20 и пустой migrate diff подтверждены. Сохраняются 8 moderate dev-chain предупреждений, известные финансовые SQL-риски и production-блокеры. Чужие skill-каталоги не включались в коммиты.
-
 
 Preview после проверки: http://127.0.0.1:3000, synyp_runtime → synyp_test:5434, схема 20. Health/SSR 200; синтетические регистрация, Mailpit и вход PASS. Ревизия кода ea87245549e05dcd2ef72a7fe96f4f275831d1f5; детали запуска, коммитов и ограничений — в SYNYP_NAVIGATION_AND_GROUP_UX_REPORT.md.
