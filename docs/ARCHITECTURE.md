@@ -90,6 +90,7 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 - Роль `ADMIN`, учётные данные и личность администратора меняет только оператор: триггеры `admin_user_guard`, `admin_account_guard`, `admin_session_guard`, права по столбцам. Подробности — [ADMIN_PRIVILEGE_HARDENING_REPORT.md](ADMIN_PRIVILEGE_HARDENING_REPORT.md).
 - Решения по декларациям (миграция 18): панель только запрашивает решение (`synyp_admin.request_review`, снимок и его SHA-256 считает база). Подтверждает доверенный инструмент `scripts/finance-admin.ts` под ролью `synyp_finance_admin`: свежий шаг TOTP администратора и совпадение показанного, сохранённого и пересчитанного снимка (`synyp_admin.confirm_reviews`). Runtime не пишет `TuitionReview` и `REVERSAL`.
 - Банковские поступления (миграция 21): панель запрашивает решение по переводу (`synyp_admin.request_transfer_review`), подтверждает `finance:admin -- transfers` (`synyp_admin.confirm_transfers`: поступление, кредит, решение, зачёт). Зачёт кредитов — единственная функция `synyp_admin.settle_credits()`; runtime не пишет `FinanceReceipt`, `FinanceTransferDecision`, `FinanceAllocation`.
+- Отмена ведомости и закрытие спора (миграция 22): панель запрашивает действие (`synyp_admin.request_statement_action`), подтверждает `finance:admin -- actions` (`synyp_admin.confirm_statement_actions`). Runtime пишет только `DISPUTE`; `FinanceCompensation` и `FinanceCreditReversal` для него только на чтение.
 - Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
 
 ## Фотографии и отзывы
