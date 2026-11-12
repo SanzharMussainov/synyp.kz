@@ -1,6 +1,6 @@
 # Текущее состояние Synyp
 
-12 ноября 2026 года. В работе UX-улучшения маркетплейса, этапы A/B/C; миграция 19 планирования занятий испытана на synyp_test — [SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md](SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md).
+12 ноября 2026 года. Завершены UX-улучшения маркетплейса A/B/C; миграция 19 испытана на synyp_test, Vitest 233 PASS + целевые 13 PASS, E2E 42/42 PASS — [SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md](SYNYP_UX_MARKETPLACE_IMPROVEMENTS.md).
 
 11 ноября 2026 года. Независимая Windows-проверка границы решений деклараций — [CODEX_FINANCE_BOUNDARY_VERIFICATION.md](CODEX_FINANCE_BOUNDARY_VERIFICATION.md). Vitest 223 PASS, 10 SKIP; повторный E2E 42 PASS. Preview на synyp_test с 18 миграциями. Основная БД не использовалась.
 
