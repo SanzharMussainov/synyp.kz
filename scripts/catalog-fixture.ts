@@ -43,11 +43,14 @@ export async function createCatalogFixture() {
         ],
       ] as const)
         subjects.push(
-          await db.subject.upsert({
-            where: { slug },
-            update: {},
-            create: { slug, name, description, categoryId },
-          }),
+          (await db.subject.findFirst({
+            where: { name: { equals: name, mode: "insensitive" } },
+          })) ??
+            (await db.subject.upsert({
+              where: { slug },
+              update: {},
+              create: { slug, name, description, categoryId },
+            })),
         );
       const city = await db.city.upsert({
         where: { slug: "demo-almaty" },
@@ -59,21 +62,35 @@ export async function createCatalogFixture() {
             "Синтетическая подборка очных занятий в Алматы. Здесь показаны примеры групп с местным расписанием; адреса и предложения не являются реальными.",
         },
       });
-      const adult = await db.educationLevel.upsert({
-        where: { slug: "demo-adults" },
-        update: {},
-        create: { slug: "demo-adults", name: "Для взрослых · демо" },
-      });
-      const level = await db.educationLevel.upsert({
-        where: { slug: "demo-grade-9" },
-        update: {},
-        create: { slug: "demo-grade-9", name: "9 класс · демо" },
-      });
-      const exam = await db.examType.upsert({
-        where: { slug: "demo-ent" },
-        update: {},
-        create: { slug: "demo-ent", name: "ЕНТ · демо" },
-      });
+      const adult =
+        (await db.educationLevel.findFirst({
+          where: {
+            name: { in: ["Взрослые", "Для взрослых", "Для взрослых · демо"] },
+          },
+        })) ??
+        (await db.educationLevel.upsert({
+          where: { slug: "demo-adults" },
+          update: {},
+          create: { slug: "demo-adults", name: "Для взрослых · демо" },
+        }));
+      const level =
+        (await db.educationLevel.findFirst({
+          where: { name: { in: ["9 класс", "9 класс · демо"] } },
+        })) ??
+        (await db.educationLevel.upsert({
+          where: { slug: "demo-grade-9" },
+          update: {},
+          create: { slug: "demo-grade-9", name: "9 класс · демо" },
+        }));
+      const exam =
+        (await db.examType.findFirst({
+          where: { name: { in: ["ЕНТ", "ЕНТ · демо"] } },
+        })) ??
+        (await db.examType.upsert({
+          where: { slug: "demo-ent" },
+          update: {},
+          create: { slug: "demo-ent", name: "ЕНТ · демо" },
+        }));
       let teacher = await db.user.findUnique({
         where: { email: "catalog-fixture@example.test" },
       });

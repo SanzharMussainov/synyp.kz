@@ -95,7 +95,17 @@ export async function seedTaxonomies(tx: Prisma.TransactionClient) {
   for (const [slug, name] of educationCatalog) {
     const existing = await tx.educationLevel.findFirst({
       where: {
-        OR: [{ slug: slug! }, { name: name! }, { name: `${name} · демо` }],
+        OR: [
+          { slug: slug! },
+          {
+            name: {
+              in:
+                name === "Взрослые"
+                  ? [name, "Для взрослых", "Для взрослых · демо"]
+                  : [name!, `${name} · демо`],
+            },
+          },
+        ],
       },
     });
     if (!existing)

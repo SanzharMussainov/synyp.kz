@@ -475,3 +475,15 @@ it("каталог покрывает обязательные направле�
   await adminCommand(admin, { action: "seed-taxonomies", confirm: true });
   expect(await db.subject.count()).toBe(before);
 });
+it("демо-генератор сохраняет расширенный справочник без дублей", async () => {
+  const { createCatalogFixture } = await import("../scripts/catalog-fixture");
+  const before = await db.subject.count();
+  const levels = await db.educationLevel.count();
+  const exams = await db.examType.count();
+  await createCatalogFixture();
+  await createCatalogFixture();
+  await adminCommand(admin, { action: "seed-taxonomies", confirm: true });
+  expect(await db.subject.count()).toBe(before);
+  expect(await db.educationLevel.count()).toBe(levels);
+  expect(await db.examType.count()).toBe(exams);
+});
