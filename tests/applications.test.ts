@@ -441,3 +441,16 @@ it("MAIL-STATE: повтор заявки и её одобрения не дуб
       /@|Новая заявка|Заявка одобрена/,
     );
 });
+it("не принимает заявку без контактного телефона родителя", async () => {
+  await db.user.update({ where: { id: parentId }, data: { phone: null } });
+  await expect(
+    applicationCommand(parent, {
+      action: "apply",
+      groupId,
+      revisionId,
+      requestId: randomUUID(),
+      educationLevelId: "",
+      contactConsent: true,
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+});

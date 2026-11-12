@@ -1,3 +1,4 @@
+import { seedTaxonomies } from "./taxonomy-seed";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -205,56 +206,7 @@ export async function adminCommand(headers: Headers, input: unknown) {
           });
           targetId = r.id;
         } else if (c.action === "seed-taxonomies") {
-          const cat = await tx.category.upsert({
-            where: { slug: "school" },
-            update: {},
-            create: { slug: "school", name: "Школа и экзамены" },
-          });
-          await tx.subject.upsert({
-            where: { slug: "mathematics" },
-            update: {},
-            create: {
-              slug: "mathematics",
-              name: "Математика",
-              description:
-                "Алгебра, геометрия и решение математических задач в группе.",
-              categoryId: cat.id,
-            },
-          });
-          await tx.category.upsert({
-            where: { slug: "adult-learning" },
-            update: {},
-            create: {
-              slug: "adult-learning",
-              name: "Образование для взрослых",
-            },
-          });
-          await tx.city.upsert({
-            where: { slug: "almaty" },
-            update: {},
-            create: {
-              slug: "almaty",
-              name: "Алматы",
-              description:
-                "Очные групповые занятия в Алматы. Сравните программы, расписание и доступные места.",
-            },
-          });
-          for (let grade = 1; grade <= 11; grade++)
-            await tx.educationLevel.upsert({
-              where: { slug: `grade-${grade}` },
-              update: {},
-              create: { slug: `grade-${grade}`, name: `${grade} класс` },
-            });
-          await tx.educationLevel.upsert({
-            where: { slug: "adults" },
-            update: {},
-            create: { slug: "adults", name: "Для взрослых" },
-          });
-          await tx.examType.upsert({
-            where: { slug: "ent" },
-            update: {},
-            create: { slug: "ent", name: "ЕНТ" },
-          });
+          await seedTaxonomies(tx);
         } else {
           // Identifier is a closed Zod enum, never arbitrary client SQL.
           const table = Prisma.raw('"' + c.kind + '"');

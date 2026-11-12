@@ -6,6 +6,7 @@ import { DomainError } from "@/modules/auth/errors";
 import { tiyn } from "@/modules/catalog/filters";
 import { commandSchema, groupSchema } from "./validation";
 import { contactFlags } from "./contacts";
+import { hasContactPhone } from "@/modules/auth/phone";
 
 const active = ["DRAFT", "PENDING_REVIEW"] as const;
 const conflict = () =>
@@ -224,6 +225,15 @@ export async function teachingCommand(headers: Headers, input: unknown) {
         },
       });
     } else if (command.action === "submit") {
+      const contact = await tx.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: { phone: true },
+      });
+      if (!hasContactPhone(contact.phone))
+        throw new DomainError(
+          400,
+          "Добавьте контактный телефон в личных данных перед публикацией группы.",
+        );
       const revision = await tx.groupRevision.findFirst({
         where: { groupId: group.id, status: "DRAFT" },
       });
@@ -365,14 +375,37 @@ export async function teachingData(headers: Headers, id?: string, page = 1) {
     },
   });
   const total = await db.group.count({ where: { teacherId: user.id } });
-  return { groups, profile, total };
+  const rejected = groups.flatMap((group) =>
+    group.revisions.filter((r) => r.status === "REJECTED").map((r) => r.id),
+  );
+  const decisions = rejected.length
+    ? await db.auditEvent.findMany({
+        where: {
+          targetId: { in: rejected },
+          action: { startsWith: "admin.review.group.reject." },
+        },
+        select: { targetId: true, action: true },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const rejectionReasons = new Map<string, string>();
+  for (const decision of decisions)
+    if (decision.targetId && !rejectionReasons.has(decision.targetId))
+      rejectionReasons.set(
+        decision.targetId,
+        decision.action.split(".").at(-1)!,
+      );
+  return { groups, profile, total, rejectionReasons };
 }
 export async function teachingOptions(headers: Headers) {
   await requireUser(headers, ["TEACHER"]);
   const select = { id: true, name: true };
   const orderBy = { name: "asc" } as const;
   const [subjects, levels, exams, cities] = await Promise.all([
-    db.subject.findMany({ select, orderBy }),
+    db.subject.findMany({
+      select: { ...select, category: { select: { name: true } } },
+      orderBy,
+    }),
     db.educationLevel.findMany({ select, orderBy }),
     db.examType.findMany({ select, orderBy }),
     db.city.findMany({ select, orderBy }),

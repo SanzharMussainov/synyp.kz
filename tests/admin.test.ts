@@ -37,6 +37,7 @@ beforeEach(async () => {
       data: {
         id,
         name: "Synthetic",
+        phone: "+77000000000",
         email,
         emailVerified: true,
         role,
@@ -465,4 +466,12 @@ it("поиск пользователей фильтруется серверо�
   await expect(adminData(parent, "users", 1, email)).rejects.toMatchObject({
     status: 403,
   });
+});
+it("каталог покрывает обязательные направления и остаётся без дублей", async () => {
+  expect(await db.subject.count()).toBeGreaterThanOrEqual(90);
+  expect(await db.educationLevel.count()).toBeGreaterThanOrEqual(17);
+  expect(await db.examType.count()).toBeGreaterThanOrEqual(15);
+  const before = await db.subject.count();
+  await adminCommand(admin, { action: "seed-taxonomies", confirm: true });
+  expect(await db.subject.count()).toBe(before);
 });

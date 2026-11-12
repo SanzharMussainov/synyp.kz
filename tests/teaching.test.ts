@@ -77,6 +77,7 @@ beforeEach(async () => {
     const user = await db.user.create({
       data: {
         name: "Synthetic",
+        phone: "+77000000000",
         email,
         emailVerified: true,
         role,
@@ -342,4 +343,14 @@ describe("Кабинет преподавателя — настоящий Postg
       contactFlags("hello @ example.test", "+7 700 000 00 00", "wa.me/demo"),
     ).toEqual(expect.arrayContaining(["EMAIL", "PHONE", "URL", "MESSENGER"]));
   });
+});
+it("не публикует группу без контактного телефона преподавателя", async () => {
+  const { id } = await command({ action: "create", data: input });
+  await db.user.update({ where: { id: teacherId }, data: { phone: null } });
+  await expect(
+    command({ action: "submit", id, version: 0 }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect((await db.group.findUniqueOrThrow({ where: { id } })).status).toBe(
+    "DRAFT",
+  );
 });

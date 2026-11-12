@@ -33,6 +33,7 @@ const include = {
   relationship: { include: { group: true } },
   enrollment: true,
 } as const;
+import { hasContactPhone } from "@/modules/auth/phone";
 export async function applicationCommand(headers: Headers, input: unknown) {
   const user = await requireUser(headers, [...roles]);
   const c = applicationCommandSchema.parse(input);
@@ -45,6 +46,15 @@ export async function applicationCommand(headers: Headers, input: unknown) {
   return db.$transaction(async (tx) => {
     await actor(tx, user.id, user.role);
     if (c.action === "apply") {
+      const contact = await tx.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: { phone: true },
+      });
+      if (!hasContactPhone(contact.phone))
+        throw new DomainError(
+          400,
+          "Добавьте свой контактный телефон в личных данных перед подачей заявки.",
+        );
       await lockGroup(tx, c.groupId);
       const duplicate = await tx.application.findUnique({
         where: { requestId: c.requestId },
@@ -309,9 +319,18 @@ export async function applicationCommand(headers: Headers, input: unknown) {
   });
 }
 
-export async function applicationList(headers: Headers, page = 1) {
+export async function applicationList(
+  headers: Headers,
+  page = 1,
+  filter = "all",
+) {
   const user = await requireUser(headers, [...roles]);
   const where = {
+    ...(filter === "new"
+      ? { status: "PENDING" as const }
+      : filter === "students"
+        ? { status: "APPROVED" as const }
+        : {}),
     relationship:
       user.role === "PARENT"
         ? { parentId: user.id }
@@ -327,8 +346,9 @@ export async function applicationList(headers: Headers, page = 1) {
         id: true,
         status: true,
         createdAt: true,
-        revision: { select: { title: true } },
-        enrollment: { select: { status: true } },
+        revision: { select: { title: true, startDate: true } },
+        enrollment: { select: { status: true, startedAt: true } },
+        relationship: { select: { parent: { select: { name: true } } } },
       },
     }),
     db.application.count({ where }),
@@ -336,7 +356,7 @@ export async function applicationList(headers: Headers, page = 1) {
   return {
     items: items.map((a) => ({
       ...a,
-      revision: { title: publicText(a.revision.title) },
+      revision: { ...a.revision, title: publicText(a.revision.title) },
     })),
     total,
     role: user.role,

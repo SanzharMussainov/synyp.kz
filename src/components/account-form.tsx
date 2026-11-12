@@ -64,11 +64,12 @@ export function AccountForm({
           </label>
         )}
         <label className="block">
-          Телефон / WhatsApp — необязательно
+          Контактный телефон / WhatsApp
           <input
             className={input}
             name="phone"
             type="tel"
+            placeholder="+7 700 000 00 00"
             defaultValue={user.phone || ""}
             maxLength={30}
           />

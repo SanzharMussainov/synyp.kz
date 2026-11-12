@@ -34,7 +34,9 @@ export default async function Page({
         teachingLanguage: r.teachingLanguage as GroupInput["teachingLanguage"],
         timezone: r.timezone as GroupInput["timezone"],
         startDate: r.startDate.toISOString().slice(0, 10),
-        lessonPrice: r.lessonPriceTiyn ? `${r.lessonPriceTiyn / 100n}.${String(r.lessonPriceTiyn % 100n).padStart(2, "0")}` : undefined,
+        lessonPrice: r.lessonPriceTiyn
+          ? `${r.lessonPriceTiyn / 100n}.${String(r.lessonPriceTiyn % 100n).padStart(2, "0")}`
+          : undefined,
         monthlyPrice: `${r.monthlyPriceTiyn / 100n}.${String(r.monthlyPriceTiyn % 100n).padStart(2, "0")}`,
         capacity: r.proposedCapacity ?? g.capacity,
         schedule: r.schedule.map((s) => ({
@@ -51,6 +53,30 @@ export default async function Page({
         Группа: {stateText[g.status]} · Редакция:{" "}
         {stateText[r?.status || "DRAFT"]}
       </p>
+      {r?.status === "REJECTED" && (
+        <p className="my-4 rounded-xl bg-rose-50 p-4 text-rose-900">
+          Нужны исправления:{" "}
+          {(
+            {
+              CONTACTS: "уберите контакты и внешние ссылки",
+              INCOMPLETE: "дополните описание и условия занятий",
+              MISLEADING: "уточните недостоверные сведения",
+              POLICY_VIOLATION:
+                "приведите объявление в соответствие с правилами платформы",
+            } as Record<string, string>
+          )[data.rejectionReasons.get(r.id) || ""] ||
+            "проверьте содержание объявления"}
+          . Сохраните исправления и отправьте группу повторно.
+        </p>
+      )}
+      {g.publishedRevisionId && (
+        <a
+          className="my-3 inline-block font-semibold text-primary underline"
+          href="#group-editor"
+        >
+          Изменить группу
+        </a>
+      )}
       {!!r?.contactFlags.length && (
         <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
           Обнаружены возможные контакты:{" "}

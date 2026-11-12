@@ -147,6 +147,17 @@ export async function handleAuth(request: Request, action: string) {
     }
     return json({ message: "Страница не найдена." }, 404);
   } catch (error) {
+    if (
+      error instanceof ZodError &&
+      error.issues.some((issue) => issue.path[0] === "phone")
+    )
+      return json(
+        {
+          message:
+            "Укажите полный контактный номер с кодом страны, например +7 700 000 00 00.",
+        },
+        400,
+      );
     if (error instanceof ZodError)
       return json(
         {

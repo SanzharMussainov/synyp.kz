@@ -164,6 +164,7 @@ test("A04 profile and session survive actual Next.js restart", async ({
   page,
 }) => {
   await login(page, parent);
+  await page.getByLabel("Контактный телефон / WhatsApp").fill("+77000000001");
   await page.getByLabel("Город — необязательно").fill("QA синтетический город");
   await page.getByRole("button", { name: "Сохранить профиль" }).click();
   await expect(page.getByRole("status")).toContainText("Профиль сохранён");
@@ -219,6 +220,11 @@ for (const [name, values, expected] of [
     expect(hrefs).toEqual(expected.map((i) => `/groups/demo-lesson-${i}`));
   });
 test("T01 create, persist and edit a draft", async ({ page }) => {
+  await login(page, teacher);
+  await page.goto("/account");
+  await page.getByLabel("Контактный телефон / WhatsApp").fill("+77000000002");
+  await page.getByRole("button", { name: "Сохранить профиль" }).click();
+  await expect(page.getByRole("status")).toContainText("Профиль сохранён");
   await login(page, teacher);
   await page.goto("/teacher/groups/new");
   await page.locator('[name="title"]').fill("Синтетическая QA группа");

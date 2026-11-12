@@ -1,4 +1,5 @@
 "use client";
+import { SubjectSelect } from "./subject-select";
 import { useState, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,11 @@ function useCommand() {
           }),
         });
         const submitted = await response.json();
+        if (!response.ok) {
+          // The draft already exists even when moderation submission is refused.
+          if (create) router.push(`/teacher/groups/${result.id}`);
+          router.refresh();
+        }
         result = {
           ...result,
           message: response.ok
@@ -64,7 +70,7 @@ function useCommand() {
   return { busy, message, send };
 }
 type Options = {
-  subjects: { id: string; name: string }[];
+  subjects: { id: string; name: string; category?: { name: string } }[];
   levels: { id: string; name: string }[];
   exams: { id: string; name: string }[];
   cities: { id: string; name: string }[];
@@ -115,6 +121,7 @@ export function GroupEditor({
     await send(
       id ? { action: "save", id, version, data } : { action: "create", data },
       !id,
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish",
     );
   }
   const select = (
@@ -145,6 +152,7 @@ export function GroupEditor({
   );
   return (
     <form
+      id="group-editor"
       onSubmit={submit}
       className="space-y-6 rounded-2xl border bg-white p-5 sm:p-8"
     >
@@ -178,13 +186,10 @@ export function GroupEditor({
           />
         </label>
         <div className="grid gap-5 sm:grid-cols-2">
-          {select(
-            "subjectId",
-            "Предмет",
-            options.subjects,
-            initial?.subjectId,
-            true,
-          )}
+          <SubjectSelect
+            items={options.subjects}
+            initial={initial?.subjectId}
+          />
           {select(
             "levelId",
             "Класс или уровень",

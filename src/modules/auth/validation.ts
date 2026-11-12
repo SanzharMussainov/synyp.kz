@@ -1,3 +1,4 @@
+import { phoneSchema } from "./phone";
 import { z } from "zod";
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 export const passwordSchema = z.string().min(12).max(128);
@@ -24,11 +25,7 @@ export const resetSchema = tokenSchema.extend({ password: passwordSchema });
 export const profileSchema = z
   .object({
     displayName: z.string().trim().min(2).max(80).optional(),
-    phone: z
-      .string()
-      .trim()
-      .max(30)
-      .regex(/^[+\d ()-]*$/),
+    phone: phoneSchema,
     city: z.string().trim().max(80),
   })
   .strict();
