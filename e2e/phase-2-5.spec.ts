@@ -1414,6 +1414,9 @@ test("REV01 зачисление, отзыв после 14 дней, модер�
   await register(page, email, "PARENT");
   await verifyEmail(page, email);
   await login(page, email);
+  await page.getByLabel("Контактный телефон / WhatsApp").fill("+77000000006");
+  await page.getByRole("button", { name: "Сохранить профиль" }).click();
+  await expect(page.getByRole("status")).toContainText("Профиль сохранён");
   const id = await apply(page);
   await login(page, teacher);
   await page.goto("/teacher/applications/" + id);

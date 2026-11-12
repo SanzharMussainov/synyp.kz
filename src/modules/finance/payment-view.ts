@@ -22,3 +22,21 @@ export function paymentView(statement: {
     };
   return { key: "pending", label: "Ожидает оплаты", tone: "pending" as const };
 }
+
+export function matchesPaymentFilter(
+  statement: Parameters<typeof paymentView>[0] & {
+    transfers: unknown[];
+    amountTiyn: bigint;
+  },
+  filter: string,
+) {
+  if (filter === "all") return true;
+  if (filter === "history")
+    return (
+      statement.transfers.length > 0 ||
+      statement.paidTiyn > 0n ||
+      statement.amountTiyn < 0n ||
+      statement.cancelled
+    );
+  return paymentView(statement).key === filter;
+}

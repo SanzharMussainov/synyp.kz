@@ -30,7 +30,11 @@ export default async function AccountPage() {
                 : "/parent"
           }
         >
-          Проверить доступ к разделу роли
+          {user.role === "TEACHER"
+            ? "Мои группы — создать и опубликовать занятия"
+            : user.role === "PARENT"
+              ? "Мои заявки и занятия"
+              : "Открыть админ-панель"}
         </Link>
       </nav>
       <AccountForm user={user} />

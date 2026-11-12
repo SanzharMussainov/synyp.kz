@@ -6,7 +6,10 @@ import { financeData } from "@/modules/finance/service";
 import { DomainError } from "@/modules/auth/errors";
 import { money } from "@/modules/finance/calculation";
 import { FinanceForm } from "./form";
-import { paymentView } from "@/modules/finance/payment-view";
+import {
+  paymentView,
+  matchesPaymentFilter,
+} from "@/modules/finance/payment-view";
 import { StatusBadge } from "@/components/ui/status-badge";
 const amount = {
   name: "amountKzt",
@@ -601,19 +604,11 @@ export async function FinancePage({
           </p>
         )}
         {!!d.statements.length &&
-          !d.statements.some(
-            (s) =>
-              filter === "all" ||
-              filter === "history" ||
-              paymentView(s).key === filter,
-          ) && <p>По этому фильтру ведомостей нет.</p>}
+          !d.statements.some((s) => matchesPaymentFilter(s, filter)) && (
+            <p>По этому фильтру ведомостей нет.</p>
+          )}
         {d.statements
-          .filter(
-            (s) =>
-              filter === "all" ||
-              filter === "history" ||
-              paymentView(s).key === filter,
-          )
+          .filter((s) => matchesPaymentFilter(s, filter))
           .map((s) => (
             <article
               key={s.id}
