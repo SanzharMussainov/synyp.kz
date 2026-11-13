@@ -27,7 +27,7 @@ export function ContributionForm({
   const needsPreview = action === "review" || action === "reply";
   return (
     <form
-      className="my-4 grid w-full max-w-xl gap-4 rounded-2xl border bg-white p-5 [&_label]:grid [&_label]:gap-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:border [&_input]:p-2 [&_textarea]:min-h-28 [&_textarea]:w-full [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:p-3 [&_select]:rounded-lg [&_select]:border [&_select]:p-2"
+      className="my-4 grid w-full max-w-xl gap-4 rounded-2xl bg-card shadow-soft p-5 [&_label]:grid [&_label]:gap-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:border [&_input]:p-2 [&_textarea]:min-h-28 [&_textarea]:w-full [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:p-3 [&_select]:rounded-lg [&_select]:border [&_select]:p-2"
       onChange={() => {
         setPreview(null);
         requestId.current = null;
@@ -124,7 +124,7 @@ export function ContributionForm({
       )}
       <button
         disabled={busy}
-        className="justify-self-start rounded-lg bg-primary px-4 py-2 text-white disabled:opacity-50"
+        className="justify-self-start rounded-full bg-primary px-5 py-2.5 font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
       >
         {needsPreview && !preview ? "Предварительный просмотр" : label}
       </button>

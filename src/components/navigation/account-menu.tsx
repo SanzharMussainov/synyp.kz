@@ -102,7 +102,7 @@ export function AccountMenu({
         <div
           role="menu"
           aria-labelledby={id}
-          className="absolute right-0 z-50 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border bg-white p-3 shadow-xl"
+          className="absolute right-0 z-50 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-3xl bg-card p-3 shadow-xl"
         >
           <p className="break-words px-3 pt-2 font-semibold">{name}</p>
           <p className="px-3 pb-3 text-sm text-muted-foreground">
@@ -117,7 +117,7 @@ export function AccountMenu({
               key={label}
               role="menuitem"
               tabIndex={0}
-              className="block rounded-lg px-3 py-2 text-sm hover:bg-muted focus:bg-muted focus:outline-none"
+              className="block rounded-full px-3 py-2 text-sm font-semibold hover:bg-muted focus:bg-muted focus:outline-none"
               href={href!}
               onClick={() => setOpen(false)}
             >
@@ -129,12 +129,12 @@ export function AccountMenu({
             role="menuitem"
             disabled={busy}
             onClick={logout}
-            className="mt-2 block w-full rounded-lg border-t px-3 py-2 text-left text-sm hover:bg-muted focus:bg-muted focus:outline-none"
+            className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-muted focus:outline-none"
           >
             {busy ? "Выходим…" : "Выйти"}
           </button>
           {error && (
-            <p role="alert" className="p-3 text-sm text-rose-800">
+            <p role="alert" className="p-3 text-sm text-peach-ink">
               {error}
             </p>
           )}

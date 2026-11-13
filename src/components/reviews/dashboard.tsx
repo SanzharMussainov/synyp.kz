@@ -191,7 +191,9 @@ export async function Contributions({
               ))}
             </select>
           </label>
-          <button className="rounded-lg border p-2">Показать</button>
+          <button className="rounded-full bg-muted px-4 py-2 text-sm font-bold hover:bg-border">
+            Показать
+          </button>
         </form>
       )}
       {role === "PARENT" && !choices.length && (
@@ -276,7 +278,7 @@ export async function Contributions({
           <article
             key={row.id}
             data-contribution-id={row.id}
-            className="min-w-0 rounded-2xl border bg-white p-5"
+            className="min-w-0 rounded-2xl bg-card shadow-soft p-5"
           >
             <h2 className="font-semibold">
               {kinds[row.kind]} · {states[row.status]}

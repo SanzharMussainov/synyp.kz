@@ -13,7 +13,7 @@ const reasons = {
   INVALID_REQUEST: "Запрос не подтверждён",
   RESTORED: "Основание ограничения устранено",
 };
-const field = "mt-2 block w-full rounded-xl border bg-white p-3";
+const field = "mt-2 block w-full rounded-xl border bg-card p-3";
 export function AdminAction({
   body,
   label,

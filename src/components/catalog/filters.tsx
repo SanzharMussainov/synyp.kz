@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { CatalogFilters } from "@/modules/catalog/filters";
 import type { facets, Option } from "@/modules/catalog/service";
 const input =
-  "mt-1 w-full rounded-lg border bg-white px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 w-full rounded-xl border bg-card px-3 py-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring";
 export function Filters({
   filters: f,
   options: o,
@@ -16,7 +16,7 @@ export function Filters({
     label: string,
     options: Option[],
   ) => (
-    <label className="text-xs font-semibold" key={name}>
+    <label className="text-xs font-bold" key={name}>
       {label}
       <select name={name} defaultValue={String(f[name])} className={input}>
         <option value="">Любой вариант</option>
@@ -29,8 +29,11 @@ export function Filters({
     </label>
   );
   return (
-    <details className="mb-8 rounded-2xl border bg-white p-5" open={f.invalid}>
-      <summary className="cursor-pointer font-semibold">
+    <details
+      className="mb-8 rounded-[2rem] bg-card p-5 shadow-soft sm:p-6"
+      open={f.invalid}
+    >
+      <summary className="cursor-pointer text-lg font-black">
         Поиск и фильтры{" "}
         <span className="ml-2 text-xs font-normal text-muted-foreground">
           свернуть / развернуть
@@ -38,7 +41,7 @@ export function Filters({
       </summary>
       <form action="/groups" method="get" className="mt-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-xs font-semibold sm:col-span-2">
+          <label className="text-xs font-bold sm:col-span-2">
             Поиск
             <input
               name="q"
@@ -78,7 +81,7 @@ export function Filters({
           ])}
           <div className="grid grid-cols-2 gap-2">
             {(["minPrice", "maxPrice"] as const).map((name, i) => (
-              <label key={name} className="text-xs font-semibold">
+              <label key={name} className="text-xs font-bold">
                 {i ? "Цена до, ₸/мес." : "Цена от, ₸/мес."}
                 <input
                   className={input}
@@ -91,7 +94,7 @@ export function Filters({
               </label>
             ))}
           </div>
-          <label className="text-xs font-semibold">
+          <label className="text-xs font-bold">
             Сортировка
             <select name="sort" defaultValue={f.sort} className={input}>
               <option value="latest">Сначала новые</option>
@@ -113,7 +116,10 @@ export function Filters({
             Только со свободными местами
           </label>
           <Button type="submit">Показать занятия</Button>
-          <Link href="/groups" className="text-sm text-primary underline">
+          <Link
+            href="/groups"
+            className="text-sm font-bold text-primary-hover underline"
+          >
             Сбросить
           </Link>
         </div>

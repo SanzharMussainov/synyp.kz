@@ -20,7 +20,7 @@ const titles: Record<Mode, string> = {
   "reset-password": "Установить новый пароль",
 };
 const fieldClass =
-  "mt-2 block w-full rounded-xl border border-input bg-white px-3 py-3 text-base focus:outline-2 focus:outline-primary";
+  "mt-2 block w-full rounded-xl border border-input bg-card px-3 py-3 text-base focus:outline-2 focus:outline-primary";
 export function AuthForm({ mode }: { mode: Mode }) {
   const [role, setRole] = useState("PARENT");
   const [message, setMessage] = useState("");
@@ -70,7 +70,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
   return (
     <form onSubmit={submit} className="space-y-5">
-      <h1 className="text-3xl font-bold">{titles[mode]}</h1>
+      <h1 className="text-3xl font-black">{titles[mode]}</h1>
       {["register", "login", "forgot-password", "resend-verification"].includes(
         mode,
       ) && (
@@ -166,7 +166,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           один раз.
         </p>
       )}
-      <Button disabled={busy} className="w-full" type="submit">
+      <Button disabled={busy} size="lg" className="w-full" type="submit">
         {busy ? "Подождите…" : titles[mode]}
       </Button>
       <p role="status" aria-live="polite" className="text-sm leading-relaxed">
@@ -174,7 +174,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       </p>
       <nav
         aria-label="Доступ к аккаунту"
-        className="flex flex-wrap gap-4 text-sm text-primary underline"
+        className="flex flex-wrap gap-4 text-sm font-semibold text-primary-hover underline"
       >
         <Link href="/login">Вход</Link>
         <Link href="/register">Регистрация</Link>

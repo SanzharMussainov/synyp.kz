@@ -89,7 +89,7 @@ export default async function Page({
         </a>
       )}
       {!!r?.contactFlags.length && (
-        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="rounded-xl bg-sun p-4 text-sm text-sun-ink">
           Обнаружены возможные контакты:{" "}
           {r.contactFlags.map((f) => flagText[f] || f).join(", ")}. Исправьте
           текст или отправьте на ручную проверку. Эта редакция не станет

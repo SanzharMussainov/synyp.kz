@@ -44,7 +44,7 @@ export default async function Page({
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {groups.map((g) => (
-          <article key={g.id} className="rounded-2xl border bg-white p-5">
+          <article key={g.id} className="rounded-2xl bg-card shadow-soft p-5">
             <StatusBadge
               tone={
                 g.status === "PUBLISHED"
@@ -80,7 +80,7 @@ export default async function Page({
         ))}
       </div>
       {!groups.length && (
-        <section className="rounded-2xl border border-dashed bg-white p-8 text-center sm:p-12">
+        <section className="rounded-2xl border border-dashed bg-card p-8 text-center sm:p-12">
           <h2 className="text-2xl font-semibold">У вас пока нет групп</h2>
           <p className="mx-auto my-4 max-w-md text-muted-foreground">
             Создайте объявление: расскажите о занятиях, выберите предмет и
@@ -104,7 +104,7 @@ export default async function Page({
         Публичный профиль:{" "}
         {revision ? stateText[revision.status] : "ещё не заполнен"}
         {!!revision?.contactFlags.length && (
-          <p className="mt-2 text-amber-900">
+          <p className="mt-2 text-sun-ink">
             Нужна ручная проверка:{" "}
             {revision.contactFlags.map((f) => flagText[f] || f).join(", ")}.
           </p>

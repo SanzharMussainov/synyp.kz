@@ -12,7 +12,7 @@ export default async function Layout({
   await adminPageUser();
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
-      <nav className="mb-8 flex flex-wrap gap-4 border-b pb-5">
+      <nav className="cabinet-nav" aria-label="Администрирование">
         {[
           ["groups", "Группы"],
           ["profiles", "Профили"],
@@ -21,11 +21,7 @@ export default async function Layout({
           ["deletions", "Удаление"],
           ["audit", "Аудит"],
         ].map(([v, n]) => (
-          <Link
-            key={v}
-            href={`/admin?section=${v}`}
-            className="text-primary underline"
-          >
+          <Link key={v} href={`/admin?section=${v}`}>
             {n}
           </Link>
         ))}
@@ -33,7 +29,7 @@ export default async function Layout({
         <Link href="/account">Мой профиль</Link>
         <Link href="/admin/finance">Финансы</Link>
       </nav>
-      <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm">
+      <p className="mb-6 rounded-2xl bg-sun p-4 text-sm text-sun-ink">
         Административные данные конфиденциальны. Сессия подтверждена вторым
         фактором.
       </p>

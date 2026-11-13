@@ -8,7 +8,7 @@ import type { GroupInput } from "@/modules/teaching/validation";
 import { groupSchema, groupFieldErrors } from "@/modules/teaching/validation";
 import { useTeachingNotice } from "./notifications";
 const field =
-  "mt-2 block w-full rounded-xl border bg-white px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
+  "mt-2 block w-full rounded-xl border bg-card px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
 function useCommand() {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -220,7 +220,7 @@ export function GroupEditor({
       id="group-editor"
       noValidate
       onSubmit={submit}
-      className="space-y-6 rounded-2xl border bg-white p-5 sm:p-8"
+      className="space-y-6 rounded-2xl bg-card shadow-soft p-5 sm:p-8"
     >
       <p className="text-sm text-muted-foreground">
         Сохранение создаёт новую редакцию. Одобренная версия остаётся публичной
@@ -540,7 +540,7 @@ export function GroupEditor({
           </Button>
         </div>
         {pendingReview && (
-          <p className="text-sm text-amber-950">
+          <p className="text-sm text-sun-ink">
             Группа на проверке. Чтобы изменить заявку на публикацию, сохраните
             изменения как новый черновик.
           </p>
@@ -570,7 +570,7 @@ export function GroupActions({
   const { busy, send } = useCommand();
   const [archive, setArchive] = useState(false);
   return (
-    <section className="my-6 rounded-2xl border bg-white p-5">
+    <section className="my-6 rounded-2xl bg-card shadow-soft p-5">
       <h2 className="mb-4 text-xl font-semibold">Управление группой</h2>
       <p className="mb-4 text-sm text-muted-foreground">
         Кнопка «Опубликовать группу» сохраняет изменения и отправляет их на
@@ -607,7 +607,7 @@ export function GroupActions({
         )}
       </div>
       {archive && (
-        <div className="my-4 rounded-xl bg-amber-50 p-4">
+        <div className="my-4 rounded-xl bg-sun p-4">
           <p className="mb-3 text-sm">
             Группа исчезнет из каталога. История сохранится, редактирование и
             возврат из архива недоступны.
@@ -666,7 +666,7 @@ export function PublicProfileEditor({
 }) {
   const { busy, send } = useCommand();
   return (
-    <section className="my-10 rounded-2xl border bg-white p-6">
+    <section className="my-10 rounded-2xl bg-card shadow-soft p-6">
       <h2 className="text-2xl font-semibold">Публичный профиль</h2>
       <p className="my-3 text-sm text-muted-foreground">
         Имя и биография проходят отдельную проверку. Не добавляйте телефон,

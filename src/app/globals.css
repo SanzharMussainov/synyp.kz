@@ -1,30 +1,142 @@
 @import "tailwindcss";
 
+/*
+ * Дизайн-система «Мягкий свет» (артборд Light.dc.html).
+ * Все цвета, шрифт, скругления и тени задаются здесь; компоненты используют
+ * только токены (bg-primary, text-peach-ink, shadow-soft…), без своих hex-значений.
+ */
+
+/* Nunito (SIL OFL 1.1, public/fonts/nunito/OFL.txt) хранится локально: CSP font-src 'self'. */
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url("/fonts/nunito/nunito-cyrillic-ext-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url("/fonts/nunito/nunito-cyrillic-wght-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url("/fonts/nunito/nunito-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url("/fonts/nunito/nunito-latin-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --background: #f7fafb;
-  --foreground: #142e39;
-  --primary: #096b68;
+  /* Основа */
+  --background: #fffbf7;
+  --foreground: #2b2433;
+  --card: #ffffff;
+  --primary: #c9442e;
+  --primary-hover: #b23a25;
   --primary-foreground: #ffffff;
-  --muted: #eaf1f3;
-  --muted-foreground: #506771;
-  --border: #dce6e9;
-  --input: #bfd0d5;
-  --ring: #168984;
-  --radius: 0.75rem;
+  --ink: #2b2433;
+  --muted: #f6f0ea;
+  --muted-foreground: #5a4f63;
+  --border: #efe4da;
+  --input: #9c8f88;
+  --ring: #c9442e;
+  --warm: #fff3ec;
+  --radius: 0.875rem;
+
+  /* Пастельные тона предметов и статусов: фон / текст / линия */
+  --peach: #ffe3d6;
+  --peach-ink: #9a3320;
+  --peach-line: #f5c4b0;
+  --mint: #ddf3ea;
+  --mint-ink: #1f6b4f;
+  --mint-line: #b4dfcd;
+  --lilac: #ece6ff;
+  --lilac-ink: #4b3d8f;
+  --lilac-line: #d1c6f5;
+  --sun: #fff1c9;
+  --sun-ink: #6e5208;
+  --sun-line: #ecd68f;
+  --sky: #e3eefb;
+  --sky-ink: #2d5a8c;
+  --sky-line: #bdd4ee;
+  --sand: #f6f0ea;
+  --sand-ink: #5a4f63;
+  --sand-line: #e2d6ca;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --color-warm: var(--warm);
+
+  --color-peach: var(--peach);
+  --color-peach-ink: var(--peach-ink);
+  --color-peach-line: var(--peach-line);
+  --color-mint: var(--mint);
+  --color-mint-ink: var(--mint-ink);
+  --color-mint-line: var(--mint-line);
+  --color-lilac: var(--lilac);
+  --color-lilac-ink: var(--lilac-ink);
+  --color-lilac-line: var(--lilac-line);
+  --color-sun: var(--sun);
+  --color-sun-ink: var(--sun-ink);
+  --color-sun-line: var(--sun-line);
+  --color-sky: var(--sky);
+  --color-sky-ink: var(--sky-ink);
+  --color-sky-line: var(--sky-line);
+  --color-sand: var(--sand);
+  --color-sand-ink: var(--sand-ink);
+  --color-sand-line: var(--sand-line);
+
+  --font-sans: "Nunito", system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  /* Nunito выглядит легче Arial: «полужирный» и «жирный» на ступень плотнее. */
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 800;
+
   --radius-lg: var(--radius);
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.75rem;
+  --radius-3xl: 2.25rem;
+
+  --shadow-sm: 0 4px 16px rgb(80 50 70 / 0.08);
+  --shadow-md: 0 12px 40px rgb(80 50 70 / 0.1);
+  --shadow-lg: 0 18px 50px rgb(80 50 70 / 0.12);
+  --shadow-xl: 0 22px 60px rgb(80 50 70 / 0.16);
+  --shadow-soft: 0 12px 40px rgb(80 50 70 / 0.08);
+  --shadow-glow: 0 18px 50px rgb(160 70 50 / 0.14);
 }
 
 @layer base {
@@ -33,9 +145,49 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    line-height: 1.6;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+    line-height: 1.2;
   }
   ::selection {
-    background: #bfe7de;
-    color: #142e39;
+    background: var(--peach);
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* Поля ввода: одна форма для всех страниц; классы Tailwind на поле сильнее. */
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+  select,
+  textarea {
+    border-color: var(--input);
+    border-radius: var(--radius-xl);
+    background-color: var(--card);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--primary);
+  }
+  ::placeholder {
+    color: #776c80;
+    opacity: 1;
+  }
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Строка ссылок кабинета (родитель, преподаватель, администратор). */
+  .cabinet-nav {
+    @apply mb-8 flex flex-wrap gap-2 rounded-3xl bg-card p-2 text-sm font-bold shadow-soft;
+  }
+  .cabinet-nav a {
+    @apply rounded-full px-4 py-2 text-foreground no-underline hover:bg-muted;
   }
 }

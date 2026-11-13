@@ -1,13 +1,7 @@
 import { TeacherBadge } from "@/components/reviews/badge";
 import Link from "next/link";
-import {
-  BookOpen,
-  ArrowUpRight,
-  MapPin,
-  Clock3,
-  Users,
-  Search,
-} from "lucide-react";
+import { subjectStyle } from "@/components/ui/tone";
+import { BookOpen, MapPin, Clock3, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { appConfig } from "@/lib/config";
 import { demoAllowed, type PublicGroup } from "@/modules/catalog/service";
@@ -16,7 +10,7 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
       {demoAllowed() && (
-        <aside className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <aside className="mt-2 rounded-2xl border border-sun-line bg-sun px-5 py-3 text-sm text-sun-ink">
           Демонстрационный режим. Карточки с отметкой «Демо» — синтетические
           примеры, запись недоступна.
         </aside>
@@ -24,14 +18,14 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
       <main id="main" className="min-h-[65vh]">
         {children}
       </main>
-      <footer className="mt-16 flex flex-wrap justify-between gap-5 border-t py-8 text-sm text-muted-foreground">
+      <footer className="mt-20 flex flex-wrap justify-between gap-5 pt-2 pb-10 text-sm text-muted-foreground">
         <div>
-          <p className="font-semibold text-foreground">{appConfig.brandName}</p>
-          <p className="mt-2">Групповые занятия в Казахстане</p>
+          <p className="font-bold text-foreground">{appConfig.brandName}</p>
+          <p className="mt-1">Групповые занятия в Казахстане</p>
         </div>
         <nav
           aria-label="Дополнительные ссылки"
-          className="flex flex-wrap gap-5"
+          className="flex flex-wrap gap-5 font-semibold [&_a]:text-primary-hover [&_a:hover]:underline"
         >
           <Link href="/groups">Найти занятия</Link>
           <Link href="/register">Преподавателям</Link>
@@ -47,113 +41,149 @@ export function SearchForm() {
       action="/groups"
       method="get"
       role="search"
-      className="flex flex-col gap-2 rounded-2xl border bg-white p-2 shadow-sm sm:flex-row"
+      className="flex w-full flex-col gap-2 rounded-[2rem] bg-card p-2 shadow-glow sm:flex-row sm:rounded-full"
     >
-      <label className="flex min-w-0 flex-1 items-center gap-3 px-3">
-        <Search size={21} className="shrink-0 text-primary" aria-hidden />
+      <label className="flex min-w-0 flex-1 items-center gap-3 px-4">
+        <Search
+          size={22}
+          className="shrink-0 text-muted-foreground"
+          aria-hidden
+        />
         <span className="sr-only">Предмет или название занятия</span>
         <input
           name="q"
           maxLength={120}
           placeholder="Предмет или навык…"
-          className="min-w-0 flex-1 bg-transparent py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="min-w-0 flex-1 rounded-full border-0 bg-transparent py-3 text-base outline-none focus-visible:outline-none sm:text-lg"
         />
       </label>
       <Button size="lg" type="submit">
-        Найти занятия <ArrowUpRight aria-hidden />
+        Найти занятия
       </Button>
     </form>
   );
 }
 export function GroupCard({ group: g }: { group: PublicGroup }) {
+  const style = subjectStyle(
+    `${g.subjectName} ${g.categoryName}`,
+    g.subjectSlug,
+  );
   return (
-    <article className="flex h-full flex-col rounded-2xl border bg-white p-5 transition-shadow hover:shadow-md sm:p-6">
-      <div className="mb-5 flex flex-wrap gap-2 text-xs font-semibold">
-        <span className="rounded-full bg-[#e5f2ee] px-3 py-1.5 text-primary">
-          {g.subjectName}
-        </span>
-        <span className="rounded-full bg-muted px-3 py-1.5">
-          {g.format === "ONLINE" ? "Онлайн" : "Офлайн"}
-        </span>
-        {g.isDemo && (
-          <span className="rounded-full bg-amber-100 px-3 py-1.5 text-amber-950">
-            Демо
-          </span>
-        )}
-      </div>
-      <p className="mb-2 text-xs text-muted-foreground">
-        {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
-          .filter(Boolean)
-          .join(" · ") || "Открытый уровень"}
-      </p>
-      <h3 className="text-xl leading-snug font-semibold">
-        <Link className="hover:text-primary" href={`/groups/${g.slug}`}>
-          {g.title}
-        </Link>
-      </h3>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Преподаватель:{" "}
-        <Link
-          href={`/teachers/${g.teacherSlug}`}
-          className="underline underline-offset-4"
+    <article className="flex h-full flex-col overflow-hidden rounded-[2rem] bg-card shadow-soft transition-shadow hover:shadow-md">
+      <div
+        className={`flex items-center justify-between gap-3 p-5 ${style.bg}`}
+      >
+        <span
+          aria-hidden
+          className={`grid size-14 shrink-0 place-items-center rounded-[1.25rem] bg-card ${style.ink}`}
         >
-          {g.teacherName}
-        </Link>
-      </p>
-      <TeacherBadge group={g} />
-      <dl className="mt-5 space-y-3 text-sm">
-        <div className="flex gap-2">
-          <MapPin size={17} className="shrink-0 text-primary" aria-hidden />
-          <dt className="sr-only">Место и язык</dt>
-          <dd>
-            {g.cityName || "Из любого города"} · {g.teachingLanguage}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <Clock3 size={17} className="shrink-0 text-primary" aria-hidden />
-          <dt className="sr-only">Расписание</dt>
-          <dd>
-            {scheduleText(g.schedule)}
-            <span className="block text-xs">
-              Занятий в неделю: {g.schedule.length} · длительность:{" "}
-              {[
-                ...new Set(g.schedule.map((s) => s.endMinute - s.startMinute)),
-              ].join(" / ")}{" "}
-              мин.
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {g.timezone}
-            </span>
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <Users size={17} className="shrink-0 text-primary" aria-hidden />
-          <dt className="sr-only">Свободные места</dt>
-          <dd>
-            {g.availableSeats > 0
-              ? `Свободно ${g.availableSeats} из ${g.capacity} мест`
-              : "Свободных мест пока нет"}
-          </dd>
-        </div>
-      </dl>
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t pt-5">
-        <p className="text-xl font-bold">
-          {g.lessonPriceTiyn && (
-            <span className="block text-sm">
-              {priceText(g.lessonPriceTiyn)} за занятие
+          <style.Icon size={28} />
+        </span>
+        <div className="flex flex-wrap justify-end gap-2 text-sm font-bold">
+          {g.isDemo && (
+            <span className="rounded-full bg-card px-3.5 py-1.5 text-sun-ink">
+              Демо
             </span>
           )}
-          {priceText(g.monthlyPriceTiyn)}
-          <span className="ml-1 text-xs font-normal text-muted-foreground">
-            / месяц
+          <span className="rounded-full bg-card px-3.5 py-1.5">
+            {g.format === "ONLINE" ? "Онлайн" : "Офлайн"}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <p className={`text-sm font-bold ${style.ink}`}>
+          <span>{g.subjectName}</span>
+          <span>
+            {" · "}
+            {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
+              .filter(Boolean)
+              .join(" · ") || "Открытый уровень"}
           </span>
         </p>
-        <Link
-          href={`/groups/${g.slug}`}
-          className="inline-flex items-center gap-1 text-sm font-semibold text-primary"
-        >
-          Подробнее <ArrowUpRight size={16} aria-hidden />
-        </Link>
+        <h3 className="mt-2 text-[22px] leading-tight font-black">
+          <Link className="hover:text-primary" href={`/groups/${g.slug}`}>
+            {g.title}
+          </Link>
+        </h3>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Преподаватель:{" "}
+          <Link
+            href={`/teachers/${g.teacherSlug}`}
+            className="font-semibold text-foreground underline underline-offset-4"
+          >
+            {g.teacherName}
+          </Link>
+        </p>
+        <TeacherBadge group={g} />
+        <dl className="mt-3 space-y-2.5 text-[15px]">
+          <div className="flex gap-2.5">
+            <MapPin
+              size={18}
+              className={`mt-0.5 shrink-0 ${style.ink}`}
+              aria-hidden
+            />
+            <dt className="sr-only">Место и язык</dt>
+            <dd>
+              {g.cityName || "Из любого города"} · {g.teachingLanguage}
+            </dd>
+          </div>
+          <div className="flex gap-2.5">
+            <Clock3
+              size={18}
+              className={`mt-0.5 shrink-0 ${style.ink}`}
+              aria-hidden
+            />
+            <dt className="sr-only">Расписание</dt>
+            <dd>
+              {scheduleText(g.schedule)}
+              <span className="block text-xs">
+                Занятий в неделю: {g.schedule.length} · длительность:{" "}
+                {[
+                  ...new Set(
+                    g.schedule.map((s) => s.endMinute - s.startMinute),
+                  ),
+                ].join(" / ")}{" "}
+                мин.
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {g.timezone}
+              </span>
+            </dd>
+          </div>
+          <div className="flex gap-2.5">
+            <Users
+              size={18}
+              className={`mt-0.5 shrink-0 ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
+              aria-hidden
+            />
+            <dt className="sr-only">Свободные места</dt>
+            <dd
+              className={`font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
+            >
+              {g.availableSeats > 0
+                ? `Свободно ${g.availableSeats} из ${g.capacity} мест`
+                : "Свободных мест пока нет"}
+            </dd>
+          </div>
+        </dl>
+        <div className="mt-auto pt-5">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t-[1.5px] border-dashed pt-4">
+            <p className="text-[23px] leading-tight font-black">
+              {g.lessonPriceTiyn && (
+                <span className="block text-sm font-bold">
+                  {priceText(g.lessonPriceTiyn)} за занятие
+                </span>
+              )}
+              {priceText(g.monthlyPriceTiyn)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">
+                / месяц
+              </span>
+            </p>
+            <Button asChild variant="dark">
+              <Link href={`/groups/${g.slug}`}>Подробнее</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     </article>
   );
@@ -161,23 +191,28 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
 export function GroupGrid({ groups }: { groups: PublicGroup[] }) {
   if (!groups.length)
     return (
-      <div className="rounded-2xl border border-dashed bg-white p-10 text-center">
-        <BookOpen className="mx-auto mb-4 text-primary" size={32} aria-hidden />
-        <h2 className="text-xl font-semibold">Пока нет подходящих занятий</h2>
+      <div className="rounded-[2rem] border-2 border-dashed bg-card p-10 text-center">
+        <span
+          aria-hidden
+          className="mx-auto mb-4 grid size-16 place-items-center rounded-[1.4rem] bg-peach text-peach-ink"
+        >
+          <BookOpen size={30} />
+        </span>
+        <h2 className="text-xl font-black">Пока нет подходящих занятий</h2>
         <p className="mx-auto mt-3 max-w-md text-muted-foreground">
           Попробуйте изменить условия поиска. Здесь появятся группы после
           публикации и проверки.
         </p>
         <Link
           href="/groups"
-          className="mt-5 inline-block text-primary underline"
+          className="mt-5 inline-block font-bold text-primary underline"
         >
           Сбросить фильтры
         </Link>
       </div>
     );
   return (
-    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
       {groups.map((g) => (
         <GroupCard key={g.id} group={g} />
       ))}
@@ -227,7 +262,7 @@ export function Breadcrumbs({
   return (
     <nav
       aria-label="Хлебные крошки"
-      className="py-6 text-sm text-muted-foreground"
+      className="py-5 text-sm font-semibold text-muted-foreground [&_a:hover]:text-primary"
     >
       <ol className="flex flex-wrap gap-2">
         <li>

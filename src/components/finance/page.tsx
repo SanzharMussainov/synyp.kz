@@ -212,7 +212,7 @@ export async function FinancePage({
                     <div
                       key={r.decisionKey}
                       data-week-revision={r.decisionKey}
-                      className="my-3 rounded-xl border border-amber-500 p-4"
+                      className="my-3 rounded-xl border border-sun-line p-4"
                     >
                       <p role="alert">
                         <strong>
@@ -624,7 +624,7 @@ export async function FinancePage({
             <Link
               key={value}
               aria-current={filter === value ? "page" : undefined}
-              className="rounded-xl border bg-white px-4 py-2 text-sm text-primary"
+              className="rounded-full bg-card shadow-sm font-bold px-4 py-2 text-sm text-foreground hover:bg-muted"
               href={`${isAdmin ? `/admin/finance?teacher=${d.owner.id}&` : "/teacher/finance?"}status=${value}`}
             >
               {label}
@@ -647,7 +647,7 @@ export async function FinancePage({
             <article
               key={s.id}
               data-statement-id={s.id}
-              className="my-6 rounded-2xl border bg-white p-5"
+              className="my-6 rounded-2xl bg-card shadow-soft p-5"
             >
               <h3 className="text-xl font-bold">Ведомость {s.billingMonth}</h3>
               <StatusBadge tone={paymentView(s).tone}>

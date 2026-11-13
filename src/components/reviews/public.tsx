@@ -60,7 +60,7 @@ export async function PublicReviews({
       {shown.map((review) => {
         const reply = replies.find((row) => row.parentId === review.parentId);
         return (
-          <article key={review.id} className="my-4 rounded-xl bg-white p-5">
+          <article key={review.id} className="my-4 rounded-xl bg-card p-5">
             <h3 className="font-semibold">
               {review.author || "Родитель Synyp"} · {review.stars} / 5
             </h3>

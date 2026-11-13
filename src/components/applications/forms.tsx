@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { reasonText } from "@/modules/applications/presentation";
-const field = "mt-2 block w-full rounded-xl border bg-white p-3 text-base";
+const field = "mt-2 block w-full rounded-xl border bg-card p-3 text-base";
 function useCommand() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -63,7 +63,7 @@ export function ApplicationForm({
   return (
     <form
       onSubmit={submit}
-      className="mt-6 space-y-5 rounded-2xl border bg-white p-6"
+      className="mt-6 space-y-5 rounded-2xl bg-card shadow-soft p-6"
     >
       <label className="block text-sm">
         Образовательный уровень (необязательно)
@@ -114,7 +114,7 @@ export function PlannedLessonForm({
   const { busy, message, send } = useCommand();
   return (
     <form
-      className="my-6 rounded-xl border bg-white p-5"
+      className="my-6 rounded-2xl bg-card shadow-soft p-5"
       onSubmit={(event) => {
         event.preventDefault();
         void send({
@@ -201,7 +201,7 @@ export function ApplicationActions({
       reason: true,
     });
   return (
-    <section className="mt-6 rounded-2xl border bg-white p-6">
+    <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
       <h2 className="text-xl font-semibold">Действия</h2>
       {actions.some((a) => a.reason) && (
         <label className="mt-4 block text-sm">

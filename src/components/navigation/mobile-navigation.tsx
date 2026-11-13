@@ -32,13 +32,13 @@ export function MobileNavigation({
     <details className="xl:hidden" ref={root}>
       <summary
         aria-label="Открыть главное меню"
-        className="list-none cursor-pointer rounded-xl border p-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+        className="list-none cursor-pointer rounded-full bg-card p-2.5 shadow-soft focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
       >
         <Menu size={22} aria-hidden />
       </summary>
       <nav
         aria-label="Мобильное меню"
-        className="absolute inset-x-4 top-full z-40 mt-2 flex flex-col gap-1 rounded-2xl border bg-white p-3 shadow-lg"
+        className="absolute inset-x-4 top-full z-40 mt-2 flex flex-col gap-1 rounded-3xl bg-card p-3 shadow-lg"
       >
         {[
           ...links,
@@ -50,7 +50,7 @@ export function MobileNavigation({
             : []),
         ].map(([href, label]) => (
           <Link
-            className="rounded-lg px-3 py-3 text-sm text-primary hover:bg-muted"
+            className="rounded-full px-4 py-3 text-sm font-bold text-foreground hover:bg-muted"
             key={label}
             href={href!}
             onClick={() => {

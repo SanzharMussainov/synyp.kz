@@ -16,10 +16,7 @@ export default async function Layout({
   if (user.role !== "TEACHER") forbidden();
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
-      <nav
-        className="mb-8 flex flex-wrap gap-5 border-b pb-5 text-sm text-primary"
-        aria-label="Кабинет преподавателя"
-      >
+      <nav className="cabinet-nav" aria-label="Кабинет преподавателя">
         <Link href="/teacher">Мои группы</Link>
         <Link href="/teacher/applications">Заявки и участники</Link>
         <Link href="/teacher/finance">Мои платежи Synyp</Link>
@@ -29,7 +26,7 @@ export default async function Layout({
         <Link href="/groups">Публичный каталог</Link>
       </nav>
       {!user.phone && (
-        <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <p className="mb-6 rounded-xl border border-sun-line bg-sun p-4 text-sm text-sun-ink">
           Для публикации группы добавьте свой контактный телефон.{" "}
           <Link className="font-semibold underline" href="/account">
             Заполнить личные данные

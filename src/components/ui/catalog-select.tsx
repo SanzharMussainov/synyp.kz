@@ -122,7 +122,7 @@ export function CatalogSelect({
         aria-required={required}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
-        className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-3 text-left text-base focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-input bg-card px-3 py-3 text-left text-base focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
       >
         <span className="min-w-0 break-words">
           {items.find((item) => item.id === selected)?.name ||
@@ -131,7 +131,7 @@ export function CatalogSelect({
         <ChevronDown aria-hidden size={18} className="shrink-0" />
       </button>
       {open && (
-        <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-xl border bg-white shadow-xl">
+        <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-card shadow-soft shadow-xl">
           <div className="border-b p-2">
             <input
               ref={input}

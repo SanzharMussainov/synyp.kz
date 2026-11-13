@@ -50,11 +50,11 @@ export default async function Teacher({ params, searchParams }: Props) {
       <Breadcrumbs
         items={[{ label: "Каталог", href: "/groups" }, { label: p.name }]}
       />
-      <section className="mb-10 rounded-3xl bg-[#e9f1ec] p-7 sm:p-10">
-        <p className="text-sm font-semibold text-primary">
+      <section className="mb-10 rounded-[2.5rem] bg-warm p-7 sm:p-10">
+        <p className="inline-block rounded-full bg-card px-4 py-1.5 text-sm font-bold text-lilac-ink">
           Преподаватель{p.isDemo ? " · Демо — синтетический профиль" : ""}
         </p>
-        <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{p.name}</h1>
+        <h1 className="mt-3 text-3xl font-black sm:text-5xl">{p.name}</h1>
         {result.groups[0] && <TeacherBadge group={result.groups[0]} />}
         <PublicReviews slug={p.slug} page={reviewsPage} />
         <p className="mt-5 max-w-3xl whitespace-pre-line leading-relaxed break-words">
@@ -65,7 +65,7 @@ export default async function Teacher({ params, searchParams }: Props) {
           заявки, только во время участия.
         </p>
       </section>
-      <h2 className="mb-6 text-2xl font-semibold">Группы преподавателя</h2>
+      <h2 className="mb-6 text-3xl font-black">Группы преподавателя</h2>
       <GroupGrid groups={result.groups} />
       <Pagination
         page={f.page}

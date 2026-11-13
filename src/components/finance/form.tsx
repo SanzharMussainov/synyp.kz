@@ -62,7 +62,7 @@ export function FinanceForm({
     <form
       ref={form}
       onSubmit={submit}
-      className="my-4 space-y-4 rounded-xl border bg-white p-4"
+      className="my-4 space-y-4 rounded-2xl bg-card shadow-soft p-4"
     >
       <fieldset disabled={busy || done} className="space-y-4">
         {fields.map((f) => (

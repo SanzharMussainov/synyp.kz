@@ -52,7 +52,7 @@ export function AccountForm({
         : {}),
     });
   }
-  const input = "mt-2 block w-full rounded-xl border bg-white p-3";
+  const input = "mt-2 block w-full rounded-xl border bg-card p-3";
   return (
     <div className="mt-6 space-y-8">
       <form onSubmit={save} className="space-y-4">

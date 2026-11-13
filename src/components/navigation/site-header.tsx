@@ -1,6 +1,5 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { BookOpen } from "lucide-react";
 import { currentUser } from "@/modules/auth/service";
 import { db } from "@/lib/db";
 import { appConfig } from "@/lib/config";
@@ -18,20 +17,32 @@ export async function SiteHeader() {
         })
       : null;
   const links = navigationLinks(user?.role);
+  const dot = appConfig.brandName.lastIndexOf(".");
+  const brand =
+    dot > 0 ? appConfig.brandName.slice(0, dot) : appConfig.brandName;
+  const zone = dot > 0 ? appConfig.brandName.slice(dot) : "";
   return (
-    <header className="border-b bg-white">
-      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-8">
+    <header className="relative z-30">
+      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5">
         <Link
           href="/"
           aria-label={`${appConfig.brandName} — главная`}
-          className="flex shrink-0 items-center gap-2 text-xl font-bold"
+          className="flex shrink-0 items-center gap-2.5 text-xl font-black sm:text-[22px]"
         >
-          <BookOpen className="text-primary" aria-hidden size={24} />
-          {appConfig.brandName}
+          <span
+            aria-hidden
+            className="grid size-9 place-items-center rounded-full bg-peach sm:size-[38px]"
+          >
+            <span className="size-[18px] rounded-full bg-primary" />
+          </span>
+          <span>
+            {brand}
+            <span className="text-primary">{zone}</span>
+          </span>
         </Link>
         <nav
           aria-label="Главное меню"
-          className="hidden items-center gap-4 text-sm xl:flex"
+          className="hidden items-center gap-1 rounded-full bg-card p-1.5 text-sm font-bold shadow-soft xl:flex"
         >
           {links.map(([href, label], index) => (
             <Link
@@ -39,8 +50,8 @@ export async function SiteHeader() {
               href={href!}
               className={
                 user && index === links.length - 1
-                  ? "rounded-xl bg-primary px-4 py-3 font-semibold text-white"
-                  : "text-primary hover:underline"
+                  ? "rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground hover:bg-primary-hover"
+                  : "rounded-full px-4 py-2 text-foreground hover:bg-muted"
               }
             >
               {label}
@@ -56,12 +67,15 @@ export async function SiteHeader() {
               avatarId={avatar?.id ?? null}
             />
           ) : (
-            <div className="flex gap-2 text-xs sm:text-sm">
-              <Link className="rounded-lg border px-2 py-2" href="/login">
+            <div className="flex gap-1 rounded-full bg-card p-1.5 text-xs font-bold shadow-soft sm:text-sm">
+              <Link
+                className="rounded-full bg-muted px-3 py-2 text-foreground hover:bg-border sm:px-4"
+                href="/login"
+              >
                 Войти
               </Link>
               <Link
-                className="rounded-lg bg-primary px-2 py-2 text-white"
+                className="rounded-full bg-primary px-3 py-2 text-primary-foreground hover:bg-primary-hover sm:px-4"
                 href="/register"
               >
                 Регистрация

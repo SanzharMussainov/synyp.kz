@@ -34,7 +34,7 @@ export default async function Groups({ searchParams }: Props) {
   return (
     <Marketplace>
       <Breadcrumbs items={[{ label: "Каталог занятий" }]} />
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
         Найдите свои занятия
       </h1>
       <p className="mt-3 mb-8 text-muted-foreground">
@@ -42,14 +42,11 @@ export default async function Groups({ searchParams }: Props) {
       </p>
       <Filters filters={f} options={options} />
       {f.invalid && (
-        <p
-          role="alert"
-          className="mb-5 rounded-xl bg-amber-50 p-4 text-amber-950"
-        >
+        <p role="alert" className="mb-5 rounded-2xl bg-sun p-4 text-sun-ink">
           Некорректные параметры поиска. Проверьте фильтры или сбросьте их.
         </p>
       )}
-      <p className="mb-5 text-sm text-muted-foreground">
+      <p className="mb-5 text-sm font-bold text-muted-foreground">
         Найдено групп: {result.total}
       </p>
       <GroupGrid groups={result.groups} />

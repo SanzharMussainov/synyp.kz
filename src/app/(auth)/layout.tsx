@@ -9,11 +9,13 @@ export default function AuthLayout({
     <main id="main" className="mx-auto max-w-lg px-5 py-10">
       <Link
         href="/"
-        className="mb-8 inline-block text-2xl font-bold text-primary"
+        className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-primary-hover hover:underline"
       >
-        {appConfig.brandName}
+        <span aria-hidden>←</span> {appConfig.brandName}
       </Link>
-      <div className="rounded-2xl border bg-white p-6 sm:p-8">{children}</div>
+      <div className="rounded-[2rem] bg-card p-6 shadow-md sm:p-9">
+        {children}
+      </div>
       <p className="mt-5 text-sm text-muted-foreground">
         Локальная разработка. Используйте только синтетические данные.
       </p>

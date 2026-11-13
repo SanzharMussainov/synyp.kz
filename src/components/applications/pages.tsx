@@ -58,7 +58,7 @@ export async function ApplicationsList({
           ].map(([value, label]) => (
             <Link
               aria-current={filter === value ? "page" : undefined}
-              className="rounded-xl border bg-white px-4 py-2 text-primary"
+              className="rounded-full bg-card shadow-sm font-bold px-4 py-2 text-foreground hover:bg-muted"
               href={`${path}?filter=${value}`}
               key={value}
             >
@@ -80,7 +80,7 @@ export async function ApplicationsList({
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {result.items.map((a) => (
-          <article key={a.id} className="rounded-2xl border bg-white p-5">
+          <article key={a.id} className="rounded-2xl bg-card shadow-soft p-5">
             <p className="text-xs text-muted-foreground">
               Заявка {a.id.slice(0, 8)} · {dateText(a.createdAt)}
             </p>
@@ -220,7 +220,7 @@ export async function ApplicationPage({
         Заявка от {dateText(a.createdAt)} · Уровень:{" "}
         {a.educationLevel?.name || "не указан"}
       </p>
-      <section className="mt-6 rounded-2xl border bg-white p-6">
+      <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
         <h2 className="text-xl font-semibold">Условия на момент заявки</h2>
         <p className="mt-3">
           Начало группы по расписанию: {dateText(a.revision.startDate)}. Оплату

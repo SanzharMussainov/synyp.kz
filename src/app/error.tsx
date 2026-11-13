@@ -6,7 +6,7 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
       <p className="my-4">Попробуйте ещё раз немного позже.</p>
       <button
         onClick={reset}
-        className="rounded-lg bg-primary px-4 py-3 text-white"
+        className="rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground hover:bg-primary-hover"
       >
         Повторить
       </button>

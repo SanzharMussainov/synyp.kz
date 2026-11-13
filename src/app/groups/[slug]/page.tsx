@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Marketplace, Breadcrumbs } from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
+import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
 import { publicMetadata } from "@/modules/catalog/seo";
 import {
@@ -28,6 +29,10 @@ export async function generateMetadata({ params }: Props) {
 export default async function Group({ params }: Props) {
   const g = await load((await params).slug);
   if (!g) notFound();
+  const style = subjectStyle(
+    `${g.subjectName} ${g.categoryName}`,
+    g.subjectSlug,
+  );
   return (
     <Marketplace>
       <Breadcrumbs
@@ -35,11 +40,21 @@ export default async function Group({ params }: Props) {
       />
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_360px]">
         <article className="min-w-0">
-          <p className="text-sm font-semibold text-primary">
-            {g.subjectName} · {g.format === "ONLINE" ? "Онлайн" : g.cityName}
-            {g.isDemo ? " · Демо — синтетическая группа" : ""}
+          <p
+            className={`inline-flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-bold ${style.bg} ${style.ink}`}
+          >
+            <span
+              aria-hidden
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-card"
+            >
+              <style.Icon size={18} />
+            </span>
+            <span>
+              {g.subjectName} · {g.format === "ONLINE" ? "Онлайн" : g.cityName}
+              {g.isDemo ? " · Демо — синтетическая группа" : ""}
+            </span>
           </p>
-          <h1 className="mt-4 text-3xl leading-tight font-bold sm:text-5xl">
+          <h1 className="mt-4 text-3xl leading-[1.08] font-black tracking-tight sm:text-5xl">
             {g.title}
           </h1>
           <p className="mt-4 text-muted-foreground">
@@ -47,14 +62,14 @@ export default async function Group({ params }: Props) {
               .filter(Boolean)
               .join(" · ") || "Открытый уровень"}
           </p>
-          <section className="mt-8 rounded-2xl border bg-white p-6">
-            <h2 className="text-xl font-semibold">О занятиях</h2>
+          <section className="mt-8 rounded-2xl bg-card shadow-soft p-6">
+            <h2 className="text-xl font-black">О занятиях</h2>
             <p className="mt-4 whitespace-pre-line leading-relaxed break-words">
               {g.description}
             </p>
           </section>
-          <section className="mt-6 rounded-2xl border bg-white p-6">
-            <h2 className="text-xl font-semibold">Расписание и формат</h2>
+          <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
+            <h2 className="text-xl font-black">Расписание и формат</h2>
             <dl className="mt-5 grid gap-5 sm:grid-cols-2">
               {[
                 ["Расписание", scheduleText(g.schedule)],
@@ -75,11 +90,11 @@ export default async function Group({ params }: Props) {
               ))}
             </dl>
           </section>
-          <section className="mt-6 rounded-2xl bg-[#e9f1ec] p-6">
+          <section className="mt-6 rounded-2xl bg-warm p-6">
             <h2 className="text-sm text-muted-foreground">Преподаватель</h2>
             <Link
               href={`/teachers/${g.teacherSlug}`}
-              className="mt-2 inline-block text-xl font-semibold text-primary underline underline-offset-4"
+              className="mt-2 inline-block text-xl font-bold text-primary-hover underline underline-offset-4"
             >
               {g.teacherName} → <TeacherBadge group={g} />
             </Link>
@@ -88,12 +103,14 @@ export default async function Group({ params }: Props) {
             </p>
           </section>
         </article>
-        <aside className="rounded-2xl border bg-white p-6 lg:sticky lg:top-6">
+        <aside className="rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6">
           <p className="text-sm text-muted-foreground">Стоимость в месяц</p>
-          <p className="mt-2 text-3xl font-bold">
+          <p className="mt-1 text-4xl font-black">
             {priceText(g.monthlyPriceTiyn)}
           </p>
-          <p className="mt-5 border-t pt-5 text-sm">
+          <p
+            className={`mt-5 border-t-[1.5px] border-dashed pt-5 text-sm font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
+          >
             Свободно мест: {g.availableSeats} из {g.capacity}
           </p>
           {!g.isDemo && g.availableSeats > 0 && (
@@ -103,7 +120,7 @@ export default async function Group({ params }: Props) {
           )}
           <div
             id="application-info"
-            className="mt-4 scroll-mt-6 rounded-xl bg-muted p-4 text-sm leading-relaxed"
+            className="mt-4 scroll-mt-6 rounded-2xl bg-muted p-4 text-sm leading-relaxed"
           >
             <p className="font-semibold">
               {g.isDemo

@@ -33,7 +33,7 @@ export default async function Page({
             g.revisions.map((r) => (
               <article
                 key={r.id}
-                className="my-6 rounded-2xl border bg-white p-5"
+                className="my-6 rounded-2xl bg-card shadow-soft p-5"
               >
                 <h3 className="text-xl font-bold">{r.title}</h3>
                 <p>
@@ -213,7 +213,7 @@ export default async function Page({
             p.revisions.map((r) => (
               <article
                 key={r.id}
-                className="my-6 rounded-2xl border bg-white p-5"
+                className="my-6 rounded-2xl bg-card shadow-soft p-5"
               >
                 <h3 className="text-xl font-bold">{r.displayName}</h3>
                 <p className="whitespace-pre-wrap my-4">{r.biography}</p>
@@ -267,7 +267,7 @@ export default async function Page({
               placeholder="Имя, email или ID"
               className="min-w-0 flex-1 rounded-xl border p-3"
             />
-            <button className="rounded-xl bg-primary px-5 py-3 text-primary-foreground">
+            <button className="rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground hover:bg-primary-hover">
               Найти
             </button>
           </form>

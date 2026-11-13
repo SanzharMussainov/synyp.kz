@@ -16,7 +16,7 @@ export function Avatar({
       <span
         aria-label={"Аватар: " + name}
         style={{ width: size, height: size }}
-        className="inline-grid shrink-0 place-items-center rounded-full bg-muted font-semibold"
+        className="inline-grid shrink-0 place-items-center rounded-full bg-peach font-bold text-peach-ink"
       >
         {name
           .trim()

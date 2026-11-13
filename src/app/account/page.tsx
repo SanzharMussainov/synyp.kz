@@ -39,7 +39,7 @@ export default async function AccountPage() {
       </nav>
       <AccountForm user={user} />
       {!user.phone && user.role !== "ADMIN" && (
-        <p className="mt-5 rounded-xl bg-amber-50 p-4 text-amber-950">
+        <p className="mt-5 rounded-xl bg-sun p-4 text-sun-ink">
           Добавьте свой контактный телефон: он нужен преподавателю для
           публикации группы, родителю — для подачи заявки. Номера детей
           указывать не нужно. Проверка по SMS не выполняется.

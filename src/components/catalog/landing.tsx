@@ -46,7 +46,7 @@ export async function Landing({
       <Breadcrumbs
         items={[{ label: "Каталог", href: "/groups" }, { label: item.name }]}
       />
-      <h1 className="text-3xl font-bold sm:text-4xl">
+      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
         {title(kind, item.name)}
       </h1>
       <p className="mt-5 mb-8 max-w-3xl whitespace-pre-line leading-relaxed text-muted-foreground">

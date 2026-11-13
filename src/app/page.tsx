@@ -1,5 +1,14 @@
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, Globe2, Sparkles } from "lucide-react";
+import {
+  Code2,
+  Globe2,
+  GraduationCap,
+  Music,
+  Search,
+  Send,
+  UserRound,
+} from "lucide-react";
+import { subjectStyle, tones, type Tone } from "@/components/ui/tone";
 import {
   Marketplace,
   SearchForm,
@@ -27,131 +36,140 @@ export default async function Home() {
   ]);
   return (
     <Marketplace>
-      <section className="grid items-center gap-10 py-12 lg:grid-cols-[1.4fr_1fr] lg:py-20">
-        <div>
-          <p className="mb-6 inline-flex items-center gap-2 rounded-full border bg-white px-3 py-2 text-xs font-semibold text-primary">
-            <span className="size-2 rounded-full bg-primary" />
-            Онлайн и в городах Казахстана
-          </p>
-          <h1 className="max-w-2xl text-4xl leading-[1.08] font-bold tracking-tight sm:text-6xl">
-            Новые знания.
-            <br />
-            <span className="text-primary">В хорошей компании.</span>
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Найдите свою группу: от школьных предметов и подготовки к экзаменам
-            до языков и новых навыков.
-          </p>
-          <div className="mt-8">
-            <SearchForm />
-          </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Выбирайте по расписанию, языку и бюджету.
-          </p>
-        </div>
-        <div
-          aria-hidden
-          className="relative hidden h-[360px] overflow-hidden rounded-[2rem] bg-[#e0eee7] p-8 lg:block"
+      <section className="relative flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-14 sm:pb-20">
+        <FloatingChip className="top-16 left-[2%] -rotate-6" tone="lilac">
+          <Music size={20} /> Музыка
+        </FloatingChip>
+        <FloatingChip className="top-28 right-[3%] rotate-[5deg]" tone="mint">
+          <Globe2 size={20} /> Английский
+        </FloatingChip>
+        <FloatingChip className="bottom-10 left-[7%] rotate-[4deg]" tone="sun">
+          <GraduationCap size={20} /> ЕНТ
+        </FloatingChip>
+        <FloatingChip
+          className="right-[8%] bottom-8 -rotate-[4deg]"
+          tone="peach"
         >
-          <div className="absolute -right-12 -top-12 size-64 rounded-full border-[40px] border-white/40" />
-          <div className="relative rotate-[-6deg] rounded-2xl bg-[#fbf5db] p-6 shadow-sm">
-            <BookOpen size={36} strokeWidth={1.4} />
-            <p className="mt-8 text-3xl font-bold">
-              Учиться.
-              <br />
-              Пробовать.
-              <br />
-              Расти.
-            </p>
-          </div>
-          <div className="absolute right-5 bottom-8 rotate-[6deg] rounded-2xl bg-primary px-6 py-5 text-white shadow-lg">
-            <Globe2 size={30} />
-            <p className="mt-4 text-lg font-medium">
-              Вместе интереснее <Sparkles className="ml-2 inline" size={18} />
-            </p>
-          </div>
+          <Code2 size={20} /> Код
+        </FloatingChip>
+        <p className="rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
+          Онлайн и в городах Казахстана
+        </p>
+        <h1 className="max-w-[820px] text-[clamp(2.4rem,6vw,4.5rem)] leading-[1.04] font-black tracking-tight">
+          Новые знания.
+          <br />В <span className="text-primary">хорошей</span> компании.
+        </h1>
+        <p className="max-w-[600px] text-lg text-muted-foreground sm:text-xl">
+          Найдите свою группу: от школьных предметов и подготовки к экзаменам до
+          языков и новых навыков.
+        </p>
+        <div className="w-full max-w-[640px]">
+          <SearchForm />
         </div>
+        <p className="text-[15px] text-muted-foreground">
+          Выбирайте по расписанию, языку и бюджету.
+        </p>
       </section>
       {categories.length > 0 && (
-        <section className="pb-14">
-          <h2 className="mb-5 text-2xl font-semibold tracking-tight">
-            Популярные направления
-          </h2>
-          <p className="mb-4 text-sm text-muted-foreground">
+        <section className="flex flex-col items-center gap-3 pb-14 text-center">
+          <h2 className="text-3xl font-black">Популярные направления</h2>
+          <p className="text-sm text-muted-foreground">
             По числу опубликованных групп в каталоге.
           </p>
-          <div className="flex flex-wrap gap-3">
-            {categories.map((c) => (
-              <Link
-                href={`/groups?category=${encodeURIComponent(c.slug)}`}
-                key={c.slug}
-                className="flex items-center gap-5 rounded-xl border bg-white px-5 py-4 font-medium hover:border-primary"
-              >
-                {c.name}
-                <ArrowUpRight size={18} className="text-primary" aria-hidden />
-              </Link>
-            ))}
+          <div className="mt-2 flex flex-wrap justify-center gap-2.5">
+            {categories.map((c) => {
+              const style = subjectStyle(c.name, c.slug);
+              return (
+                <Link
+                  href={`/groups?category=${encodeURIComponent(c.slug)}`}
+                  key={c.slug}
+                  className={`flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-2.5 font-bold transition-shadow hover:shadow-sm ${style.bg}`}
+                >
+                  <span
+                    aria-hidden
+                    className={`grid size-9 place-items-center rounded-full bg-card ${style.ink}`}
+                  >
+                    <style.Icon size={20} />
+                  </span>
+                  {c.name}
+                </Link>
+              );
+            })}
           </div>
         </section>
       )}
-      <section className="pb-16">
+      <section className="pb-20">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-primary">
+            <p className="mb-1 text-sm font-bold text-primary">
               Найдите своё направление
             </p>
-            <h2 className="text-3xl font-semibold tracking-tight">
-              Новые группы
-            </h2>
+            <h2 className="text-3xl font-black">Новые группы</h2>
           </div>
           <Link
             href="/groups"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-primary"
+            className="inline-flex items-center gap-1 font-bold text-primary-hover hover:underline"
           >
-            Весь каталог <ArrowUpRight size={18} aria-hidden />
+            Весь каталог <span aria-hidden>→</span>
           </Link>
         </div>
         <GroupGrid groups={result.groups} />
       </section>
-      <section className="rounded-3xl bg-[#e9f1ec] p-7 sm:p-10">
-        <h2 className="text-3xl font-semibold tracking-tight">
+      <section className="rounded-[2.5rem] bg-warm px-5 py-12 sm:px-10 sm:py-16">
+        <h2 className="text-center text-3xl font-black">
           От интереса — к занятиям
         </h2>
-        <div className="mt-8 grid gap-8 md:grid-cols-3">
-          {[
+        <ol className="mt-8 grid gap-5 md:grid-cols-3">
+          {(
             [
-              "01",
-              "Найдите свою группу",
-              "Сравните предметы, формат, расписание и стоимость.",
-            ],
-            [
-              "02",
-              "Познакомьтесь с преподавателем",
-              "Изучите публичный профиль и программу занятий.",
-            ],
-            [
-              "03",
-              "Отправьте заявку",
-              "После одобрения преподавателя вам откроются контакты для связи.",
-            ],
-          ].map(([number, title, text]) => (
-            <div key={number}>
-              <span className="text-sm font-bold text-primary">{number}</span>
-              <h3 className="mt-3 text-lg font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {text}
-              </p>
-            </div>
+              [
+                "1",
+                "Найдите свою группу",
+                "Сравните предметы, формат, расписание и стоимость.",
+                Search,
+                "peach",
+              ],
+              [
+                "2",
+                "Познакомьтесь с преподавателем",
+                "Изучите публичный профиль и программу занятий.",
+                UserRound,
+                "lilac",
+              ],
+              [
+                "3",
+                "Отправьте заявку",
+                "После одобрения преподавателя вам откроются контакты для связи.",
+                Send,
+                "mint",
+              ],
+            ] as const
+          ).map(([number, title, text, Icon, tone]) => (
+            <li
+              key={number}
+              className="flex flex-col items-center gap-2.5 rounded-[1.9rem] bg-card p-7 text-center"
+            >
+              <span
+                aria-hidden
+                className={`grid size-16 place-items-center rounded-[1.4rem] ${tones[tone].bg} ${tones[tone].ink}`}
+              >
+                <Icon size={30} />
+              </span>
+              <h3 className="text-xl font-bold">
+                {number}. {title}
+              </h3>
+              <p className="text-muted-foreground">{text}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
       {taxonomy.length > 0 && (
-        <section className="mt-10">
-          <h2 className="text-2xl font-semibold">По предметам и городам</h2>
-          <div className="mt-5 flex flex-wrap gap-3">
+        <section className="mt-14">
+          <h2 className="text-2xl font-black">По предметам и городам</h2>
+          <div className="mt-5 flex flex-wrap gap-2.5">
             {taxonomy.map((item) => (
               <Link
-                className="rounded-xl border bg-white px-4 py-3 text-sm text-primary"
+                className="rounded-full bg-card px-4 py-2.5 text-sm font-bold shadow-sm hover:bg-muted"
                 key={item.kind + item.slug}
                 href={`/${item.kind === "subject" ? "subjects" : "cities"}/${item.slug}`}
               >
@@ -161,42 +179,52 @@ export default async function Home() {
           </div>
         </section>
       )}
-      <section className="mt-8 grid gap-5 md:grid-cols-2">
-        <div className="rounded-2xl border bg-white p-8">
-          <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-            Родителям
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold">
+      <section className="mt-16 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">
+        <div className="flex flex-col items-start gap-3.5 bg-card p-8 sm:p-11">
+          <p className="text-[15px] font-bold text-lilac-ink">Родителям</p>
+          <h2 className="text-[2rem] leading-[1.15] font-black">
             Занятия, которые подходят вам
           </h2>
-          <p className="my-4 text-muted-foreground">
+          <p className="text-muted-foreground">
             Выберите удобное время и формат. Персональные данные детей для
             поиска не нужны.
           </p>
-          <Button asChild>
-            <Link href="/groups">
-              Найти занятия <ArrowUpRight aria-hidden />
-            </Link>
+          <Button asChild variant="dark" size="lg" className="mt-2">
+            <Link href="/groups">Найти занятия</Link>
           </Button>
         </div>
-        <div className="rounded-2xl bg-[#153d3b] p-8 text-white">
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#b8dfce]">
-            Преподавателям
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold">
+        <div className="flex flex-col items-start gap-3.5 bg-primary p-8 text-primary-foreground sm:p-11">
+          <p className="text-[15px] font-bold text-peach">Преподавателям</p>
+          <h2 className="text-[2rem] leading-[1.15] font-black">
             Делитесь тем, что знаете
           </h2>
-          <p className="my-4 text-[#d0e0da]">
+          <p className="text-primary-foreground/90">
             Создайте аккаунт преподавателя, подготовьте группу и отправьте её на
             проверку.
           </p>
-          <Button asChild variant="outline" className="bg-white text-primary">
-            <Link href="/register">
-              Стать преподавателем <ArrowUpRight aria-hidden />
-            </Link>
+          <Button asChild variant="light" size="lg" className="mt-2">
+            <Link href="/register">Стать преподавателем</Link>
           </Button>
         </div>
       </section>
     </Marketplace>
+  );
+}
+function FloatingChip({
+  children,
+  className,
+  tone,
+}: {
+  children: React.ReactNode;
+  className: string;
+  tone: Tone;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={`absolute hidden items-center gap-2 rounded-[1.1rem] px-4 py-2.5 font-bold lg:flex ${tones[tone].bg} ${tones[tone].ink} ${className}`}
+    >
+      {children}
+    </div>
   );
 }

@@ -82,7 +82,7 @@ export function MfaForm() {
               name="code"
               autoComplete="one-time-code"
               maxLength={24}
-              className="mt-2 block w-full rounded-xl border bg-white p-3 text-lg tracking-widest focus-visible:outline-2 focus-visible:outline-primary"
+              className="mt-2 block w-full rounded-xl border bg-card p-3 text-lg tracking-widest focus-visible:outline-2 focus-visible:outline-primary"
             />
           </label>
           <Button disabled={busy}>
