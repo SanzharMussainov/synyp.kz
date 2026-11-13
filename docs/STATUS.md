@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+13 ноября 2026 года (Claude Code). Этап 2e — выпуск ведомости только на доверенном пути (вариант 1, согласован владельцем): [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md). Административные финансовые операции этапа 2 закрыты. В изолированной среде 265 / 267 (два теста Mailpit); полный прогон на Windows для этапов 2d и 2e ещё не выполнен.
+
 13 ноября 2026 года (Claude Code). Этап 2d — пересмотр первой недели только на доверенном пути; план выпуска ведомости ждёт согласования: [FINANCE_WEEK_REVISION_BOUNDARY.md](FINANCE_WEEK_REVISION_BOUNDARY.md). Перед этим полный `npm run test:all` на Windows на `c73f1f9`: 258 PASS, 46/46 E2E.
 
 13 ноября 2026 года (Claude Code). Этап 2c — отмена ведомости и закрытие спора только на доверенном пути: [FINANCE_STATEMENT_ACTION_BOUNDARY.md](FINANCE_STATEMENT_ACTION_BOUNDARY.md). Перед этим полный `npm run test:all` на Windows на `6345d18`: 254 PASS, 46/46 E2E.
@@ -82,7 +84,7 @@ Production не развёрнут и не разрешён. Основная л
 - [x] Linux-приёмка фотографий пройдена в AVA01, включая перезапуск и восстановление PostgreSQL вместе с файлами. Тестовые тома сохранены.
 - [x] Сдвиг первой недели до выпуска исправлен (C + B, `claude/week-anchor-fix`).
 - [x] Пересмотр первой недели после выпуска реализован (`claude/week-anchor-correction`, миграция 14). Исходная реализация прошла 191/191 тестов и 42/42 Playwright на Windows с реальными Prisma и Mailpit. Подделка решения прямым SQL закрыта миграцией 15 (`claude/secure-week-revisions`). Перенос в `toptap_dev` требует отдельного разрешения.
-- [ ] Закрыто: повышение до администратора, подделка MFA (этап 1), решения по декларациям (2a), банковские поступления и зачёты (2b), отмена ведомости и закрытие спора (2c), пересмотр недели (2d, `claude/finance-week-revision-boundary`). Остаётся прямой выпуск ведомости runtime (`LEDGER-PROBE-4`) и запись `weekStart` до первой ведомости — план в [FINANCE_WEEK_REVISION_BOUNDARY.md](FINANCE_WEEK_REVISION_BOUNDARY.md), раздел 8, ждёт решения владельца.
+- [ ] Закрыто: повышение до администратора, подделка MFA (этап 1), решения по декларациям (2a), банковские поступления и зачёты (2b), отмена ведомости и закрытие спора (2c), пересмотр недели (2d), выпуск ведомости и запись `weekStart` (2e, `claude/finance-statement-issue-boundary`). Из диагностических проб остаётся только `HISTORICAL-PROBE` (предпроверка миграции 15; случай ловит миграция 17). Оставшиеся риски — в [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md), раздел 7.
 - [ ] Скрипт создания роли `synyp_finance_admin` для основной БД (пароль только на машине администратора).
 - [ ] Решение владельца: pgcrypto и схемы `synyp_admin`/`synyp_crypto` в `toptap_dev`; повторная настройка MFA администраторов оператором.
 - [ ] Перенос отзывов и фотографий в `toptap_dev` — чек-лист в [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
