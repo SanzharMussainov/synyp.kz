@@ -3,6 +3,7 @@
 //   npm run finance:admin -- reviews   --email=<administrator>   (declaration decisions)
 //   npm run finance:admin -- transfers --email=<administrator>   (bank receipts)
 //   npm run finance:admin -- actions   --email=<administrator>   (close dispute, cancel statement)
+//   npm run finance:admin -- revisions --email=<administrator>   (first commission week)
 // Lists the decisions requested in the admin panel, shows each snapshot computed by the
 // database, and confirms the whole batch with one fresh TOTP code. Each command needs
 // its own code (a TOTP step is spent once).
@@ -28,6 +29,11 @@ import {
   describeStatementAction,
   listPendingStatementActions,
 } from "../src/admin-tools/statement-action-confirm";
+import {
+  confirmWeekRevisions,
+  describeWeekRevision,
+  listPendingWeekRevisions,
+} from "../src/admin-tools/week-revision-confirm";
 import type { PendingReview } from "../src/admin-tools/review-confirm";
 
 // One kind of decision per run. The three request shapes are identical; only the
@@ -63,6 +69,16 @@ const kinds = {
       items: PendingReview[],
     ) => confirmStatementActions(c, { actorEmail, code, actions: items }),
   },
+  revisions: {
+    list: listPendingWeekRevisions,
+    describe: describeWeekRevision,
+    confirm: (
+      c: pg.Client,
+      actorEmail: string,
+      code: string,
+      items: PendingReview[],
+    ) => confirmWeekRevisions(c, { actorEmail, code, revisions: items }),
+  },
 };
 
 const option = (name: string) =>
@@ -72,7 +88,7 @@ let client: pg.Client | undefined;
 try {
   if (!command || !Object.hasOwn(kinds, command))
     throw new Error(
-      "Команды: reviews, transfers или actions, --email=<адрес>.",
+      "Команды: reviews, transfers, actions или revisions, --email=<адрес>.",
     );
   const email = option("email");
   if (!email) throw new Error("Укажите --email=<адрес администратора>.");

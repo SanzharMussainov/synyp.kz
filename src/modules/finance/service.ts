@@ -613,32 +613,25 @@ export async function financeCommand(headers: Headers, input: unknown) {
             );
           if (found.pendingDeclarations)
             throw conflict("Сначала проверьте все декларации этой связи.");
-          // The database recomputes the whole decision from the ledger under the
-          // relationship lock and refuses if it differs from what was shown
-          // (migration 202611090001_secure_week_revision). MFA was checked above.
-          const [revision] = await tx.$queryRaw<{ id: string }[]>`
-              SELECT public.synyp_record_week_revision(
+          // The application only REQUESTS the decision (migration 202611130003). The
+          // database recomputes the case and refuses if it differs from what was shown;
+          // the revision and its audit are written by the trusted path after TOTP.
+          resultId = await tx.$queryRaw<{ id: string }[]>`
+              SELECT synyp_admin.request_week_revision(
                 ${found.relationshipId}, ${found.decisionKey}, ${found.billedTiyn}::bigint,
                 ${c.decision}::"FinanceDecision", ${c.reason}, ${actor.id}
-              ) AS "id"`.catch((error: unknown) => {
-            if (
-              error instanceof Prisma.PrismaClientKnownRequestError &&
-              error.code === "P2010"
-            )
-              throw conflict(
-                "База данных не подтвердила расчёт пересмотра. Обновите страницу.",
-              );
-            throw error;
-          });
-          if (!revision) throw conflict();
-          await tx.auditEvent.create({
-            data: {
-              actorId: actor.id,
-              action: `finance.week.revision-${c.decision.toLowerCase()}.${found.fixedStart}.${found.proposedStart}`,
-              targetId: found.relationshipId,
-            },
-          });
-          resultId = revision.id;
+              ) AS "id"`
+            .then((rows) => rows[0]!.id)
+            .catch((error: unknown) => {
+              if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2010"
+              )
+                throw conflict(
+                  "База данных не подтвердила расчёт пересмотра. Обновите страницу.",
+                );
+              throw error;
+            });
         } else if (c.action === "issue") {
           const latest = await tx.financeStatement.findFirst({
             where: { teacherId },
@@ -910,6 +903,27 @@ export async function financeData(headers: Headers, teacherId?: string) {
             SELECT statement_id, kind FROM synyp_admin.pending_statement_action_events(${id})`
         ).map((r) => [r.statement_id, r.kind as "RESOLVE" | "CANCEL"]),
       );
+      // Week revisions whose decision was requested and waits for the trusted path
+      // (administrators only, like the cases themselves).
+      const pendingRevisions = new Map(
+        user.role === "ADMIN"
+          ? (
+              await tx.$queryRaw<
+                {
+                  relationship_id: string;
+                  decision: string;
+                  decision_key: string;
+                }[]
+              >`SELECT relationship_id, decision::text AS decision, decision_key FROM synyp_admin.pending_week_revision_events(${id})`
+            ).map((r) => [
+              r.relationship_id,
+              {
+                decision: r.decision as "APPROVED" | "REJECTED",
+                decisionKey: r.decision_key,
+              },
+            ])
+          : [],
+      );
       const statements = await tx.financeStatement.findMany({
         where: { teacherId: id },
         // Explicit order for every relation: PostgreSQL guarantees none otherwise,
@@ -965,6 +979,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
         pendingReviews,
         pendingTransfers,
         pendingActions,
+        pendingRevisions,
         lessons: calc.lessons,
         terms: calc.terms,
         weeklyEstimates: calc.weeklyEstimates,

@@ -248,7 +248,17 @@ export async function FinancePage({
                         Выпущенные ведомости не изменяются. После одобрения
                         разница войдёт в следующую ведомость.
                       </p>
-                      {r.pendingDeclarations > 0 ? (
+                      {d.pendingRevisions.get(r.relationshipId)?.decisionKey ===
+                      r.decisionKey ? (
+                        <p data-testid="week-revision-pending">
+                          {d.pendingRevisions.get(r.relationshipId)!
+                            .decision === "APPROVED"
+                            ? "Одобрение"
+                            : "Отклонение"}{" "}
+                          запрошено, ожидает подтверждения администратора с
+                          кодом TOTP: npm run finance:admin -- revisions
+                        </p>
+                      ) : r.pendingDeclarations > 0 ? (
                         <p>
                           Сначала проверьте декларации этой связи (
                           {r.pendingDeclarations}).
