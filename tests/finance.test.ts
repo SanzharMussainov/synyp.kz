@@ -34,6 +34,7 @@ import {
   type IssueSnapshot,
 } from "@/admin-tools/statement-issue-confirm";
 import { localLessonDate } from "@/modules/finance/weekly-calculation";
+import { confirmAll, listAllPending } from "@/admin-tools/combined-confirm";
 import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -4419,4 +4420,262 @@ it("ISSUE-05 роль доверенного пути читает только 
   expect(
     await db.tuitionEvent.findUniqueOrThrow({ where: { id: event } }),
   ).toMatchObject({ amountTiyn: 1000000n });
+});
+
+// ---- One TOTP code for all decision kinds (migration 202611130005).
+async function allPending() {
+  const prisma = issuePrisma(process.env.FINANCE_ADMIN_DATABASE_URL!);
+  try {
+    return await trusted((t) => listAllPending(t, prisma));
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+const confirmAllAs = (
+  who: Confirmer,
+  items: Awaited<ReturnType<typeof allPending>>["items"],
+  code: string,
+) =>
+  trusted((t) =>
+    confirmAll(t, { actorEmail: who.email, code, items }).then(
+      (r) => r.status,
+      (e: { code?: string }) => e.code ?? "error",
+    ),
+  );
+// Another synthetic administrator with a fresh step, so that no test waits 30 s.
+const confirmAllWithFresh = async (
+  items: Awaited<ReturnType<typeof allPending>>["items"],
+) => {
+  const who = await freshConfirmer();
+  return confirmAllAs(
+    who,
+    items,
+    totp(who.secret, await usableStep(who.email)),
+  );
+};
+
+it("COMBINED-01 один код подтверждает решения разных видов; шаг расходуется один раз, пакет и его части записаны", async () => {
+  await payment("2026-01", "10000");
+  const first = await issue("2026-11");
+  const t = await transfer(first.id, "1000");
+  await requestReceipt(t.id, "SYNTHETIC-ALL-01");
+  await payment("2026-02", "20000");
+  await requestIssue("2026-12");
+  const { items, refused, deferred } = await allPending();
+  expect({ refused, deferred }).toEqual({ refused: [], deferred: [] });
+  expect(items.map((i) => i.kind)).toEqual(["transfers", "issues"]);
+  expect(await db.financeReceipt.count()).toBe(0);
+  const step = await usableStep(adminConfirmer.email);
+  const code = totp(adminConfirmer.secret, step);
+  expect(await confirmAllAs(adminConfirmer, items, code)).toBe("CONFIRMED");
+  expect(await db.financeReceipt.count()).toBe(1);
+  expect(
+    (await data()).statements.map((s) => [
+      s.billingMonth,
+      s.amountTiyn,
+      s.paidTiyn,
+    ]),
+  ).toEqual([
+    ["2026-12", 200000n, 0n],
+    ["2026-11", 100000n, 100000n],
+  ]);
+  const actor = await adminId();
+  const owner = await sqlAs(writerUrl);
+  try {
+    // Both parts were confirmed with the same single step of the same administrator.
+    expect(
+      (
+        await owner.query(
+          `SELECT kind, totp_step::text AS step FROM synyp_admin.review_batch WHERE actor_id = $1 ORDER BY kind`,
+          [actor],
+        )
+      ).rows,
+    ).toEqual([
+      { kind: "STATEMENT_ISSUE", step: String(step) },
+      { kind: "TRANSFER_REVIEW", step: String(step) },
+    ]);
+    const combined = (
+      await owner.query(
+        `SELECT totp_step::text AS step, items, children FROM synyp_admin.combined_batch WHERE actor_id = $1`,
+        [actor],
+      )
+    ).rows;
+    expect(combined).toHaveLength(1);
+    expect(combined[0].step).toBe(String(step));
+    expect(Object.keys(combined[0].children).sort()).toEqual([
+      "issues",
+      "transfers",
+    ]);
+    expect(combined[0].items).toEqual({
+      transfers: [
+        {
+          requestId: items[0]!.pending.requestId,
+          snapshotHash: items[0]!.pending.snapshotHash,
+        },
+      ],
+      issues: [
+        {
+          requestId: items[1]!.pending.requestId,
+          snapshotHash: items[1]!.pending.snapshotHash,
+        },
+      ],
+    });
+    // No grant outlives its transaction; the combined batch is append-only.
+    expect(
+      (
+        await owner.query(
+          `SELECT count(*)::int AS n FROM synyp_admin.batch_grant`,
+        )
+      ).rows[0].n,
+    ).toBe(0);
+    for (const sql of [
+      "UPDATE synyp_admin.combined_batch SET totp_step = 0",
+      "DELETE FROM synyp_admin.combined_batch",
+    ])
+      expect(await sqlCode(owner, sql)).toBe("23514");
+  } finally {
+    await owner.end();
+  }
+  expect(
+    await db.auditEvent.findFirstOrThrow({
+      where: { action: "finance.combined-batch.2" },
+    }),
+  ).toMatchObject({ actorId: actor });
+  // The spent step confirms nothing else, and a made-up grant is a failed attempt.
+  const d = await declare("2026-03", "5000");
+  await cmd(admin, {
+    action: "review",
+    eventId: d.id,
+    decision: "APPROVED",
+    reason: "VERIFIED",
+  });
+  const next = (await allPending()).items;
+  expect(next.map((i) => i.kind)).toEqual(["reviews"]);
+  expect(await confirmAllAs(adminConfirmer, next, code)).toBe("DENIED");
+  expect(
+    await confirmAllAs(adminConfirmer, next, "grant:" + "a".repeat(64)),
+  ).toBe("DENIED");
+  expect(await db.tuitionReview.count({ where: { eventId: d.id } })).toBe(0);
+  expect(await confirmAllWithFresh(next)).toBe("CONFIRMED");
+  expect(await db.tuitionReview.count({ where: { eventId: d.id } })).toBe(1);
+});
+
+it("COMBINED-02 выпуск ждёт других решений преподавателя; при изменившихся данных пакет откатывается целиком", async () => {
+  await payment("2026-01", "10000");
+  const first = await issue("2026-11");
+  await cmd(teacher, {
+    action: "statement-action",
+    statementId: first.id,
+    kind: "DISPUTE",
+    reason: "AMOUNT_DISAGREEMENT",
+  });
+  await requestAction(first.id, "RESOLVE");
+  await payment("2026-02", "20000");
+  await requestIssue("2026-12");
+  // The statement of a teacher with another pending decision is shown after it.
+  const busy = await allPending();
+  expect(busy.items.map((i) => i.kind)).toEqual(["actions"]);
+  expect(busy.deferred.map((r) => r.billingMonth)).toEqual(["2026-12"]);
+  expect(await confirmAllWithFresh(busy.items)).toBe("CONFIRMED");
+  expect((await data()).statements[0]!.disputed).toBe(false);
+  const free = await allPending();
+  expect(free.items.map((i) => i.kind)).toEqual(["issues"]);
+  expect(await confirmAllWithFresh(free.items)).toBe("CONFIRMED");
+  // Atomic: a stale statement refuses the whole batch, the receipt is not written either.
+  const second = await db.financeStatement.findFirstOrThrow({
+    where: { billingMonth: "2026-12" },
+  });
+  const t = await transfer(second.id, "2000");
+  await requestReceipt(t.id, "SYNTHETIC-ALL-02");
+  await payment("2026-03", "5000");
+  await requestIssue("2027-01");
+  const shown = (await allPending()).items;
+  expect(shown.map((i) => i.kind)).toEqual(["transfers", "issues"]);
+  await payment("2026-04", "5000");
+  expect(await confirmAllWithFresh(shown)).toBe("40001");
+  expect(await db.financeReceipt.count()).toBe(0);
+  expect(await db.financeStatement.count()).toBe(2);
+  // After a new request the same two decisions go through together.
+  await requestIssue("2027-01");
+  const again = await allPending();
+  expect(again.refused).toEqual([]);
+  expect(again.items.map((i) => i.kind)).toEqual(["transfers", "issues"]);
+  expect(await confirmAllWithFresh(again.items)).toBe("CONFIRMED");
+  expect(await db.financeReceipt.count()).toBe(1);
+  expect(
+    (await data()).statements.map((s) => [s.billingMonth, s.amountTiyn]),
+  ).toEqual([
+    // March qualifies (500 ₸); April is the fourth paid month and bills nothing.
+    ["2027-01", 50000n],
+    ["2026-12", 200000n],
+    ["2026-11", 100000n],
+  ]);
+});
+
+it("COMBINED-03 общий пакет: runtime его не вызывает, разрешение шага недоступно, неверный состав, чужой и резервный код отклоняются", async () => {
+  await payment();
+  const bill = await issue();
+  await requestReceipt(
+    (await transfer(bill.id, "1000")).id,
+    "SYNTHETIC-ALL-03",
+  );
+  const { items } = await allPending();
+  const grouped = JSON.stringify({
+    transfers: items.map((i) => ({
+      requestId: i.pending.requestId,
+      snapshotHash: i.pending.snapshotHash,
+    })),
+  });
+  await asRuntime(async (r) => {
+    for (const sql of [
+      `SELECT synyp_admin.confirm_all('finance-admin@example.test','000000','{}'::jsonb)`,
+      "SELECT * FROM synyp_admin.batch_grant",
+      "SELECT * FROM synyp_admin.combined_batch",
+    ])
+      expect(await sqlCode(r, sql)).toBe("42501");
+  });
+  await trusted(async (c) => {
+    for (const sql of [
+      "SELECT * FROM synyp_admin.batch_grant",
+      `INSERT INTO synyp_admin.batch_grant VALUES (txid_current(), 'x', 1, '${"a".repeat(64)}')`,
+      "SELECT * FROM synyp_admin.combined_batch",
+    ])
+      expect(await sqlCode(c, sql)).toBe("42501");
+    for (const bad of [
+      "[]",
+      '{"other": []}',
+      '{"transfers": []}',
+      '{"transfers": {}}',
+    ])
+      expect(
+        await sqlCode(
+          c,
+          "SELECT synyp_admin.confirm_all($1, '123456', $2::jsonb)",
+          [adminConfirmer.email, bad],
+        ),
+      ).toBe("22023");
+    expect(
+      await sqlCode(
+        c,
+        "SELECT synyp_admin.confirm_all($1, '123456', $2::jsonb)",
+        ["catalog-fixture@example.test", grouped],
+      ),
+    ).toBe("42501");
+    // A grant token is never accepted outside confirm_all(), not even by a kind function.
+    expect(
+      (
+        await c.query(
+          "SELECT synyp_admin.confirm_transfers($1, $2, $3::jsonb) AS r",
+          [adminConfirmer.email, "grant:" + "b".repeat(64), grouped],
+        )
+      ).rows[0].r,
+    ).toBe("DENIED");
+  });
+  expect(await confirmAllAs(adminConfirmer, items, adminRecovery[0]!)).toBe(
+    "DENIED",
+  );
+  expect(await confirmAllAs(adminConfirmer, items, "000000")).toBe("DENIED");
+  expect(await db.financeReceipt.count()).toBe(0);
+  expect(await confirmAllWithFresh(items)).toBe("CONFIRMED");
+  expect(await db.financeReceipt.count()).toBe(1);
 });

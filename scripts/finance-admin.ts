@@ -5,9 +5,11 @@
 //   npm run finance:admin -- actions   --email=<administrator>   (close dispute, cancel statement)
 //   npm run finance:admin -- revisions --email=<administrator>   (first commission week)
 //   npm run finance:admin -- issue     --email=<administrator>   (issue statements)
+//   npm run finance:admin -- all       --email=<administrator>   (everything, one code)
 // Lists the decisions requested in the admin panel, shows each snapshot computed by the
 // database, and confirms the whole batch with one fresh TOTP code. Each command needs
-// its own code (a TOTP step is spent once). For "issue" the lines are calculated here
+// its own code (a TOTP step is spent once); "all" shows every kind and confirms them
+// together with one code (migration 202611130005). For "issue" the lines are calculated here
 // with the project's calculation() and checked line by line by the database.
 // Connection: FINANCE_ADMIN_DATABASE_URL (environment or .env.finance-admin.local),
 // role synyp_finance_admin. A non-test database also needs --confirm-database=<name>.
@@ -43,6 +45,12 @@ import {
   prepareStatementIssues,
   type PendingStatementIssue,
 } from "../src/admin-tools/statement-issue-confirm";
+import {
+  confirmAll,
+  describeCombined,
+  listAllPending,
+  type CombinedItem,
+} from "../src/admin-tools/combined-confirm";
 import type { PendingReview } from "../src/admin-tools/review-confirm";
 
 // Set once the target is checked; "issue" opens a second, read-only connection with it.
@@ -114,6 +122,38 @@ const kinds = {
       items: PendingReview[],
     ) => confirmStatementIssues(c, { actorEmail, code, issues: items }),
   },
+  all: {
+    list: async (c: pg.Client) => {
+      const prisma = issuePrisma(databaseUrl);
+      try {
+        const { items, refused, deferred } = await listAllPending(c, prisma);
+        for (const r of refused)
+          console.log(
+            `Выпуск ${r.requestId} (${JSON.stringify(r.teacherName)}, ${r.billingMonth}) не подготовлен: ${JSON.stringify(r.reason)}. Запросите ведомость в панели заново.\n`,
+          );
+        for (const r of deferred)
+          console.log(
+            `Выпуск ${r.requestId} (${JSON.stringify(r.teacherName)}, ${r.billingMonth}) будет показан после подтверждения остальных решений этого преподавателя.\n`,
+          );
+        return items as unknown as PendingReview[];
+      } finally {
+        await prisma.$disconnect();
+      }
+    },
+    describe: (r: PendingReview) =>
+      describeCombined(r as unknown as CombinedItem),
+    confirm: (
+      c: pg.Client,
+      actorEmail: string,
+      code: string,
+      items: PendingReview[],
+    ) =>
+      confirmAll(c, {
+        actorEmail,
+        code,
+        items: items as unknown as CombinedItem[],
+      }),
+  },
 };
 
 const option = (name: string) =>
@@ -123,7 +163,7 @@ let client: pg.Client | undefined;
 try {
   if (!command || !Object.hasOwn(kinds, command))
     throw new Error(
-      "Команды: reviews, transfers, actions, revisions или issue, --email=<адрес>.",
+      "Команды: all, reviews, transfers, actions, revisions или issue, --email=<адрес>.",
     );
   const email = option("email");
   if (!email) throw new Error("Укажите --email=<адрес администратора>.");

@@ -29,6 +29,8 @@ import {
   prepareStatementIssues,
 } from "@/admin-tools/statement-issue-confirm";
 
+import { confirmAll, listAllPending } from "@/admin-tools/combined-confirm";
+
 export type Confirmer = { email: string; secret: string };
 
 /** A distinct synthetic administrator, so that each batch has a fresh TOTP step. */
@@ -175,6 +177,36 @@ export async function confirmPendingStatementIssues(actor?: Confirmer) {
       actorEmail: who.email,
       code,
       issues: ready,
+    });
+    if (result.status !== "CONFIRMED")
+      throw new Error("Подтверждение отклонено: " + result.status);
+    return result.batchId;
+  } finally {
+    await prisma.$disconnect();
+    await client.end();
+  }
+}
+
+/**
+ * Confirms everything pending, of every kind, with ONE TOTP code (migration
+ * 202611130005). Returns the combined batch id or null.
+ */
+export async function confirmEverything(actor?: Confirmer) {
+  const client = await financeAdminClient();
+  const prisma = issuePrisma(process.env.FINANCE_ADMIN_DATABASE_URL!);
+  try {
+    const { items, refused } = await listAllPending(client, prisma);
+    if (refused.length)
+      throw new Error(
+        "Выпуск не подготовлен: " + refused.map((r) => r.reason).join("; "),
+      );
+    if (!items.length) return null;
+    const who = actor ?? (await freshConfirmer());
+    const code = totp(who.secret, await usableStep(who.email));
+    const result = await confirmAll(client, {
+      actorEmail: who.email,
+      code,
+      items,
     });
     if (result.status !== "CONFIRMED")
       throw new Error("Подтверждение отклонено: " + result.status);
