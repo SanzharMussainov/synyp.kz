@@ -91,6 +91,7 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 - Решения по декларациям (миграция 18): панель только запрашивает решение (`synyp_admin.request_review`, снимок и его SHA-256 считает база). Подтверждает доверенный инструмент `scripts/finance-admin.ts` под ролью `synyp_finance_admin`: свежий шаг TOTP администратора и совпадение показанного, сохранённого и пересчитанного снимка (`synyp_admin.confirm_reviews`). Runtime не пишет `TuitionReview` и `REVERSAL`.
 - Банковские поступления (миграция 21): панель запрашивает решение по переводу (`synyp_admin.request_transfer_review`), подтверждает `finance:admin -- transfers` (`synyp_admin.confirm_transfers`: поступление, кредит, решение, зачёт). Зачёт кредитов — единственная функция `synyp_admin.settle_credits()`; runtime не пишет `FinanceReceipt`, `FinanceTransferDecision`, `FinanceAllocation`.
 - Отмена ведомости и закрытие спора (миграция 22): панель запрашивает действие (`synyp_admin.request_statement_action`), подтверждает `finance:admin -- actions` (`synyp_admin.confirm_statement_actions`). Runtime пишет только `DISPUTE`; `FinanceCompensation` и `FinanceCreditReversal` для него только на чтение.
+- Пересмотр первой недели (миграция 23): панель запрашивает решение (`synyp_admin.request_week_revision`), подтверждает `finance:admin -- revisions` (`synyp_admin.confirm_week_revisions`, которая вызывает `synyp_record_week_revision()`). Runtime эту функцию вызвать не может.
 - Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
 
 ## Фотографии и отзывы
