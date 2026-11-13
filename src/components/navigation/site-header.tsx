@@ -23,7 +23,7 @@ export async function SiteHeader() {
   const zone = dot > 0 ? appConfig.brandName.slice(dot) : "";
   return (
     <header className="relative z-30">
-      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5">
+      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:gap-3 sm:px-8 sm:py-5">
         <Link
           href="/"
           aria-label={`${appConfig.brandName} — главная`}
@@ -58,7 +58,7 @@ export async function SiteHeader() {
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <MobileNavigation links={links} anonymous={!user} />
           {user ? (
             <AccountMenu
@@ -67,7 +67,7 @@ export async function SiteHeader() {
               avatarId={avatar?.id ?? null}
             />
           ) : (
-            <div className="flex gap-1 rounded-full bg-card p-1.5 text-xs font-bold shadow-soft sm:text-sm">
+            <div className="flex gap-1 rounded-full bg-card p-1 text-xs font-bold shadow-soft sm:p-1.5 sm:text-sm">
               <Link
                 className="rounded-full bg-muted px-3 py-2 text-foreground hover:bg-border sm:px-4"
                 href="/login"
@@ -75,7 +75,7 @@ export async function SiteHeader() {
                 Войти
               </Link>
               <Link
-                className="rounded-full bg-primary px-3 py-2 text-primary-foreground hover:bg-primary-hover sm:px-4"
+                className="hidden rounded-full bg-primary px-3 py-2 text-primary-foreground hover:bg-primary-hover min-[420px]:block sm:px-4"
                 href="/register"
               >
                 Регистрация
