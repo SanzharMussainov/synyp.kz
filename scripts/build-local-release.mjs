@@ -9,12 +9,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
-  renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { parse } from "dotenv";
 import pg from "pg";
 import { requiredMigrations } from "./main-migration-rehearsal.mjs";
@@ -32,13 +32,37 @@ const releases = path.join(
   "releases",
 );
 const release = path.join(releases, revision);
+// Next.js links external packages (@prisma/client, pg, argon2, sharp) from
+// .next/node_modules. On Windows these are junctions with ABSOLUTE targets, so a
+// release works only in the folder it was built in: it is built in place, and every
+// link must open before the release counts as ready.
+function brokenLinks(dir) {
+  const root = path.join(dir, ".next", "node_modules");
+  if (!existsSync(root)) return [".next/node_modules"];
+  const broken = [];
+  for (const name of readdirSync(root)) {
+    const entries = name.startsWith("@")
+      ? readdirSync(path.join(root, name)).map((n) => path.join(name, n))
+      : [name];
+    for (const entry of entries)
+      try {
+        statSync(path.join(root, entry, "package.json"));
+      } catch {
+        broken.push(entry);
+      }
+  }
+  return broken;
+}
 const ready = () =>
   existsSync(path.join(release, ".next", "BUILD_ID")) &&
-  existsSync(path.join(release, "RELEASE.json"));
+  existsSync(path.join(release, "RELEASE.json")) &&
+  brokenLinks(release).length === 0;
 
 if (process.argv.includes("--activate")) {
   if (!ready())
-    fail(`Релиз ${revision.slice(0, 12)} не собран: npm run local:release.`);
+    fail(
+      `Релиз ${revision.slice(0, 12)} не собран или повреждён: npm run local:release.`,
+    );
   const expected = JSON.parse(
     readFileSync(path.join(release, "RELEASE.json"), "utf8"),
   ).migrations;
@@ -76,9 +100,10 @@ if (ready()) {
 }
 if (existsSync(release))
   fail(
-    `Каталог ${release} существует, но сборка в нём не завершена. Проверьте его вручную.`,
+    `Каталог ${release} существует, но сборка в нём не завершена или повреждена. Удалите его и повторите.`,
   );
-const work = `${release}.partial-${randomUUID().slice(0, 8)}`;
+// Built in place; RELEASE.json, written last, marks a complete release.
+const work = release;
 mkdirSync(work, { recursive: true });
 console.log(`Файлы коммита ${revision.slice(0, 12)} → ${work}`);
 const entries = git(["ls-tree", "-r", "-z", "HEAD"])
@@ -129,6 +154,9 @@ for (const [label, args] of [
   if (r.status !== 0)
     fail(`${label} не удался. Незавершённая сборка оставлена в ${work}.`);
 }
+const broken = brokenLinks(work);
+if (broken.length)
+  fail(`Ссылки внешних пакетов сборки не открываются: ${broken.join(", ")}.`);
 writeFileSync(
   path.join(work, "RELEASE.json"),
   JSON.stringify(
@@ -141,7 +169,6 @@ writeFileSync(
     2,
   ),
 );
-renameSync(work, release);
 console.log(`PASS: релиз ${revision.slice(0, 12)} собран: ${release}`);
 console.log(
   "Активация — после переноса базы: npm run local:release -- --activate",
