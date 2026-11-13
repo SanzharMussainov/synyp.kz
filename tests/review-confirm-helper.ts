@@ -23,6 +23,12 @@ import {
   listPendingWeekRevisions,
 } from "@/admin-tools/week-revision-confirm";
 
+import {
+  confirmStatementIssues,
+  issuePrisma,
+  prepareStatementIssues,
+} from "@/admin-tools/statement-issue-confirm";
+
 export type Confirmer = { email: string; secret: string };
 
 /** A distinct synthetic administrator, so that each batch has a fresh TOTP step. */
@@ -144,6 +150,37 @@ export async function confirmPendingWeekRevisions(actor?: Confirmer) {
       throw new Error("Подтверждение отклонено: " + result.status);
     return result.batchId;
   } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Issues every requested statement as one batch (migration 202611130004): the lines are
+ * calculated through the synyp_finance_admin connection, checked and stored by the
+ * database, then confirmed with a TOTP code. Returns the batch id or null.
+ */
+export async function confirmPendingStatementIssues(actor?: Confirmer) {
+  const client = await financeAdminClient();
+  const prisma = issuePrisma(process.env.FINANCE_ADMIN_DATABASE_URL!);
+  try {
+    const { ready, refused } = await prepareStatementIssues(client, prisma);
+    if (refused.length)
+      throw new Error(
+        "Выпуск не подготовлен: " + refused.map((r) => r.reason).join("; "),
+      );
+    if (!ready.length) return null;
+    const who = actor ?? (await freshConfirmer());
+    const code = totp(who.secret, await usableStep(who.email));
+    const result = await confirmStatementIssues(client, {
+      actorEmail: who.email,
+      code,
+      issues: ready,
+    });
+    if (result.status !== "CONFIRMED")
+      throw new Error("Подтверждение отклонено: " + result.status);
+    return result.batchId;
+  } finally {
+    await prisma.$disconnect();
     await client.end();
   }
 }

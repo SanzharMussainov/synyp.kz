@@ -2,6 +2,7 @@ import { enrollTestAdmin } from "./mfa-helper";
 import {
   confirmPendingReviews,
   confirmPendingStatementActions,
+  confirmPendingStatementIssues,
   confirmPendingTransfers,
   confirmPendingWeekRevisions,
   financeAdminClient,
@@ -25,6 +26,14 @@ import {
   confirmWeekRevisions,
   listPendingWeekRevisions,
 } from "@/admin-tools/week-revision-confirm";
+import {
+  confirmStatementIssues,
+  issuePrisma,
+  prepareStatementIssues,
+  statementIssueSnapshot,
+  type IssueSnapshot,
+} from "@/admin-tools/statement-issue-confirm";
+import { localLessonDate } from "@/modules/finance/weekly-calculation";
 import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -185,8 +194,18 @@ async function payment(month = "2026-01", amount = "10000") {
   await review(p.id);
   return p.id;
 }
-const issue = (billingMonth = "2026-11") =>
-  cmd(admin, { action: "issue", teacherId, billingMonth });
+// The admin panel only requests a statement; the trusted path calculates, checks and
+// issues it with a TOTP code (migration 202611130004, tests/review-confirm-helper.ts).
+const requestIssue = (billingMonth = "2026-11", h = admin) =>
+  cmd(h, { action: "issue", teacherId, billingMonth });
+const issue = async (billingMonth = "2026-11") => {
+  await requestIssue(billingMonth);
+  await confirmPendingStatementIssues();
+  return db.financeStatement.findUniqueOrThrow({
+    where: { teacherId_billingMonth: { teacherId, billingMonth } },
+    select: { id: true },
+  });
+};
 async function data() {
   const d = await financeData(teacher);
   if (d.kind !== "finance") throw new Error("finance expected");
@@ -707,10 +726,10 @@ it("возврат за прошлое зачисление после возв�
   expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
 });
 
-it("одновременные выпуск и возврат дают согласованный итог независимо от порядка", async () => {
+it("одновременные запрос выпуска и возврат дают согласованный итог независимо от порядка", async () => {
   const p = await payment();
   const [bill, r] = await Promise.allSettled([
-    issue(),
+    requestIssue(),
     cmd(teacher, {
       action: "refund",
       originalId: p,
@@ -719,12 +738,23 @@ it("одновременные выпуск и возврат дают согл�
     }),
   ]);
   if (r.status !== "fulfilled") throw r.reason;
-  await review(r.value.id);
   if (bill.status === "rejected")
     expect(bill.reason).toMatchObject({ status: 409 });
-  await issue(bill.status === "fulfilled" ? "2026-12" : "2026-11");
+  // The request may have come first, but nothing is issued while the refund is
+  // unreviewed, and after its review the requested figures are stale.
+  else
+    await expect(confirmPendingStatementIssues()).rejects.toThrow(
+      /непроверенные/,
+    );
+  await review(r.value.id);
+  if (bill.status === "fulfilled")
+    await expect(confirmPendingStatementIssues()).rejects.toThrow(
+      /changed after the request/,
+    );
+  expect(await db.financeStatement.count({ where: { teacherId } })).toBe(0);
+  await issue();
   const d = await data();
-  expect(d.statements.reduce((v, s) => v + s.amountTiyn, 0n)).toBe(80000n);
+  expect(d.statements.map((s) => s.amountTiyn)).toEqual([80000n]);
   expect(d.statements.reduce((v, s) => v + s.dueTiyn, 0n)).toBe(80000n);
 });
 
@@ -1731,13 +1761,19 @@ it("WEEK-REVISION-15 PostgreSQL: runtime не меняет, не удаляет 
       `DELETE FROM "CommissionWeekRevisionSource"`,
     ])
       expect(await attempt(owner, sql)).toBe("23514");
-    expect(
-      await attempt(
-        runtime,
-        `UPDATE "ParentGroupRelationship" SET "weekStart"='2026-01-06' WHERE "id"=$1`,
-        [revision.relationshipId],
-      ),
-    ).toBe("23514");
+    // Since migration 202611130004 the application cannot write weekStart at all;
+    // for the owner the fixed week stays locked by the terms guard.
+    for (const [who, code] of [
+      [runtime, "42501"],
+      [owner, "23514"],
+    ] as const)
+      expect(
+        await attempt(
+          who,
+          `UPDATE "ParentGroupRelationship" SET "weekStart"='2026-01-06' WHERE "id"=$1`,
+          [revision.relationshipId],
+        ),
+      ).toBe(code);
     // Since migration 202611090001 the runtime role cannot INSERT decisions at all;
     // the guard triggers remain as defence in depth for every other writer.
     const insert = (
@@ -2866,9 +2902,11 @@ it("BOUNDARY-02 доверенный путь требует действующ�
     expect(await attempt(adminConfirmer.email, adminRecovery[0]!)).toBe(
       "DENIED",
     );
-    // The trusted role reads and writes nothing directly.
+    // The trusted role writes nothing directly and reads no accounts or secrets
+    // (since migration 202611130004 it may read the commission ledger, see ISSUE-05).
     for (const sql of [
-      'SELECT * FROM public."TuitionEvent"',
+      'SELECT * FROM public."User"',
+      `UPDATE public."TuitionEvent" SET "amountTiyn"=1`,
       `INSERT INTO public."TuitionReview"(id,"eventId","actorId",decision,reason) VALUES('x','y','z','APPROVED','VERIFIED')`,
       "SELECT * FROM synyp_admin.mfa_factor",
       "SELECT synyp_admin.request_review('x','APPROVED','VERIFIED','y')",
@@ -3167,11 +3205,10 @@ it("RECEIPT-01 runtime не подтверждает поступление: н�
       ],
     ] as const)
       expect(await sqlCode(r, sql, [...params])).toBe("42501");
-    // The deterministic settlement is callable and changes nothing without a credit.
+    // Since migration 202611130004 the settlement runs only inside confirmations.
     expect(
-      (await r.query("SELECT synyp_admin.settle_credits($1) AS n", [teacherId]))
-        .rows[0].n,
-    ).toBe(0);
+      await sqlCode(r, "SELECT synyp_admin.settle_credits($1)", [teacherId]),
+    ).toBe("42501");
   });
   const d = await data();
   expect(d.statements[0]!.dueTiyn).toBe(100000n);
@@ -3410,16 +3447,15 @@ it("RECEIPT-06 повторы и конкуренция: тот же запро�
   expect(outcomes.sort()).toEqual(["40001", "CONFIRMED"]);
   expect(await db.financeReceipt.count()).toBe(1);
   expect(await db.financeAllocation.count()).toBe(1);
-  await asRuntime(async (r) => {
-    for (let n = 0; n < 2; n++)
-      expect(
-        (
-          await r.query("SELECT synyp_admin.settle_credits($1) AS n", [
-            teacherId,
-          ])
-        ).rows[0].n,
-      ).toBe(0);
-  });
+  // The settlement is deterministic: repeating it (as the owner) allocates nothing.
+  for (let n = 0; n < 2; n++)
+    expect(
+      (
+        await db.$queryRaw<
+          { n: number }[]
+        >`SELECT synyp_admin.settle_credits(${teacherId}) AS n`
+      )[0]!.n,
+    ).toBe(0);
   expect((await data()).statements[0]).toMatchObject({
     paidTiyn: 70000n,
     dueTiyn: 30000n,
@@ -3869,4 +3905,518 @@ it("WREV-03 отказ и подтверждение требуют TOTP: нев
   });
   expect((await adminView()).anchorReviews).toEqual([]);
   await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+// ---- Stage 2e: statements are issued only on the trusted path (migration 202611130004).
+// The tool calculates the lines; `build` lets a test play a wrong or dishonest tool.
+async function prepared(build?: typeof statementIssueSnapshot) {
+  const prisma = issuePrisma(process.env.FINANCE_ADMIN_DATABASE_URL!);
+  try {
+    return await trusted((t) => prepareStatementIssues(t, prisma, build));
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+const forged =
+  (change: (s: IssueSnapshot) => void): typeof statementIssueSnapshot =>
+  async (prisma, request) => {
+    const s = await statementIssueSnapshot(prisma, request);
+    change(s);
+    return s;
+  };
+const confirmIssuesAs = (
+  who: Confirmer,
+  issues: { requestId: string; snapshotHash: string }[],
+  code?: string,
+) =>
+  trusted(async (t) =>
+    confirmStatementIssues(t, {
+      actorEmail: who.email,
+      code: code ?? totp(who.secret, await usableStep(who.email)),
+      issues,
+    }).then(
+      (r) => r.status,
+      (e: { code?: string }) => e.code ?? "error",
+    ),
+  );
+const issueRequests = () =>
+  db.$queryRaw<
+    {
+      id: string;
+      status: string;
+      snapshot_hash: string | null;
+      statement_id: string | null;
+    }[]
+  >`SELECT id, status, snapshot_hash, statement_id FROM synyp_admin.statement_issue_request ORDER BY requested_at, id`;
+const requestIssueSql = `SELECT synyp_admin.request_statement_issue($1,$2,$3::bigint,$4::integer,$5) AS id`;
+
+it("ISSUE-01 runtime не выпускает ведомость: нет записи ведомостей, строк, источников, кредитов и начала недели; запрос проверяется", async () => {
+  const event = await payment();
+  const actor = await adminId();
+  const rel = (
+    await db.tuitionEvent.findUniqueOrThrow({ where: { id: event } })
+  ).relationshipId;
+  await asRuntime(async (r) => {
+    for (const [sql, params] of [
+      [
+        `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ($1,$2,'2026-11',100000,$3)`,
+        [randomUUID(), teacherId, actor],
+      ],
+      [
+        `INSERT INTO "FinanceLine"(id,"statementId","relationshipId","serviceMonth","netTiyn","targetTiyn","previousTiyn","amountTiyn","rateBps","monthLimit") VALUES ($1,'x',$2,'2026-01',0,0,0,1,1000,3)`,
+        [randomUUID(), rel],
+      ],
+      [
+        `INSERT INTO "FinanceLineSource"("lineId","eventId") VALUES ('x',$1)`,
+        [event],
+      ],
+      [
+        `INSERT INTO "FinanceCredit"(id,"teacherId","amountTiyn","statementId") VALUES ($1,$2,1,'x')`,
+        [randomUUID(), teacherId],
+      ],
+      [
+        `UPDATE "ParentGroupRelationship" SET "weekStart"='2026-01-01' WHERE "id"=$1`,
+        [rel],
+      ],
+      [
+        `SELECT synyp_admin.confirm_statement_issues($1,'000000','[]'::jsonb)`,
+        ["finance-admin@example.test"],
+      ],
+      [`SELECT synyp_admin.prepare_statement_issue('x','{}'::jsonb)`, []],
+      ["SELECT * FROM synyp_admin.pending_statement_issue_requests()", []],
+      ["SELECT * FROM synyp_admin.statement_issue_request", []],
+      [
+        `SELECT synyp_admin.statement_line_expectation($1,$2,'2026-01')`,
+        [teacherId, rel],
+      ],
+      [
+        `SELECT synyp_admin.statement_issue_check('x',$1,'2026-11',1,1,'{}'::jsonb)`,
+        [teacherId],
+      ],
+      // A request must come from an administrator.
+      [requestIssueSql, [teacherId, "2026-11", "100000", 1, teacherId]],
+    ] as const)
+      expect(await sqlCode(r, sql, [...params])).toBe("42501");
+    for (const [params, code] of [
+      [[teacherId, "2026-13", "100000", 1, actor], "22023"],
+      [[teacherId, "2026-11", "100000", 0, actor], "22023"],
+      [[actor, "2026-11", "100000", 1, actor], "23514"],
+    ] as const)
+      expect(await sqlCode(r, requestIssueSql, [...params])).toBe(code);
+  });
+  // The guard triggers are a second line: even a role that were granted the write
+  // privilege by mistake is refused (the grants roll back with the transaction).
+  const owner = await sqlAs(writerUrl);
+  try {
+    for (const [grant, sql, params] of [
+      [
+        `GRANT INSERT ON "FinanceStatement" TO synyp_runtime`,
+        `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ($1,$2,'2026-11',0,$3)`,
+        [randomUUID(), teacherId, actor],
+      ],
+      [
+        `GRANT UPDATE ON "ParentGroupRelationship" TO synyp_runtime`,
+        `UPDATE "ParentGroupRelationship" SET "weekStart"='2026-01-01' WHERE "id"=$1`,
+        [rel],
+      ],
+    ] as const) {
+      await owner.query("BEGIN");
+      await owner.query(grant);
+      await owner.query("SET LOCAL ROLE synyp_runtime");
+      const refusal = await owner.query(sql, [...params]).then(
+        () => ({ code: "ok", message: "" }),
+        (e: { code?: string; message: string }) => e,
+      );
+      await owner.query("ROLLBACK");
+      expect(refusal.code).toBe("42501");
+      expect(refusal.message).toMatch(/only by (a confirmed|an issued)/);
+    }
+  } finally {
+    await owner.end();
+  }
+  expect(await db.financeStatement.count()).toBe(0);
+  expect(await issueRequests()).toEqual([]);
+  // An unreviewed declaration and a month that is not later block the request too.
+  await issue("2026-11");
+  await declare("2026-02", "5000");
+  await asRuntime(async (r) => {
+    expect(
+      await sqlCode(r, requestIssueSql, [teacherId, "2026-12", "1", 1, actor]),
+    ).toBe("23514");
+  });
+  await review(
+    (await db.tuitionEvent.findFirstOrThrow({ where: { review: null } })).id,
+  );
+  await asRuntime(async (r) => {
+    expect(
+      await sqlCode(r, requestIssueSql, [teacherId, "2026-11", "1", 1, actor]),
+    ).toBe("23514");
+  });
+});
+
+it("ISSUE-02 снимок ведомости считается инструментом и сверяется базой построчно; подмена, чужой хеш и новые данные отклоняются", async () => {
+  await payment("2026-01", "10000");
+  await payment("2026-02", "20000");
+  const requested = await requestIssue();
+  expect((await requestIssue()).id).toBe(requested.id);
+  expect((await adminView()).pendingIssue).toEqual({
+    billingMonth: "2026-11",
+    expectedTotalTiyn: 300000n,
+    expectedLines: 2,
+  });
+  expect((await data()).pendingIssue).toBeNull();
+  expect(await db.financeStatement.count()).toBe(0);
+  // A wrong or dishonest calculation never reaches the confirmation step.
+  const total = (s: IssueSnapshot) =>
+    (s.totalTiyn = String(
+      s.lines.reduce((v, l) => v + BigInt(l.amountTiyn), 0n),
+    ));
+  for (const [change, reason] of [
+    [
+      (s: IssueSnapshot) => {
+        s.lines[0]!.amountTiyn = "1";
+        total(s);
+      },
+      /differs from the ledger/,
+    ],
+    [
+      (s: IssueSnapshot) => {
+        s.lines[0]!.previousTiyn = "100000";
+        s.lines[0]!.amountTiyn = "0";
+        s.lines[1]!.targetTiyn = "300000";
+        s.lines[1]!.amountTiyn = "300000";
+      },
+      /differs from the ledger/,
+    ],
+    [
+      (s: IssueSnapshot) => void (s.lines[0]!.eventIds = []),
+      /differs from the ledger/,
+    ],
+    [
+      (s: IssueSnapshot) => void (s.lines[0]!.rateBps = 1),
+      /differs from the ledger/,
+    ],
+    [
+      (s: IssueSnapshot) => void (s.lines[0]!.serviceMonth = "2026-03"),
+      /no declarations/,
+    ],
+    [
+      (s: IssueSnapshot) => {
+        s.lines.pop();
+        total(s);
+      },
+      /changed after the request/,
+    ],
+    [(s: IssueSnapshot) => void s.lines.push(s.lines[0]!), /repeats a line/],
+    [
+      (s: IssueSnapshot) => void (s.totalTiyn = "1"),
+      /total differs from its lines/,
+    ],
+    [
+      (s: IssueSnapshot) => void (s.billingMonth = "2026-12"),
+      /does not describe request/,
+    ],
+    [
+      (s: IssueSnapshot) => void Object.assign(s, { note: "неучтённое поле" }),
+      /does not describe request/,
+    ],
+  ] as const) {
+    const { ready, refused } = await prepared(forged(change));
+    expect(ready).toEqual([]);
+    expect(refused.map((r) => r.reason)).toEqual([
+      expect.stringMatching(reason),
+    ]);
+  }
+  expect((await issueRequests())[0]).toMatchObject({
+    status: "PENDING",
+    snapshot_hash: null,
+  });
+  // The honest calculation equals the panel preview and is stored with its hash.
+  const { ready, refused } = await prepared();
+  expect(refused).toEqual([]);
+  const preview = (await adminView()).preview;
+  expect(ready[0]!.snapshot).toMatchObject({
+    kind: "STATEMENT_ISSUE",
+    requestId: requested.id,
+    teacherId,
+    billingMonth: "2026-11",
+    totalTiyn: "300000",
+  });
+  expect(
+    ready[0]!.snapshot.lines.map((l) => [
+      l.serviceMonth,
+      l.netTiyn,
+      l.targetTiyn,
+      l.previousTiyn,
+      l.amountTiyn,
+      l.qualifyingPosition,
+    ]),
+  ).toEqual(
+    preview.map((l) => [
+      l.serviceMonth,
+      String(l.netTiyn),
+      String(l.targetTiyn),
+      String(l.previousTiyn),
+      String(l.amountTiyn),
+      l.qualifyingPosition,
+    ]),
+  );
+  expect((await issueRequests())[0]!.snapshot_hash).toBe(
+    ready[0]!.snapshotHash,
+  );
+  // Another hash than the stored one is refused.
+  expect(
+    await confirmIssuesAs(adminConfirmer, [
+      { requestId: requested.id, snapshotHash: "0".repeat(64) },
+    ]),
+  ).toBe("40001");
+  // New data after the display: the stored snapshot no longer equals the ledger.
+  await payment("2026-03", "5000");
+  expect(await confirmIssuesAs(adminConfirmer, ready)).toBe("40001");
+  expect(await db.financeStatement.count()).toBe(0);
+  expect((await prepared()).refused.map((r) => r.reason)).toEqual([
+    expect.stringMatching(/changed after the request/),
+  ]);
+  // A new request supersedes the stale one; the statement is issued by the confirmer.
+  const again = await requestIssue();
+  expect(again.id).not.toBe(requested.id);
+  const fresh = (await prepared()).ready;
+  expect(fresh.map((r) => r.requestId)).toEqual([again.id]);
+  expect(await confirmIssuesAs(adminConfirmer, fresh)).toBe("CONFIRMED");
+  const bill = await db.financeStatement.findFirstOrThrow({
+    include: { lines: { include: { sources: true } } },
+  });
+  expect(bill).toMatchObject({
+    teacherId,
+    billingMonth: "2026-11",
+    amountTiyn: 350000n,
+    issuedBy: await adminId(),
+  });
+  expect(
+    bill.lines
+      .map((l) => [l.serviceMonth, l.amountTiyn, l.sources.length])
+      .sort(),
+  ).toEqual([
+    ["2026-01", 100000n, 3],
+    ["2026-02", 200000n, 3],
+    ["2026-03", 50000n, 3],
+  ]);
+  expect(await issueRequests()).toMatchObject([
+    { id: requested.id, status: "SUPERSEDED", statement_id: null },
+    { id: again.id, status: "CONFIRMED", statement_id: bill.id },
+  ]);
+  expect(
+    await db.auditEvent.findFirstOrThrow({
+      where: { action: "finance.statement.issued.2026-11" },
+    }),
+  ).toMatchObject({ actorId: await adminId(), targetId: bill.id });
+  expect((await adminView()).pendingIssue).toBeNull();
+  // History is immutable even for the owner; a confirmed request is not issued twice.
+  const owner = await sqlAs(writerUrl);
+  try {
+    for (const sql of [
+      `UPDATE synyp_admin.statement_issue_request SET expected_total = 1`,
+      `UPDATE synyp_admin.statement_issue_request SET snapshot = '{}'::jsonb WHERE status = 'CONFIRMED'`,
+      `DELETE FROM synyp_admin.statement_issue_request`,
+    ])
+      expect(await sqlCode(owner, sql)).toBe("23514");
+    expect(
+      (
+        await owner.query(
+          `SELECT kind FROM synyp_admin.review_batch ORDER BY confirmed_at DESC LIMIT 1`,
+        )
+      ).rows[0].kind,
+    ).toBe("STATEMENT_ISSUE");
+  } finally {
+    await owner.end();
+  }
+  expect(await confirmIssuesAs(await freshConfirmer(), fresh)).toBe("40001");
+  expect(await db.financeStatement.count()).toBe(1);
+});
+
+it("ISSUE-03 выпуск требует действующего ADMIN и свежего TOTP: неверный, резервный и повторный код отклоняются", async () => {
+  await payment();
+  await requestIssue();
+  const { ready } = await prepared();
+  expect(ready).toHaveLength(1);
+  // Preparing is not issuing: nothing is written without the code.
+  expect(await db.financeStatement.count()).toBe(0);
+  expect(
+    await confirmIssuesAs(
+      { email: "catalog-fixture@example.test", secret: "A".repeat(32) },
+      ready,
+      "123456",
+    ),
+  ).toBe("42501");
+  expect(await confirmIssuesAs(adminConfirmer, ready, "000000")).toBe("DENIED");
+  expect(await confirmIssuesAs(adminConfirmer, ready, adminRecovery[0]!)).toBe(
+    "DENIED",
+  );
+  expect(await db.financeStatement.count()).toBe(0);
+  const step = await usableStep(adminConfirmer.email);
+  const code = totp(adminConfirmer.secret, step);
+  expect(await confirmIssuesAs(adminConfirmer, ready, code)).toBe("CONFIRMED");
+  expect(await db.financeStatement.count()).toBe(1);
+  // The spent step issues nothing else.
+  await payment("2026-02", "20000");
+  await requestIssue("2026-12");
+  const next = (await prepared()).ready;
+  expect(await confirmIssuesAs(adminConfirmer, next, code)).toBe("DENIED");
+  expect(await db.financeStatement.count()).toBe(1);
+  expect(await confirmIssuesAs(await freshConfirmer(), next)).toBe("CONFIRMED");
+  expect(
+    (await data()).statements.map((s) => [s.billingMonth, s.amountTiyn]),
+  ).toEqual([
+    ["2026-12", 200000n],
+    ["2026-11", 100000n],
+  ]);
+});
+
+it("ISSUE-04 недельная комиссия: база сама пересчитывает неделю; незавершённая неделя и чужое начало отклоняются; начало закрепляет подтверждение", async () => {
+  const en = await weeklyEnrollment();
+  await approveOn(en, ["2026-01-12", "2026-01-14", "2026-01-16"]);
+  const rel = await db.parentGroupRelationship.findFirstOrThrow({
+    where: { groupId, tariff: "ONE_WEEK_LESSON_VALUE" },
+  });
+  expect(rel.weekStart).toBeNull();
+  await requestIssue();
+  for (const [change, reason] of [
+    [
+      (s: IssueSnapshot) => void (s.lines[0]!.weekStart = "2026-01-14"),
+      /differs from the ledger/,
+    ],
+    [
+      (s: IssueSnapshot) => {
+        s.lines[0]!.serviceMonth = "2026-02";
+      },
+      /belongs to another month/,
+    ],
+    [
+      (s: IssueSnapshot) => {
+        s.lines[0]!.netTiyn = s.lines[0]!.targetTiyn = "600000";
+        s.lines[0]!.amountTiyn = s.totalTiyn = "600000";
+      },
+      /differs from the ledger/,
+    ],
+  ] as const)
+    expect(
+      (await prepared(forged(change))).refused.map((r) => r.reason),
+    ).toEqual([expect.stringMatching(reason)]);
+  const { ready } = await prepared();
+  expect(ready[0]!.snapshot.lines).toMatchObject([
+    {
+      relationshipId: rel.id,
+      serviceMonth: "2026-01",
+      tariff: "ONE_WEEK_LESSON_VALUE",
+      targetTiyn: "900000",
+      previousTiyn: "0",
+      amountTiyn: "900000",
+      weekStart: "2026-01-12",
+    },
+  ]);
+  expect(await confirmIssuesAs(adminConfirmer, ready)).toBe("CONFIRMED");
+  expect((await weekState()).fixed).toBe("2026-01-12");
+  expect(
+    await db.auditEvent.findFirstOrThrow({
+      where: { action: "finance.week.start-fixed.2026-01-12" },
+    }),
+  ).toMatchObject({ actorId: await adminId(), targetId: rel.id });
+  // A week that is not over: the application offers no line, and a tool that claims
+  // one is refused by the database's own clock.
+  const second = await weeklyEnrollment("demo-lesson-4");
+  const other = await db.parentGroupRelationship.findFirstOrThrow({
+    where: { groupId },
+  });
+  expect(other.id).not.toBe(rel.id);
+  const today = localLessonDate(new Date(), other.agreedTimezone!);
+  const paid = await cmd(teacher, lessonOn(second, today));
+  await review(paid.id);
+  await expect(requestIssue("2027-01")).rejects.toMatchObject({ status: 409 });
+  await asRuntime(async (r) => {
+    await r.query(requestIssueSql, [
+      teacherId,
+      "2027-01",
+      "300000",
+      1,
+      await adminId(),
+    ]);
+  });
+  const claimed = await prepared(async (_prisma, request) => ({
+    kind: "STATEMENT_ISSUE",
+    ...request,
+    totalTiyn: "300000",
+    lines: [
+      {
+        relationshipId: other.id,
+        serviceMonth: today.slice(0, 7),
+        tariff: "ONE_WEEK_LESSON_VALUE",
+        netTiyn: "300000",
+        targetTiyn: "300000",
+        previousTiyn: "0",
+        amountTiyn: "300000",
+        rateBps: 0,
+        monthLimit: 1,
+        qualifyingPosition: null,
+        weekStart: today,
+        eventIds: [paid.id],
+      },
+    ],
+  }));
+  expect(claimed.ready).toEqual([]);
+  expect(claimed.refused.map((r) => r.reason)).toEqual([
+    expect.stringMatching(/is not over/),
+  ]);
+  expect(await db.financeStatement.count()).toBe(1);
+  expect(
+    (
+      await db.parentGroupRelationship.findUniqueOrThrow({
+        where: { id: other.id },
+      })
+    ).weekStart,
+  ).toBeNull();
+});
+
+it("ISSUE-05 роль доверенного пути читает только журнал комиссий и ничего не пишет напрямую", async () => {
+  const event = await payment();
+  await trusted(async (c) => {
+    for (const sql of [
+      'SELECT count(*) FROM public."TuitionEvent"',
+      'SELECT count(*) FROM public."TuitionReview"',
+      'SELECT count(*) FROM public."FinanceLine"',
+      'SELECT "id","teacherId" FROM public."Group"',
+      'SELECT "id","relationshipId" FROM public."Enrollment"',
+    ])
+      expect(await sqlCode(c, sql)).toBe("ok");
+    for (const sql of [
+      'SELECT * FROM public."User"',
+      'SELECT * FROM public."Session"',
+      'SELECT * FROM public."Account"',
+      'SELECT * FROM public."Group"',
+      'SELECT * FROM public."Enrollment"',
+      'SELECT * FROM public."FinanceTransfer"',
+      'SELECT * FROM public."AuditEvent"',
+      "SELECT * FROM synyp_admin.mfa_factor",
+      "SELECT * FROM synyp_admin.statement_issue_request",
+      `UPDATE public."TuitionEvent" SET "amountTiyn" = 1`,
+      `DELETE FROM public."TuitionReview"`,
+      `INSERT INTO public."FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ('x','y','2026-11',0,'z')`,
+      `UPDATE public."ParentGroupRelationship" SET "weekStart" = '2026-01-01'`,
+      `SELECT synyp_admin.request_statement_issue('x','2026-11',1,1,'y')`,
+      `SELECT synyp_admin.settle_credits('x')`,
+      `SELECT synyp_admin.statement_issue_check('x','y','2026-11',1,1,'{}'::jsonb)`,
+      `SELECT synyp_admin.consume_finance_totp('finance-admin@example.test','000000')`,
+    ])
+      expect(await sqlCode(c, sql)).toBe("42501");
+    // Without a pending request nothing can be prepared.
+    expect(
+      await sqlCode(
+        c,
+        `SELECT synyp_admin.prepare_statement_issue($1,'{}'::jsonb)`,
+        [randomUUID()],
+      ),
+    ).toBe("40001");
+  });
+  expect(
+    await db.tuitionEvent.findUniqueOrThrow({ where: { id: event } }),
+  ).toMatchObject({ amountTiyn: 1000000n });
 });

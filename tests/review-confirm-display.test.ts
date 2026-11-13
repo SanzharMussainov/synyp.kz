@@ -6,6 +6,10 @@ import {
   listPendingReviews,
   snapshotHash,
 } from "../src/admin-tools/review-confirm";
+import {
+  describeStatementIssue,
+  type IssueSnapshot,
+} from "../src/admin-tools/statement-issue-confirm";
 
 it("finance displays all snapshot fields and escapes terminal control characters", () => {
   const snapshot = {
@@ -62,4 +66,49 @@ it("confirmation uses exactly the requests read before a new pending request app
       { requestId: row.request_id, snapshotHash: row.snapshot_hash },
     ]),
   );
+});
+
+it("statement issue display shows every line, the credit of a negative statement and escapes terminal control characters", () => {
+  const line = {
+    relationshipId: "relationship-full-id",
+    serviceMonth: "2026-01",
+    tariff: "ONE_WEEK_LESSON_VALUE",
+    netTiyn: "750000",
+    targetTiyn: "750000",
+    previousTiyn: "900000",
+    amountTiyn: "-150000",
+    rateBps: 0,
+    monthLimit: 1,
+    qualifyingPosition: null,
+    weekStart: "2026-01-08",
+    eventIds: ["event-a", "event-b"],
+  };
+  const snapshot: IssueSnapshot = {
+    kind: "STATEMENT_ISSUE",
+    requestId: "request-full-id",
+    teacherId: "teacher-full-id",
+    billingMonth: "2027-03",
+    totalTiyn: "-150000",
+    lines: [line],
+  };
+  const text = JSON.stringify(snapshot);
+  const display = describeStatementIssue({
+    requestId: snapshot.requestId,
+    teacherId: snapshot.teacherId,
+    teacherName: "synthetic\u001b[2J",
+    billingMonth: snapshot.billingMonth,
+    snapshotText: text,
+    snapshotHash: snapshotHash(text),
+    snapshot,
+    labels: { [line.relationshipId]: "parent\u001b[2J" },
+    requestedByEmail: "admin@example.test",
+    requestedAt: new Date(0),
+  });
+  expect(display).toContain(JSON.stringify(snapshot, null, 2));
+  expect(display).not.toContain("\u001b");
+  expect(display).toContain("ВЫПУСТИТЬ ВЕДОМОСТЬ за 2027-03: -1500.00 ₸");
+  expect(display).toContain("комиссия первой недели с 2026-01-08");
+  expect(display).toContain("ранее выставлено 9000.00 ₸");
+  expect(display).toContain("кредит 1500.00 ₸");
+  expect(display).toContain("источников 2");
 });

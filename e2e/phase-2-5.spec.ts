@@ -8,6 +8,7 @@ import { guard } from "./guard";
 import { operatorEnroll } from "../tests/mfa-helper";
 import {
   confirmPendingReviews,
+  confirmPendingStatementIssues,
   confirmPendingTransfers,
   confirmPendingWeekRevisions,
 } from "../tests/review-confirm-helper";
@@ -543,6 +544,15 @@ const confirmRevisions = async () => {
   });
   expect(batch).toBeTruthy();
 };
+// Statements requested in the panel are calculated by the trusted tool, checked line by
+// line by the database and issued with a TOTP code (migration 202611130004).
+const confirmIssues = async () => {
+  const batch = await confirmPendingStatementIssues({
+    email: adminEmail,
+    secret: adminTotp,
+  });
+  expect(batch).toBeTruthy();
+};
 // Bank receipts requested in the panel are confirmed the same way (migration 202611130001).
 const confirmReceipts = async () => {
   const batch = await confirmPendingTransfers({
@@ -1069,7 +1079,7 @@ test("FIN01 декларация → проверка → ведомость →
   page,
 }) => {
   // Several trusted confirmations wait for distinct real TOTP steps.
-  test.setTimeout(180000);
+  test.setTimeout(300000);
   async function submit(
     label: string,
     fields: Record<string, string> = {},
@@ -1143,6 +1153,14 @@ test("FIN01 декларация → проверка → ведомость →
   await confirmDeclarations();
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-02" });
+  // The panel only requested the statement: nothing is issued until the trusted path
+  // confirms the calculated lines with a TOTP code.
+  await page.reload();
+  await expect(page.getByTestId("statement-issue-pending")).toHaveCount(1);
+  expect(
+    await db.financeStatement.count({ where: { teacherId: owner.id } }),
+  ).toBe(0);
+  await confirmIssues();
   await login(page, teacher);
   await page.goto("/teacher/finance");
   const bill = page.locator("[data-statement-id]");
@@ -1238,6 +1256,7 @@ test("FIN01 декларация → проверка → ведомость →
   await confirmDeclarations();
   await page.reload();
   await submit("Выпустить ведомость", { billingMonth: "2027-03" });
+  await confirmIssues();
   const correction = await db.financeStatement.findFirstOrThrow({
     where: { teacherId: owner.id, billingMonth: "2027-03" },
     include: { lines: true },
@@ -1252,7 +1271,7 @@ test("FIN02 пересмотр первой недели после выпуск
   browser,
 }) => {
   // Multiple trusted confirmations must wait for distinct real TOTP steps.
-  test.setTimeout(300000);
+  test.setTimeout(420000);
   // Continues FIN01: week 10–16 January fixed by statement 2027-02, refund in 2027-03,
   // 7 500 ₸ billed. A paid lesson on 8 January is declared afterwards.
   async function submit(
@@ -1405,6 +1424,7 @@ test("FIN02 пересмотр первой недели после выпуск
   await submit("Выпустить ведомость", page.locator("main"), {
     billingMonth: "2027-04",
   });
+  await confirmIssues();
   await page.reload();
   await submit(
     "Выпустить ведомость",
@@ -1473,6 +1493,7 @@ test("FIN02 пересмотр первой недели после выпуск
   await submit("Выпустить ведомость", page.locator("main"), {
     billingMonth: "2027-05",
   });
+  await confirmIssues();
   const final = await issued();
   expect(final.slice(0, 3)).toEqual(after);
   expect(
