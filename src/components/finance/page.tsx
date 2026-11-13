@@ -53,6 +53,13 @@ export async function FinancePage({
         </ul>
       </main>
     );
+  // A requested statement counts as waiting only while it matches the current preview.
+  const issueLines = d.preview.filter((l) => l.amountTiyn !== 0n);
+  const issueRequested =
+    d.pendingIssue !== null &&
+    d.pendingIssue.expectedLines === issueLines.length &&
+    d.pendingIssue.expectedTotalTiyn ===
+      issueLines.reduce((s, l) => s + l.amountTiyn, 0n);
   // The week in force: the first issued week or the latest approved revision.
   const weekInForce = (id: string, weekStart: Date) => {
     const original = weekStart.toISOString().slice(0, 10),
@@ -554,18 +561,35 @@ export async function FinancePage({
               ведомость и её строки не изменяются. Для последующих корректировок
               укажите новый месяц выставления.
             </p>
-            <FinanceForm
-              label="Выпустить ведомость"
-              repeatable
-              body={{ action: "issue", teacherId: d.owner.id }}
-              fields={[
-                {
-                  name: "billingMonth",
-                  label: "Месяц выставления",
-                  type: "month",
-                },
-              ]}
-            />
+            {issueRequested ? (
+              <p data-testid="statement-issue-pending">
+                Выпуск ведомости за {d.pendingIssue!.billingMonth} на сумму{" "}
+                {money(d.pendingIssue!.expectedTotalTiyn)} запрошен, ожидает
+                подтверждения администратора с кодом TOTP: npm run finance:admin
+                -- issue
+              </p>
+            ) : (
+              <>
+                {d.pendingIssue && (
+                  <p data-testid="statement-issue-stale">
+                    Расчёт изменился после запроса выпуска за{" "}
+                    {d.pendingIssue.billingMonth}. Запросите ведомость заново.
+                  </p>
+                )}
+                <FinanceForm
+                  label="Выпустить ведомость"
+                  repeatable
+                  body={{ action: "issue", teacherId: d.owner.id }}
+                  fields={[
+                    {
+                      name: "billingMonth",
+                      label: "Месяц выставления",
+                      type: "month",
+                    },
+                  ]}
+                />
+              </>
+            )}
           </>
         )}
       </section>
