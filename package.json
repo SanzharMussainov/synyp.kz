@@ -21,6 +21,7 @@
     "db:dev": "prisma migrate dev",
     "db:manifest": "node scripts/schema-manifest.mjs",
     "db:schema-check": "tsx scripts/schema-check.ts",
+    "db:rehearse-main": "node scripts/rehearse-main-migration.mjs",
     "test": "node scripts/test-db.mjs",
     "mail:send": "tsx --env-file=.env.local scripts/mail.ts",
     "admin:bootstrap": "tsx --env-file=.env.local scripts/bootstrap-admin.ts",
