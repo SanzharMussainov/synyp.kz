@@ -1,12 +1,22 @@
 param([Parameter(Mandatory)][ValidateSet('start','stop','status')][string]$Action)
 $ErrorActionPreference = 'Stop'
-$release = Join-Path $env:LOCALAPPDATA 'Synyp\releases\44c9b8113faacc90323cbe6d011661556dc33e88'
-$oldLauncher = Join-Path $release 'start-local-weekly.cjs'
+$releases = Join-Path $env:LOCALAPPDATA 'Synyp\releases'
+# Release of 5 November 2026 (10 migrations); still recognised when its process is running.
+$legacyRelease = Join-Path $releases '44c9b8113faacc90323cbe6d011661556dc33e88'
+# current.txt names the release that matches the main database
+# (npm run local:release -- --activate checks the migrations before writing it).
+$current = Join-Path $releases 'current.txt'
+$release = $legacyRelease
+if (Test-Path -LiteralPath $current) {
+    $pinned = (Get-Content -LiteralPath $current -Raw).Trim()
+    if ($pinned -notmatch '^[0-9a-f]{40}$') { throw 'Unexpected current.txt in the releases folder.' }
+    $release = Join-Path $releases $pinned
+}
 $launcher = Join-Path $PSScriptRoot 'local-server.mjs'
 $root = Split-Path -Parent $PSScriptRoot
 # The pinned release matches the main database. A project build may come from any branch,
 # so it is used only with an explicit opt-in after npm run db:schema-check.
-$appDirectory = if (Test-Path -LiteralPath $oldLauncher) { $release } elseif ($env:SYNYP_LOCAL_ALLOW_PROJECT_BUILD -eq '1') { $root } else { $null }
+$appDirectory = if (Test-Path -LiteralPath (Join-Path $release '.next/BUILD_ID')) { $release } elseif ($env:SYNYP_LOCAL_ALLOW_PROJECT_BUILD -eq '1') { $root } else { $null }
 $port = 3001
 $listener = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq $port)
 if ($listener.Count) {
@@ -16,7 +26,7 @@ if ($listener.Count) {
     $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$ownerId").CommandLine
     $absolute = $command -match ([regex]::Escape('"' + $launcher + '"') + '$')
     # Earlier cutover started node with a relative launcher. Require a native module loaded from that exact release too.
-    $legacy = $command -match '\sstart-local-weekly\.cjs$' -and @($process.Modules | Where-Object { $_.FileName.StartsWith($release + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    $legacy = $command -match '\sstart-local-weekly\.cjs$' -and @($process.Modules | Where-Object { $_.FileName.StartsWith($legacyRelease + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
     if ($process.ProcessName -ne 'node' -or -not ($absolute -or $legacy)) { throw 'Port 3001 belongs to an unverified process. It was left running.' }
     if ($Action -eq 'stop') { Stop-Process -InputObject $process; $process.WaitForExit(10000) | Out-Null; if (-not $process.HasExited) {throw 'Stop timed out'}; 'Synyp stopped'; return }
     $health = Invoke-RestMethod -TimeoutSec 5 -Uri "http://127.0.0.1:$port/api/health"

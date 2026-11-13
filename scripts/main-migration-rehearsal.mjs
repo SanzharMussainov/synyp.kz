@@ -44,6 +44,78 @@ async function attempt(client, sql, params = []) {
   }
 }
 
+const RUNTIME_DENIED = [
+  `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ('x','y','2099-01',0,'z')`,
+  `UPDATE "ParentGroupRelationship" SET "weekStart" = '2000-01-01' WHERE false`,
+  `UPDATE "User" SET "role" = 'ADMIN' WHERE false`,
+  `UPDATE "Session" SET "mfaVerifiedAt" = now() WHERE false`,
+  `SELECT * FROM synyp_admin.mfa_factor`,
+  `SELECT synyp_admin.settle_credits('x')`,
+  `SELECT synyp_admin.confirm_all('x','000000','{}'::jsonb)`,
+  `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES ('x','y','z','APPROVED','VERIFIED')`,
+  `CREATE TABLE public.rehearsal_probe(id int)`,
+  `SET ROLE synyp_owner`,
+];
+const RUNTIME_ALLOWED = [
+  `SELECT count(*) FROM "User"`,
+  `SELECT count(*) FROM "FinanceStatement"`,
+  `SELECT "migration_name" FROM "_prisma_migrations"`,
+];
+const FINANCE_DENIED = [
+  `SELECT * FROM "User"`,
+  `SELECT * FROM "Session"`,
+  `SELECT * FROM synyp_admin.mfa_factor`,
+  `UPDATE "TuitionEvent" SET "amountTiyn" = 0 WHERE false`,
+  `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ('x','y','2099-01',0,'z')`,
+];
+const FINANCE_ALLOWED = [
+  "SELECT count(*) FROM synyp_admin.pending_review_requests()",
+  "SELECT count(*) FROM synyp_admin.pending_statement_issue_requests()",
+  `SELECT count(*) FROM "TuitionEvent"`,
+];
+
+/** Every statement is rolled back; returns named results for the report. */
+export async function roleChecks(runtimeUrl, financeUrl) {
+  const run = async (url, statements) => {
+    const c = await connect(url);
+    try {
+      const codes = [];
+      for (const q of statements) codes.push(await attempt(c, q));
+      return codes;
+    } finally {
+      await c.end();
+    }
+  };
+  const result = [];
+  const add = (name, codes, expected) =>
+    result.push({
+      name,
+      ok: codes.every((c) => c === expected),
+      detail: codes.join(" "),
+    });
+  add(
+    "synyp_runtime is refused every administrative write",
+    await run(runtimeUrl, RUNTIME_DENIED),
+    "42501",
+  );
+  add(
+    "synyp_runtime reads what the application reads",
+    await run(runtimeUrl, RUNTIME_ALLOWED),
+    "ok",
+  );
+  add(
+    "synyp_finance_admin reads no accounts and writes nothing directly",
+    await run(financeUrl, FINANCE_DENIED),
+    "42501",
+  );
+  add(
+    "synyp_finance_admin lists pending decisions and reads the ledger",
+    await run(financeUrl, FINANCE_ALLOWED),
+    "ok",
+  );
+  return result;
+}
+
 /**
  * @param {object} o
  * @param {string} o.dbaUrl superuser of the COPY
@@ -240,73 +312,11 @@ export async function rehearse(o) {
         "SELECT count(*) AS n FROM synyp_admin.week_revision_violations()",
       )) === 0,
     );
-    const runtime = await connect(url("synyp_runtime"));
-    try {
-      const denied = [
-        `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ('x','y','2099-01',0,'z')`,
-        `UPDATE "ParentGroupRelationship" SET "weekStart" = '2000-01-01' WHERE false`,
-        `UPDATE "User" SET "role" = 'ADMIN' WHERE false`,
-        `UPDATE "Session" SET "mfaVerifiedAt" = now() WHERE false`,
-        `SELECT * FROM synyp_admin.mfa_factor`,
-        `SELECT synyp_admin.settle_credits('x')`,
-        `SELECT synyp_admin.confirm_all('x','000000','{}'::jsonb)`,
-        `INSERT INTO "TuitionReview"(id,"eventId","actorId",decision,reason) VALUES ('x','y','z','APPROVED','VERIFIED')`,
-        `CREATE TABLE public.rehearsal_probe(id int)`,
-        `SET ROLE synyp_owner`,
-      ];
-      const codes = [];
-      for (const q of denied) codes.push(await attempt(runtime, q));
-      check(
-        "synyp_runtime is refused every administrative write",
-        codes.every((c) => c === "42501"),
-        codes.join(" "),
-      );
-      const allowed = [
-        `SELECT count(*) FROM "User"`,
-        `SELECT count(*) FROM "FinanceStatement"`,
-        `SELECT "migration_name" FROM "_prisma_migrations"`,
-      ];
-      const ok = [];
-      for (const q of allowed) ok.push(await attempt(runtime, q));
-      check(
-        "synyp_runtime reads what the application reads",
-        ok.every((c) => c === "ok"),
-        ok.join(" "),
-      );
-    } finally {
-      await runtime.end();
-    }
-    const finance = await connect(url("synyp_finance_admin"));
-    try {
-      const denied = [
-        `SELECT * FROM "User"`,
-        `SELECT * FROM "Session"`,
-        `SELECT * FROM synyp_admin.mfa_factor`,
-        `UPDATE "TuitionEvent" SET "amountTiyn" = 0 WHERE false`,
-        `INSERT INTO "FinanceStatement"(id,"teacherId","billingMonth","amountTiyn","issuedBy") VALUES ('x','y','2099-01',0,'z')`,
-      ];
-      const codes = [];
-      for (const q of denied) codes.push(await attempt(finance, q));
-      check(
-        "synyp_finance_admin reads no accounts and writes nothing directly",
-        codes.every((c) => c === "42501"),
-        codes.join(" "),
-      );
-      const allowed = [
-        "SELECT count(*) FROM synyp_admin.pending_review_requests()",
-        "SELECT count(*) FROM synyp_admin.pending_statement_issue_requests()",
-        `SELECT count(*) FROM "TuitionEvent"`,
-      ];
-      const ok = [];
-      for (const q of allowed) ok.push(await attempt(finance, q));
-      check(
-        "synyp_finance_admin lists pending decisions and reads the ledger",
-        ok.every((c) => c === "ok"),
-        ok.join(" "),
-      );
-    } finally {
-      await finance.end();
-    }
+    for (const c of await roleChecks(
+      url("synyp_runtime"),
+      url("synyp_finance_admin"),
+    ))
+      check(c.name, c.ok, c.detail);
     summary.administratorsWithFactor = await count(
       "SELECT count(*) AS n FROM synyp_admin.mfa_factor",
     );
