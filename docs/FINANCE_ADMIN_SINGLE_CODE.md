@@ -114,16 +114,12 @@
 | **Итого**                                                           | **269 / 271**                                                  |
 | Пробы                                                               | Отклоняются 12 из 13, как раньше (остаётся `HISTORICAL-PROBE`) |
 
-Нужен прогон на Windows:
+**Windows, 13 ноября 2026 года, `bc32547`** (Docker, настоящий Prisma, Mailpit, Playwright):
 
-```powershell
-cd "C:\Users\Asus\Desktop\групповые занятия сайт"
-$env:DOCKER_CONTEXT = 'desktop-linux'
-npm run test:all *> .docker-local\run-all.log
-npm run db:rehearse-main *> .docker-local\rehearsal.log
-```
-
-Ожидается 271 PASS и 47/47 E2E (новый `SEC01`), затем `PASS: репетиция пройдена (10 → 25 миграций)`.
+| Проверка                   | Результат                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run test:all`         | 25 миграций, **271 PASS** (10 проб пропущены по умолчанию), **47 / 47 E2E**, включая `SEC01`                                         |
+| `npm run db:rehearse-main` | **PASS**, 12 / 12 проверок, 10 → 25 миграций на копии `toptap_dev`; см. [MAIN_DB_MIGRATION_RUNBOOK.md](MAIN_DB_MIGRATION_RUNBOOK.md) |
 
 ## 6. Что осталось
 
