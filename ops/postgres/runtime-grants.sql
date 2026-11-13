@@ -24,9 +24,9 @@ GRANT SELECT, INSERT ON "ReviewReminder","LessonConcern" TO synyp_runtime;
 GRANT UPDATE ("resolvedAt") ON "LessonConcern" TO synyp_runtime;
 -- Readiness and preflight checks read migration state only: no logs, checksums or writes.
 GRANT SELECT ("migration_name","finished_at","rolled_back_at") ON "_prisma_migrations" TO synyp_runtime;
--- Week revision decisions: read-only tables, written only by the recomputing function.
+-- Week revision decisions: read-only tables. Since migration 202611130003 the application
+-- only requests a decision; synyp_record_week_revision() is called by the trusted path.
 GRANT SELECT ON "CommissionWeekRevision","CommissionWeekRevisionSource" TO synyp_runtime;
-GRANT EXECUTE ON FUNCTION public.synyp_record_week_revision(text,text,bigint,"FinanceDecision",text,text) TO synyp_runtime;
 -- Administrator privileges (migration 202611090002): no UPDATE of User.role, no write of
 -- Session."mfaVerifiedAt", no access to AdminMfaCredential or synyp_admin tables. Guard
 -- triggers additionally protect ADMIN rows, administrator credentials and the MFA flag.
@@ -54,3 +54,4 @@ GRANT EXECUTE ON FUNCTION synyp_admin.request_transfer_review(text,"FinanceDecis
 -- RESOLVE/CANCEL actions and action-backed credits are refused by trigger.
 GRANT SELECT ON "FinanceCompensation","FinanceCreditReversal" TO synyp_runtime;
 GRANT EXECUTE ON FUNCTION synyp_admin.request_statement_action(text,text,text,text), synyp_admin.pending_statement_action_events(text) TO synyp_runtime;
+GRANT EXECUTE ON FUNCTION synyp_admin.request_week_revision(text,text,bigint,"FinanceDecision",text,text), synyp_admin.pending_week_revision_events(text) TO synyp_runtime;
