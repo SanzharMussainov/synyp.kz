@@ -18,6 +18,10 @@ import {
   confirmStatementActions,
   listPendingStatementActions,
 } from "@/admin-tools/statement-action-confirm";
+import {
+  confirmWeekRevisions,
+  listPendingWeekRevisions,
+} from "@/admin-tools/week-revision-confirm";
 
 export type Confirmer = { email: string; secret: string };
 
@@ -114,6 +118,27 @@ export async function confirmPendingStatementActions(actor?: Confirmer) {
       actorEmail: who.email,
       code,
       actions,
+    });
+    if (result.status !== "CONFIRMED")
+      throw new Error("Подтверждение отклонено: " + result.status);
+    return result.batchId;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Confirms every pending week revision as one batch (migration 202611130003). */
+export async function confirmPendingWeekRevisions(actor?: Confirmer) {
+  const client = await financeAdminClient();
+  try {
+    const revisions = await listPendingWeekRevisions(client);
+    if (!revisions.length) return null;
+    const who = actor ?? (await freshConfirmer());
+    const code = totp(who.secret, await usableStep(who.email));
+    const result = await confirmWeekRevisions(client, {
+      actorEmail: who.email,
+      code,
+      revisions,
     });
     if (result.status !== "CONFIRMED")
       throw new Error("Подтверждение отклонено: " + result.status);

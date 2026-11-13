@@ -9,6 +9,7 @@ import { operatorEnroll } from "../tests/mfa-helper";
 import {
   confirmPendingReviews,
   confirmPendingTransfers,
+  confirmPendingWeekRevisions,
 } from "../tests/review-confirm-helper";
 guard();
 const password = "Synthetic-QA-only-password-2026";
@@ -529,6 +530,14 @@ test("SEO02 non-demo robots/sitemap and anonymous crawler", async ({
 let adminTotp = "";
 const confirmDeclarations = async () => {
   const batch = await confirmPendingReviews({
+    email: adminEmail,
+    secret: adminTotp,
+  });
+  expect(batch).toBeTruthy();
+};
+// Week revisions requested in the panel are confirmed the same way (migration 202611130003).
+const confirmRevisions = async () => {
+  const batch = await confirmPendingWeekRevisions({
     email: adminEmail,
     secret: adminTotp,
   });
@@ -1243,7 +1252,7 @@ test("FIN02 пересмотр первой недели после выпуск
   browser,
 }) => {
   // Multiple trusted confirmations must wait for distinct real TOTP steps.
-  test.setTimeout(150000);
+  test.setTimeout(300000);
   // Continues FIN01: week 10–16 January fixed by statement 2027-02, refund in 2027-03,
   // 7 500 ₸ billed. A paid lesson on 8 January is declared afterwards.
   async function submit(
@@ -1379,6 +1388,12 @@ test("FIN02 пересмотр первой недели после выпуск
     "Одобрить пересмотр недели",
     page.locator("[data-week-revision]"),
   );
+  // The panel only requested the decision: no revision exists until the trusted path
+  // confirms the displayed snapshot with a TOTP code.
+  await page.reload();
+  await expect(page.getByTestId("week-revision-pending")).toHaveCount(1);
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await confirmRevisions();
   await page.reload();
   await expect(page.locator("[data-week-revision]")).toHaveCount(0);
   await expect(
@@ -1453,6 +1468,7 @@ test("FIN02 пересмотр первой недели после выпуск
     data: request,
   });
   expect(replay.status()).toBe(200);
+  await confirmRevisions();
   await page.reload();
   await submit("Выпустить ведомость", page.locator("main"), {
     billingMonth: "2027-05",

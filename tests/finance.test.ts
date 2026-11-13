@@ -3,6 +3,7 @@ import {
   confirmPendingReviews,
   confirmPendingStatementActions,
   confirmPendingTransfers,
+  confirmPendingWeekRevisions,
   financeAdminClient,
   freshConfirmer,
   usableStep,
@@ -20,6 +21,10 @@ import {
   confirmStatementActions,
   listPendingStatementActions,
 } from "@/admin-tools/statement-action-confirm";
+import {
+  confirmWeekRevisions,
+  listPendingWeekRevisions,
+} from "@/admin-tools/week-revision-confirm";
 import { totp } from "@/modules/auth/totp";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -1161,7 +1166,23 @@ const openCase = async () => {
   return cases[0]!;
 };
 type RevisionCase = Awaited<ReturnType<typeof openCase>>;
-const decide = (
+// The admin panel only requests the revision decision; the trusted path confirms it
+// with a TOTP code (migration 202611130003, tests/review-confirm-helper.ts).
+const decide = async (
+  c: RevisionCase,
+  decision: "APPROVED" | "REJECTED" = "APPROVED",
+  h = admin,
+  requestId: string = randomUUID(),
+  confirmer?: Confirmer,
+) => {
+  await requestRevision(c, decision, h, requestId);
+  await confirmPendingWeekRevisions(confirmer);
+  return db.commissionWeekRevision.findUniqueOrThrow({
+    where: { decisionKey: c.decisionKey },
+    select: { id: true },
+  });
+};
+const requestRevision = (
   c: RevisionCase,
   decision: "APPROVED" | "REJECTED" = "APPROVED",
   h = admin,
@@ -1469,8 +1490,8 @@ it("WEEK-REVISION-09 повтор решения: тот же ключ и HTTP-�
   const c = await openCase();
   const requestId = randomUUID();
   const [a, b] = await Promise.all([
-    decide(c, "APPROVED", admin, requestId),
-    decide(c, "APPROVED", admin, requestId),
+    requestRevision(c, "APPROVED", admin, requestId),
+    requestRevision(c, "APPROVED", admin, requestId),
   ]);
   expect(a.id).toBe(b.id);
   const h = new Headers(admin);
@@ -1500,6 +1521,8 @@ it("WEEK-REVISION-09 повтор решения: тот же ключ и HTTP-�
       reason: "NOT_CONFIRMED",
     }),
   ).rejects.toMatchObject({ status: 409 });
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await confirmPendingWeekRevisions();
   await expect(decide(c)).rejects.toMatchObject({ status: 409 });
   await expect(decide(c, "REJECTED")).rejects.toMatchObject({ status: 409 });
   expect(await db.commissionWeekRevision.count()).toBe(1);
@@ -1514,19 +1537,26 @@ it("WEEK-REVISION-09 повтор решения: тот же ключ и HTTP-�
   await expect(decide(next)).rejects.toMatchObject({ status: 409 });
 });
 
-it("WEEK-REVISION-10 два администратора одновременно: записано одно решение", async () => {
+it("WEEK-REVISION-10 два администратора одновременно: запросы сменяют друг друга, записано одно решение", async () => {
   const second = await newAdmin("finance-second-admin@example.test");
   await issuedThenEarlier();
   const c = await openCase();
-  const results = await Promise.allSettled([
-    decide(c, "APPROVED", admin),
-    decide(c, "REJECTED", second),
+  // Requests serialise on the teacher lock; the later one supersedes the earlier.
+  const requests = await Promise.allSettled([
+    requestRevision(c, "APPROVED", admin),
+    requestRevision(c, "REJECTED", second),
   ]);
-  expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
-  expect(
-    (results.find((x) => x.status === "rejected") as PromiseRejectedResult)
-      .reason,
-  ).toMatchObject({ status: 409 });
+  expect(requests.map((x) => x.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(await trusted((t) => listPendingWeekRevisions(t))).toHaveLength(1);
+  const other = await freshConfirmer();
+  const outcomes = await Promise.all([
+    confirmRevisionsAs(adminConfirmer),
+    confirmRevisionsAs(other),
+  ]);
+  expect(outcomes.filter((x) => x === "CONFIRMED")).toHaveLength(1);
+  expect(outcomes.filter((x) => x === "40001" || x === "22023")).toHaveLength(
+    1,
+  );
   expect(await db.commissionWeekRevision.count()).toBe(1);
 });
 
@@ -1858,6 +1888,7 @@ it("CODEX-STALE: изменение выставленного после пре
   const fresh = await openCase();
   expect(fresh.nextLineTiyn).toBe(-150000n);
   await decideAt(fresh.billedTiyn);
+  await confirmPendingWeekRevisions();
   await issue("2027-01");
   expect((await ledger()).at(-1)?.amount).toBe(fresh.nextLineTiyn);
 });
@@ -1879,6 +1910,9 @@ const sqlCode = (client: Sql, text: string, params: unknown[] = []) =>
     (e: { code?: string }) => e.code ?? "error",
   );
 const recordSql = `SELECT public.synyp_record_week_revision($1,$2,$3::bigint,$4::"FinanceDecision",$5,$6) AS id`;
+// Since migration 202611130003 only the trusted path (as the owner) executes the
+// writer; its own validations are exercised through an owner-level connection.
+const writerUrl = process.env.FIXTURE_DATABASE_URL;
 const recordArgs = (
   c: RevisionCase,
   actorId: string,
@@ -1934,7 +1968,7 @@ it("SECURE-02 неделю 2000 года нельзя получить и чер
   const en = await issuedThenEarlier();
   const c = await openCase();
   const actor = await adminId();
-  const runtime = await sqlAs(process.env.DATABASE_URL);
+  const runtime = await sqlAs(writerUrl);
   try {
     // A lesson outside the enrollment is refused by the existing lesson guard.
     const enrollment = await db.enrollment.findUniqueOrThrow({
@@ -1983,7 +2017,7 @@ it("SECURE-03 без подтверждённых источников реше�
     await db.enrollment.findUniqueOrThrow({ where: { id: en } })
   ).relationshipId;
   const actor = await adminId();
-  const runtime = await sqlAs(process.env.DATABASE_URL);
+  const runtime = await sqlAs(writerUrl);
   const attempt = (key: string) =>
     sqlCode(runtime, recordSql, [
       relationshipId,
@@ -2014,7 +2048,7 @@ it("SECURE-05 законное решение через сервис с MFA: б
   await issuedThenEarlier();
   await refund((await paymentOn("2026-01-14")).id, "1000");
   const c = await openCase();
-  const r = await decide(c);
+  const r = await decide(c, "APPROVED", admin, randomUUID(), adminConfirmer);
   const saved = await db.commissionWeekRevision.findUniqueOrThrow({
     where: { id: r.id },
     include: { sources: true },
@@ -2058,7 +2092,7 @@ it("SECURE-06 исполнитель без включённого второг�
       where: { email: "finance-nomfa-sql@example.test" },
     })
   ).id;
-  const runtime = await sqlAs(process.env.DATABASE_URL);
+  const runtime = await sqlAs(writerUrl);
   try {
     expect(await sqlCode(runtime, recordSql, recordArgs(c, id))).toBe("23514");
   } finally {
@@ -2071,8 +2105,8 @@ it("SECURE-07 два одновременных вызова функции из
   await issuedThenEarlier();
   const c = await openCase();
   const actor = await adminId();
-  const a = await sqlAs(process.env.DATABASE_URL),
-    b = await sqlAs(process.env.DATABASE_URL);
+  const a = await sqlAs(writerUrl),
+    b = await sqlAs(writerUrl);
   try {
     await a.query("BEGIN");
     await b.query("BEGIN");
@@ -2157,9 +2191,13 @@ it("SECURE-15 роли PostgreSQL: runtime только читает решен�
       ),
     ).toBe("23514");
     await owner.query("ROLLBACK");
-    // The runtime role may execute it: only a decision the ledger supports is recorded.
+    // The runtime role may no longer execute the writer (migration 202611130003);
+    // through the owner only a decision the ledger supports is recorded.
     expect(
       await sqlCode(runtime, recordSql, recordArgs(c, await adminId())),
+    ).toBe("42501");
+    expect(
+      await sqlCode(owner, recordSql, recordArgs(c, await adminId())),
     ).toBe("ok");
   } finally {
     await owner.query("ROLLBACK").catch(() => undefined);
@@ -3053,6 +3091,23 @@ it("BOUNDARY-07 правило ранних занятий: поздняя бе�
 // requests bank receipt decisions; the trusted path confirms them with a fresh TOTP step
 // bound to the displayed snapshot and settles credits in the database.
 type ShownTransfers = Awaited<ReturnType<typeof listPendingTransfers>>;
+type ShownRevisions = Awaited<ReturnType<typeof listPendingWeekRevisions>>;
+async function confirmRevisionsAs(
+  who: Confirmer,
+  pick?: (all: ShownRevisions) => ShownRevisions,
+) {
+  return trusted(async (c) => {
+    const all = await listPendingWeekRevisions(c);
+    return confirmWeekRevisions(c, {
+      actorEmail: who.email,
+      code: totp(who.secret, await usableStep(who.email)),
+      revisions: pick ? pick(all) : all,
+    }).then(
+      (r) => r.status,
+      (e: { code?: string }) => e.code ?? "error",
+    );
+  });
+}
 const confirmTransfersAs = async (
   who: Confirmer,
   pick?: (all: ShownTransfers) => ShownTransfers,
@@ -3624,4 +3679,194 @@ it("ACTION-04 кредитовая ведомость, повторы и кон�
   } finally {
     await owner.end();
   }
+});
+
+// Stage 2d (docs/FINANCE_WEEK_REVISION_BOUNDARY.md): the public application only
+// requests week revision decisions; the trusted path confirms them with a fresh TOTP
+// step bound to the snapshot the database computed.
+const requestRevisionSql = `SELECT synyp_admin.request_week_revision($1,$2,$3::bigint,$4::"FinanceDecision",$5,$6) AS id`;
+
+it("WREV-01 runtime не принимает пересмотр: запись решения и подтверждение запрещены, запрос сверяется с журналом", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  const actor = await adminId();
+  await asRuntime(async (r) => {
+    for (const [sql, params] of [
+      [recordSql, recordArgs(c, actor)],
+      [
+        `SELECT synyp_admin.confirm_week_revisions($1,'000000','[]'::jsonb)`,
+        ["finance-admin@example.test"],
+      ],
+      ["SELECT * FROM synyp_admin.pending_week_revision_requests()", []],
+      ["SELECT * FROM synyp_admin.week_revision_request", []],
+      [
+        `SELECT synyp_admin.week_revision_snapshot($1,'APPROVED','LATE_DECLARATION_VERIFIED')`,
+        [c.relationshipId],
+      ],
+      [requestRevisionSql, recordArgs(c, teacherId)],
+    ] as const)
+      expect(await sqlCode(r, sql, [...params])).toBe("42501");
+    // A request must match the database's own calculation.
+    expect(
+      await sqlCode(
+        r,
+        requestRevisionSql,
+        recordArgs(c, actor, { key: "f".repeat(64) }),
+      ),
+    ).toBe("40001");
+    expect(
+      await sqlCode(
+        r,
+        requestRevisionSql,
+        recordArgs(c, actor, { billed: 0n }),
+      ),
+    ).toBe("40001");
+    expect(
+      await sqlCode(r, requestRevisionSql, [
+        c.relationshipId,
+        c.decisionKey,
+        String(c.billedTiyn),
+        "APPROVED",
+        "NOT_CONFIRMED",
+        actor,
+      ]),
+    ).toBe("22023");
+  });
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  expect(await trusted((t) => listPendingWeekRevisions(t))).toEqual([]);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
+});
+
+it("WREV-02 снимок пересмотра совпадает с расчётом панели; подмена и новые данные после запроса отклоняются", async () => {
+  const en = await issuedThenEarlier();
+  const c = await openCase();
+  await requestRevision(c);
+  expect((await adminView()).pendingRevisions.get(c.relationshipId)).toEqual({
+    decision: "APPROVED",
+    decisionKey: c.decisionKey,
+  });
+  expect((await data()).pendingRevisions.size).toBe(0);
+  const shown = await trusted((t) => listPendingWeekRevisions(t));
+  expect(shown[0]!.snapshot).toMatchObject({
+    kind: "WEEK_REVISION",
+    relationshipId: c.relationshipId,
+    sequence: 1,
+    previousStart: c.fixedStart,
+    previousEnd: c.fixedEnd,
+    proposedStart: c.proposedStart,
+    proposedEnd: c.proposedEnd,
+    previousTargetTiyn: c.currentTiyn.toString(),
+    proposedTargetTiyn: c.proposedTiyn.toString(),
+    differenceTiyn: c.differenceTiyn.toString(),
+    billedBeforeTiyn: c.billedTiyn.toString(),
+    nextLineTiyn: c.nextLineTiyn.toString(),
+    decisionKey: c.decisionKey,
+    sourceCount: c.sources.length,
+    lessons: [
+      {
+        date: "2026-01-06",
+        netTiyn: "300000",
+        previousWeek: false,
+        proposedWeek: true,
+      },
+      {
+        date: "2026-01-12",
+        netTiyn: "300000",
+        previousWeek: true,
+        proposedWeek: true,
+      },
+      {
+        date: "2026-01-14",
+        netTiyn: "300000",
+        previousWeek: true,
+        proposedWeek: false,
+      },
+      {
+        date: "2026-01-16",
+        netTiyn: "300000",
+        previousWeek: true,
+        proposedWeek: false,
+      },
+    ],
+  });
+  expect(
+    await confirmRevisionsAs(adminConfirmer, (all) => [
+      { ...all[0]!, snapshotHash: "f".repeat(64) },
+    ]),
+  ).toBe("40001");
+  // Another earlier lesson is approved after the request: the shown case is stale.
+  await approveOn(en, ["2026-01-05"]);
+  expect(await confirmRevisionsAs(adminConfirmer, () => shown)).toBe("40001");
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  await expect(requestRevision(c)).rejects.toMatchObject({ status: 409 });
+  const fresh = await openCase();
+  expect(fresh.proposedStart).toBe("2026-01-05");
+  await requestRevision(fresh);
+  expect(await confirmRevisionsAs(adminConfirmer)).toBe("CONFIRMED");
+  expect(
+    await db.commissionWeekRevision.findUniqueOrThrow({
+      where: { decisionKey: fresh.decisionKey },
+    }),
+  ).toMatchObject({
+    actorId: await adminId(),
+    decision: "APPROVED",
+    proposedTargetTiyn: fresh.proposedTiyn,
+    billedBeforeTiyn: fresh.billedTiyn,
+  });
+  expect(await weekAudit()).toEqual(
+    expect.arrayContaining([
+      `finance.week.revision-approved.${fresh.fixedStart}.2026-01-05`,
+      "finance.week.revision-batch.1",
+    ]),
+  );
+  expect((await adminView()).pendingRevisions.size).toBe(0);
+  await issue("2026-12");
+  expect((await ledger()).at(-1)?.amount).toBe(fresh.nextLineTiyn);
+  const owner = await sqlAs(process.env.FIXTURE_DATABASE_URL);
+  try {
+    for (const sql of [
+      "UPDATE synyp_admin.week_revision_request SET status='PENDING', closed_at=NULL, batch_id=NULL",
+      "DELETE FROM synyp_admin.week_revision_request",
+    ]) {
+      await owner.query("BEGIN");
+      expect(await sqlCode(owner, sql)).toBe("23514");
+      await owner.query("ROLLBACK");
+    }
+  } finally {
+    await owner.end();
+  }
+});
+
+it("WREV-03 отказ и подтверждение требуют TOTP: неверный и резервный код отклоняются, отказ записывается подтвердившим", async () => {
+  await issuedThenEarlier();
+  const c = await openCase();
+  await requestRevision(c, "REJECTED");
+  await trusted(async (t) => {
+    const revisions = await listPendingWeekRevisions(t);
+    expect(revisions[0]!.snapshot).toMatchObject({
+      decision: "REJECTED",
+      reason: "NOT_CONFIRMED",
+      nextLineTiyn: "0",
+    });
+    const attempt = (actorEmail: string, code: string) =>
+      confirmWeekRevisions(t, { actorEmail, code, revisions }).then(
+        (r) => r.status,
+        (e: { code?: string }) => e.code,
+      );
+    expect(await attempt("catalog-fixture@example.test", "123456")).toBe(
+      "42501",
+    );
+    expect(await attempt(adminConfirmer.email, "000000")).toBe("DENIED");
+    expect(await attempt(adminConfirmer.email, adminRecovery[0]!)).toBe(
+      "DENIED",
+    );
+  });
+  expect(await db.commissionWeekRevision.count()).toBe(0);
+  expect(await confirmRevisionsAs(adminConfirmer)).toBe("CONFIRMED");
+  expect(await db.commissionWeekRevision.findFirstOrThrow()).toMatchObject({
+    decision: "REJECTED",
+    actorId: await adminId(),
+  });
+  expect((await adminView()).anchorReviews).toEqual([]);
+  await expect(issue("2026-12")).rejects.toMatchObject({ status: 409 });
 });
