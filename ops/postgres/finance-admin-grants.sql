@@ -13,3 +13,11 @@ GRANT EXECUTE ON FUNCTION synyp_admin.pending_review_requests(), synyp_admin.con
 GRANT EXECUTE ON FUNCTION synyp_admin.pending_transfer_requests(), synyp_admin.confirm_transfers(text,text,jsonb) TO synyp_finance_admin;
 GRANT EXECUTE ON FUNCTION synyp_admin.pending_statement_action_requests(), synyp_admin.confirm_statement_actions(text,text,jsonb) TO synyp_finance_admin;
 GRANT EXECUTE ON FUNCTION synyp_admin.pending_week_revision_requests(), synyp_admin.confirm_week_revisions(text,text,jsonb) TO synyp_finance_admin;
+-- Statement issue (migration 202611130004): the tool calculates the lines itself with the
+-- project's calculation(), so the role may READ the commission ledger of teachers. It
+-- still writes nothing directly; the database checks every line before storing it.
+GRANT USAGE ON SCHEMA public TO synyp_finance_admin;
+GRANT SELECT ON "TuitionEvent","TuitionReview","ParentGroupRelationship","CommissionLesson","CommissionWeekRevision","CommissionWeekRevisionSource","FinanceStatement","FinanceLine","FinanceCompensation" TO synyp_finance_admin;
+GRANT SELECT ("id","teacherId") ON "Group" TO synyp_finance_admin;
+GRANT SELECT ("id","relationshipId") ON "Enrollment" TO synyp_finance_admin;
+GRANT EXECUTE ON FUNCTION synyp_admin.pending_statement_issue_requests(), synyp_admin.prepare_statement_issue(text,jsonb), synyp_admin.confirm_statement_issues(text,text,jsonb) TO synyp_finance_admin;
