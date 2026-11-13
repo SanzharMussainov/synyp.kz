@@ -14,6 +14,10 @@ if (Test-Path -LiteralPath $current) {
 }
 $launcher = Join-Path $PSScriptRoot 'local-server.mjs'
 $root = Split-Path -Parent $PSScriptRoot
+# The process started by this script is recognised by its id and start time, recorded at
+# start; comparing command-line text alone failed for the Cyrillic project path.
+$pidFile = Join-Path $root '.docker-local\local-app.pid.json'
+function Get-StartStamp($p) { $p.StartTime.ToUniversalTime().ToString('o') }
 # The pinned release matches the main database. A project build may come from any branch,
 # so it is used only with an explicit opt-in after npm run db:schema-check.
 $appDirectory = if (Test-Path -LiteralPath (Join-Path $release '.next/BUILD_ID')) { $release } elseif ($env:SYNYP_LOCAL_ALLOW_PROJECT_BUILD -eq '1') { $root } else { $null }
@@ -27,7 +31,16 @@ if ($listener.Count) {
     $absolute = $command -match ([regex]::Escape('"' + $launcher + '"') + '$')
     # Earlier cutover started node with a relative launcher. Require a native module loaded from that exact release too.
     $legacy = $command -match '\sstart-local-weekly\.cjs$' -and @($process.Modules | Where-Object { $_.FileName.StartsWith($legacyRelease + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-    if ($process.ProcessName -ne 'node' -or -not ($absolute -or $legacy)) { throw 'Port 3001 belongs to an unverified process. It was left running.' }
+    $recorded = $false
+    if (Test-Path -LiteralPath $pidFile) {
+        $saved = Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json
+        $recorded = ($saved.pid -eq $ownerId) -and ($saved.started -eq (Get-StartStamp $process))
+    }
+    if ($process.ProcessName -ne 'node' -or -not ($recorded -or $absolute -or $legacy)) {
+        "Expected launcher: $launcher"
+        "Listener command line: $command"
+        throw 'Port 3001 belongs to an unverified process. It was left running.'
+    }
     if ($Action -eq 'stop') { Stop-Process -InputObject $process; $process.WaitForExit(10000) | Out-Null; if (-not $process.HasExited) {throw 'Stop timed out'}; 'Synyp stopped'; return }
     $health = Invoke-RestMethod -TimeoutSec 5 -Uri "http://127.0.0.1:$port/api/health"
     if (-not $health.ready) { throw 'Synyp is running but not ready' }
@@ -45,6 +58,7 @@ $outLog = Join-Path $logs 'local-app.out.log'
 $errLog = Join-Path $logs 'local-app.err.log'
 $process = Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $appDirectory -ArgumentList ('"' + $launcher + '"') -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
 "Starting $appDirectory"
+@{ pid = $process.Id; started = (Get-StartStamp $process) } | ConvertTo-Json | Set-Content -LiteralPath $pidFile -Encoding ASCII
 function Show-StartLog {
     foreach ($file in @($errLog, $outLog)) {
         if (Test-Path -LiteralPath $file) {
