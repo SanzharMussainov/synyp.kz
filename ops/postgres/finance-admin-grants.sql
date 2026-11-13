@@ -21,3 +21,5 @@ GRANT SELECT ON "TuitionEvent","TuitionReview","ParentGroupRelationship","Commis
 GRANT SELECT ("id","teacherId") ON "Group" TO synyp_finance_admin;
 GRANT SELECT ("id","relationshipId") ON "Enrollment" TO synyp_finance_admin;
 GRANT EXECUTE ON FUNCTION synyp_admin.pending_statement_issue_requests(), synyp_admin.prepare_statement_issue(text,jsonb), synyp_admin.confirm_statement_issues(text,text,jsonb) TO synyp_finance_admin;
+-- One TOTP code for all decision kinds (migration 202611130005).
+GRANT EXECUTE ON FUNCTION synyp_admin.confirm_all(text,text,jsonb) TO synyp_finance_admin;

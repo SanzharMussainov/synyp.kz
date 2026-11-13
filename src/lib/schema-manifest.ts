@@ -25,4 +25,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611130002_statement_action_boundary",
   "202611130003_week_revision_boundary",
   "202611130004_statement_issue_boundary",
+  "202611130005_combined_confirmation",
 ] as const;
