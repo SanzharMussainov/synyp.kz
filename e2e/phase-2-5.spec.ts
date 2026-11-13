@@ -2022,3 +2022,51 @@ test("UX04 shared phone normalization in browser and server", async ({
     await field.evaluate((el) => (el as HTMLInputElement).checkValidity()),
   ).toBe(false);
 });
+
+test("SEC01 Content Security Policy: a fresh nonce on every page, scripts carry it, no violations", async ({
+  page,
+}) => {
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (
+      /Content Security Policy|Refused to (execute|load|apply)/i.test(
+        message.text(),
+      )
+    )
+      violations.push(message.text());
+  });
+  page.on("pageerror", (error) => violations.push(error.message));
+  const nonces = new Set<string>();
+  const visit = async (path: string) => {
+    const response = await page.goto(path);
+    const policy = response!.headers()["content-security-policy"] ?? "";
+    expect(policy).toContain("'strict-dynamic'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).not.toContain("unsafe-eval");
+    const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
+    expect(nonce).toBeTruthy();
+    nonces.add(nonce!);
+    // Every script of the page carries the nonce of this very response.
+    const scripts = await page
+      .locator("script")
+      .evaluateAll((elements) =>
+        elements.map((s) => (s as HTMLScriptElement).nonce),
+      );
+    expect(scripts.length).toBeGreaterThan(0);
+    expect(scripts.every((n) => n === nonce)).toBe(true);
+  };
+  for (const path of ["/", "/groups", "/login", "/register"]) await visit(path);
+  // Signed-in pages work under the same policy, including client-side code: the phone
+  // field is normalised in the browser (as in UX04), without saving anything.
+  await login(page, other);
+  await visit("/account");
+  await visit("/teacher");
+  await page.goto("/account");
+  const phone = page.getByLabel("Контактный телефон / WhatsApp");
+  await phone.fill("87000000095");
+  await phone.blur();
+  await expect(phone).toHaveValue("+7 7000000095");
+  expect(nonces.size).toBe(6);
+  expect(violations).toEqual([]);
+});
