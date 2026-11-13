@@ -1,6 +1,6 @@
 # Текущее состояние Synyp
 
-13 ноября 2026 года (Claude Code). Этап 2e — выпуск ведомости только на доверенном пути (вариант 1, согласован владельцем): [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md). Административные финансовые операции этапа 2 закрыты. В изолированной среде 265 / 267 (два теста Mailpit); полный прогон на Windows для этапов 2d и 2e ещё не выполнен.
+13 ноября 2026 года (Claude Code). Этап 2e — выпуск ведомости только на доверенном пути (вариант 1, согласован владельцем): [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md). Административные финансовые операции этапа 2 закрыты. Полный `npm run test:all` на Windows на `88da7b4`: 267 PASS, 46/46 E2E (покрывает этапы 2d и 2e).
 
 13 ноября 2026 года (Claude Code). Этап 2d — пересмотр первой недели только на доверенном пути; план выпуска ведомости ждёт согласования: [FINANCE_WEEK_REVISION_BOUNDARY.md](FINANCE_WEEK_REVISION_BOUNDARY.md). Перед этим полный `npm run test:all` на Windows на `c73f1f9`: 258 PASS, 46/46 E2E.
 
