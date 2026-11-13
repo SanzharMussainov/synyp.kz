@@ -38,14 +38,32 @@ if ($Action -ne 'start') { 'Synyp stopped'; return }
 if (-not $appDirectory) { throw 'Pinned release not found. Starting the project build against the main database requires SYNYP_LOCAL_ALLOW_PROJECT_BUILD=1 after npm run db:schema-check.' }
 if (-not (Test-Path -LiteralPath (Join-Path $appDirectory '.next/BUILD_ID') -PathType Leaf)) { throw 'Build the application with npm run build before starting.' }
 $env:SYNYP_CONFIG_FILE = (Resolve-Path -LiteralPath (Join-Path $root '.env.local')).Path
-$process = Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $appDirectory -ArgumentList ('"' + $launcher + '"') -WindowStyle Hidden -PassThru
+# Server output of the latest start, for diagnosis (git-ignored, overwritten on each start).
+$logs = Join-Path $root '.docker-local'
+New-Item -ItemType Directory -Force -Path $logs | Out-Null
+$outLog = Join-Path $logs 'local-app.out.log'
+$errLog = Join-Path $logs 'local-app.err.log'
+$process = Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $appDirectory -ArgumentList ('"' + $launcher + '"') -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+"Starting $appDirectory"
+function Show-StartLog {
+    foreach ($file in @($errLog, $outLog)) {
+        if (Test-Path -LiteralPath $file) {
+            "--- $(Split-Path -Leaf $file) (last lines)"
+            Get-Content -LiteralPath $file -Tail 25 | ForEach-Object { $_ -replace 'postgres(ql)?://\S+', '<connection>' }
+        }
+    }
+    try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri "http://127.0.0.1:$port/api/health"; "health: $($r.StatusCode) $($r.Content)" }
+    catch { "health: $($_.Exception.Message)" }
+    try { "listener PIDs: " + ((Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop).OwningProcess -join ', ') + "; started PID $($process.Id)" } catch { "listener: none" }
+}
 for ($i = 0; $i -lt 30; $i++) {
-    if ($process.HasExited) { throw 'Synyp exited before health became ready' }
+    if ($process.HasExited) { Show-StartLog; throw 'Synyp exited before health became ready' }
     try {
         $health = Invoke-RestMethod -TimeoutSec 2 -Uri "http://127.0.0.1:$port/api/health"
         if ($health.ready -and (Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port).OwningProcess -eq $process.Id) { "Synyp ready: http://127.0.0.1:$port"; return }
     } catch { }
     Start-Sleep -Seconds 1
 }
+Show-StartLog
 if (-not $process.HasExited) { Stop-Process -InputObject $process }
 throw 'Health timeout. Check the existing local PostgreSQL container, runtime configuration and schema compatibility (npm run db:schema-check).'
