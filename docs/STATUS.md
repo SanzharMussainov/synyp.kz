@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+13 ноября 2026 года (Claude Code). Подготовка к релизу по четырём направлениям: `main` перемотана на `9141ed0`; один код TOTP на все решения (миграция 25); репетиция переноса `toptap_dev` на копии; фото, CSP, мониторинг и образы для production — [FINANCE_ADMIN_SINGLE_CODE.md](FINANCE_ADMIN_SINGLE_CODE.md), [MAIN_DB_MIGRATION_RUNBOOK.md](MAIN_DB_MIGRATION_RUNBOOK.md). В изолированной среде 269 / 271 (два теста Mailpit).
+
 13 ноября 2026 года (Claude Code). Этап 2e — выпуск ведомости только на доверенном пути (вариант 1, согласован владельцем): [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md). Административные финансовые операции этапа 2 закрыты. Полный `npm run test:all` на Windows на `88da7b4`: 267 PASS, 46/46 E2E (покрывает этапы 2d и 2e).
 
 13 ноября 2026 года (Claude Code). Этап 2d — пересмотр первой недели только на доверенном пути; план выпуска ведомости ждёт согласования: [FINANCE_WEEK_REVISION_BOUNDARY.md](FINANCE_WEEK_REVISION_BOUNDARY.md). Перед этим полный `npm run test:all` на Windows на `c73f1f9`: 258 PASS, 46/46 E2E.
@@ -38,7 +40,7 @@ Production не развёрнут и не разрешён. Основная л
 | `claude/handoff-stabilization`           | последний коммит ветки  | `feature/teacher-avatars-reviews` + инфраструктура этапа 9 + незавершённая Linux-приёмка фотографий + документация                                                          | Тесты с БД не запускались; `tsc --noEmit` и `eslint` — код 0 (7 ноября, Linux-мост)                                                                                                                                                                         |
 | `feature/teacher-avatars-reviews`        | `b5a68a0`               | Недельная комиссия + отзывы и фотографии (миграции 11–13)                                                                                                                   | 149/149 интеграционных и 41/41 E2E по логам 6 ноября 2026 года                                                                                                                                                                                              |
 | `codex/one-week-lesson-commission`       | `bd6d67d`               | `main` + недельная комиссия (миграции 9–10) и стабилизация; релиз приложения — `44c9b81`                                                                                    | 105/105 и 39/39, в том числе на Linux-образе, по отчёту 6 ноября 2026 года                                                                                                                                                                                  |
-| `main`                                   | `c4cb698`               | Этапы 1–8, роли PostgreSQL, MFA администратора                                                                                                                              | Впереди `origin/main` на 8 коммитов                                                                                                                                                                                                                         |
+| `main`                                   | `9141ed0`               | Этапы 1–8, роли PostgreSQL, MFA администратора                                                                                                                              | Впереди `origin/main` на 8 коммитов                                                                                                                                                                                                                         |
 | `origin/main`                            | `b9d97cd`               | Этап 3                                                                                                                                                                      | Содержит раскрытый прежний пароль DBA в истории                                                                                                                                                                                                             |
 
 История линейная: `main` → `codex/one-week-lesson-commission` → `feature/teacher-avatars-reviews` → `claude/handoff-stabilization` → `claude/schema-safety-week-anchor` → `claude/week-anchor-fix` → `claude/week-anchor-correction`. Ничего не слито и не отправлено. Порядок слияния требует решения владельца.
@@ -79,17 +81,17 @@ Production не развёрнут и не разрешён. Основная л
 
 ## Открытые задачи
 
-- [ ] Решение по раскрытому паролю в истории Git — до любого push.
-- [ ] Ревью веток и порядок слияния.
+- [x] Решение по раскрытому паролю в истории Git: история не переписывается (13 ноября 2026 года, решение владельца); значение заменено 5 ноября, в текущем дереве и новых коммитах не найдено.
+- [x] Ревью веток и порядок слияния: `main` перемотана на `9141ed0` (13 ноября 2026 года, решение владельца); новые ветки идут линейно от неё.
 - [x] Linux-приёмка фотографий пройдена в AVA01, включая перезапуск и восстановление PostgreSQL вместе с файлами. Тестовые тома сохранены.
 - [x] Сдвиг первой недели до выпуска исправлен (C + B, `claude/week-anchor-fix`).
 - [x] Пересмотр первой недели после выпуска реализован (`claude/week-anchor-correction`, миграция 14). Исходная реализация прошла 191/191 тестов и 42/42 Playwright на Windows с реальными Prisma и Mailpit. Подделка решения прямым SQL закрыта миграцией 15 (`claude/secure-week-revisions`). Перенос в `toptap_dev` требует отдельного разрешения.
 - [ ] Закрыто: повышение до администратора, подделка MFA (этап 1), решения по декларациям (2a), банковские поступления и зачёты (2b), отмена ведомости и закрытие спора (2c), пересмотр недели (2d), выпуск ведомости и запись `weekStart` (2e, `claude/finance-statement-issue-boundary`). Из диагностических проб остаётся только `HISTORICAL-PROBE` (предпроверка миграции 15; случай ловит миграция 17). Оставшиеся риски — в [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md), раздел 7.
-- [ ] Скрипт создания роли `synyp_finance_admin` для основной БД (пароль только на машине администратора).
+- [x] Скрипт создания роли `synyp_finance_admin` для основной БД: `ops/postgres/finance-admin-role.sql` (без пароля), проверен репетицией на синтетической базе.
 - [ ] Решение владельца: pgcrypto и схемы `synyp_admin`/`synyp_crypto` в `toptap_dev`; повторная настройка MFA администраторов оператором.
 - [ ] Перенос отзывов и фотографий в `toptap_dev` — чек-лист в [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
 - [ ] Настроить MFA администратора в `toptap_dev`.
-- [ ] Добавить том фотографий, `SYNYP_AVATAR_ROOT` и их резервирование в `compose.production.yaml`.
+- [x] Том фотографий, `SYNYP_AVATAR_ROOT` и их резервирование в `compose.production.yaml` (13 ноября 2026 года).
 - [ ] Выяснить происхождение восьмой записи `User` без `Account`.
 - [x] `/api/health` проверяет миграции (ветка `claude/schema-safety-week-anchor`). Нужно разрешение применить новое право чтения `_prisma_migrations` в `toptap_dev` вместе с переносом схемы.
 - [ ] `npm run format:check` падает на 21 файле (было до этой передачи).

@@ -93,6 +93,7 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 - Отмена ведомости и закрытие спора (миграция 22): панель запрашивает действие (`synyp_admin.request_statement_action`), подтверждает `finance:admin -- actions` (`synyp_admin.confirm_statement_actions`). Runtime пишет только `DISPUTE`; `FinanceCompensation` и `FinanceCreditReversal` для него только на чтение.
 - Пересмотр первой недели (миграция 23): панель запрашивает решение (`synyp_admin.request_week_revision`), подтверждает `finance:admin -- revisions` (`synyp_admin.confirm_week_revisions`, которая вызывает `synyp_record_week_revision()`). Runtime эту функцию вызвать не может.
 - Выпуск ведомости (миграция 24): панель запрашивает выпуск (`synyp_admin.request_statement_issue`); `finance:admin -- issue` считает строки общей функцией `calculation()` под ролью `synyp_finance_admin` (чтение журнала комиссий), база сверяет каждую строку со своим расчётом (`prepare_statement_issue`) и записывает ведомость, строки, источники, начало недели, кредит и зачёт после TOTP (`confirm_statement_issues`). Runtime не имеет INSERT на ведомости, строки, источники и кредиты и не пишет `weekStart`.
+- Один код на все виды решений (миграция 25): `finance:admin -- all` → `synyp_admin.confirm_all()` тратит один шаг TOTP и вызывает функции подтверждения каждого вида в одной транзакции; пакет хранится в `synyp_admin.combined_batch`.
 - Публичного сброса MFA нет. Изменяющие запросы проверяют Origin.
 
 ## Фотографии и отзывы
@@ -118,4 +119,4 @@ Synyp — модульный монолит на Next.js и PostgreSQL. Коми
 
 Готовность (`/api/health`) сверяет применённые миграции из `_prisma_migrations` со списком `src/lib/schema-manifest.ts` по именам и состоянию: обязательные миграции завершены и не откачены, незавершённых нет, неизвестных этой версии нет. При несовпадении — 503 и `ready: false` без подробностей; миграции не применяются. Та же проверка выполняется перед `npm run dev` и `npm run start` и в `npm run db:schema-check`.
 
-Ограничения production-конфигурации: нет тома и `SYNYP_AVATAR_ROOT` для фотографий, резервное копирование охватывает только PostgreSQL. Безопасные локальные команды — [SAFE_LOCAL_COMMANDS.md](SAFE_LOCAL_COMMANDS.md).
+Production-конфигурация (с 13 ноября 2026 года): том `avatars` с `SYNYP_AVATAR_ROOT=/data/avatars`; резервная копия архивирует PostgreSQL и фото одной согласованной парой (`ops/backup/create.sh`, `restore-avatars.sh`); CSP с nonce в `src/proxy.ts`; ротация журналов; мониторинг `ops/monitor/check.sh` по таймеру systemd; образы из коммита (`npm run release:images`) — [FINANCE_ADMIN_SINGLE_CODE.md](FINANCE_ADMIN_SINGLE_CODE.md). Безопасные локальные команды — [SAFE_LOCAL_COMMANDS.md](SAFE_LOCAL_COMMANDS.md).
