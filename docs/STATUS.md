@@ -1,5 +1,7 @@
 # Текущее состояние Synyp
 
+13 ноября 2026 года, день (Claude Code). Перенос `toptap_dev` разрешён владельцем (включая `pgcrypto`). Подготовлены `npm run db:migrate-main`, `npm run local:release` и переключение `local:start` на релиз коммита; проверены на синтетической базе (10 → 25, данные и прежние пароли без изменений). Выполняет владелец по [MAIN_DB_MIGRATION_RUNBOOK.md](MAIN_DB_MIGRATION_RUNBOOK.md), раздел 4. Ветка `claude/main-db-migration`.
+
 13 ноября 2026 года (Claude Code). Подготовка к релизу по четырём направлениям: `main` перемотана на `9141ed0`; один код TOTP на все решения (миграция 25); репетиция переноса `toptap_dev` на копии; фото, CSP, мониторинг и образы для production — [FINANCE_ADMIN_SINGLE_CODE.md](FINANCE_ADMIN_SINGLE_CODE.md), [MAIN_DB_MIGRATION_RUNBOOK.md](MAIN_DB_MIGRATION_RUNBOOK.md). Windows на `bc32547`: 271 PASS, 47/47 E2E; репетиция переноса `toptap_dev` на копии — PASS (10 → 25, данные без изменений, администраторов в базе 0).
 
 13 ноября 2026 года (Claude Code). Этап 2e — выпуск ведомости только на доверенном пути (вариант 1, согласован владельцем): [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md). Административные финансовые операции этапа 2 закрыты. Полный `npm run test:all` на Windows на `88da7b4`: 267 PASS, 46/46 E2E (покрывает этапы 2d и 2e).
