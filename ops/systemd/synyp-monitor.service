@@ -1,0 +1,10 @@
+[Unit]
+Description=Synyp health checks: containers, /api/health, TLS certificate, disk, backup age
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/synyp
+# SYNYP_DOMAIN, optional BACKUP_DIR and MONITOR_ALERT_COMMAND; mode 0600.
+EnvironmentFile=/etc/synyp/monitor.env
+UMask=0077
+ExecStart=/bin/bash /opt/synyp/ops/monitor/check.sh

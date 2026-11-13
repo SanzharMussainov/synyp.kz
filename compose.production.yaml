@@ -15,6 +15,22 @@ services:
       interval: 10s
       timeout: 5s
       retries: 8
+    logging: &logging
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+  # Teacher photos live in their own volume, owned by the application user (uid 1000) of
+  # the read-only app container; this one-shot step gives the volume to that user.
+  avatars-init:
+    image: ${SYNYP_IMAGE:?Set immutable app image tag or digest}
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    volumes: [avatars:/data/avatars]
+    entrypoint: ["node", "-e", "const f=require('fs');f.chmodSync('/data/avatars',0o700);f.chownSync('/data/avatars',1000,1000)"]
+    restart: "no"
   app:
     image: ${SYNYP_IMAGE:?Set immutable app image tag or digest}
     restart: unless-stopped
@@ -25,13 +41,17 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: "3000"
+      SYNYP_AVATAR_ROOT: /data/avatars
     networks: [data, web]
+    volumes: [avatars:/data/avatars]
     depends_on:
       db: {condition: service_healthy}
+      avatars-init: {condition: service_completed_successfully}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    logging: *logging
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -43,6 +63,12 @@ services:
     networks: [web]
     depends_on:
       app: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
   migrator:
     profiles: [maintenance]
     image: ${SYNYP_MIGRATOR_IMAGE:?Set matching migrator image}
@@ -63,11 +89,13 @@ services:
       PGUSER: synyp_backup
       GNUPGHOME: /tmp/keyring
       BACKUP_DIR: /archives
+      AVATAR_DIR: /avatars
     tmpfs: [/tmp]
     volumes:
       - ./ops/backup:/scripts:ro
       - ${BACKUP_DIR:-/var/lib/synyp/backup}:/archives
       - ${BACKUP_PUBLIC_KEY:-/etc/synyp/backup-public.asc}:/recipient.asc:ro
+      - avatars:/avatars:ro
     networks: [data]
     entrypoint: [bash, -ec, 'umask 077; mkdir -m 700 "$$GNUPGHOME"; gpg --batch --import /recipient.asc; exec bash /scripts/create.sh']
 networks:
@@ -75,6 +103,7 @@ networks:
   web: {}
 volumes:
   pgdata: {}
+  avatars: {}
   caddy_data: {}
   caddy_config: {}
 secrets:

@@ -39,6 +39,7 @@
     "local:status": "powershell.exe -NoProfile -NonInteractive -File scripts/local-app.ps1 status",
     "test:env": "node scripts/start-test-env.mjs",
     "test:all": "node scripts/test-all.mjs",
+    "release:images": "node scripts/build-release-images.mjs",
     "avatars:cleanup": "tsx --env-file=.env.local scripts/cleanup-avatars.ts",
     "reviews:remind": "tsx --env-file=.env.local scripts/review-reminders.ts"
   },
