@@ -82,7 +82,7 @@ export default async function Page({
       )}
       {g.publishedRevisionId && (
         <a
-          className="my-3 inline-block font-semibold text-primary underline"
+          className="my-3 inline-block font-semibold text-primary-ink underline"
           href="#group-editor"
         >
           Изменить группу

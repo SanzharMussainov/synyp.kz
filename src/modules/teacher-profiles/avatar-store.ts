@@ -18,7 +18,7 @@ export function avatarStore(root: string) {
   if (!path.isAbsolute(root))
     throw new Error("Требуется абсолютный путь к хранилищу.");
   const resolved = path.resolve(root);
-  const project = path.resolve(process.cwd());
+  const project = path.resolve(/*turbopackIgnore: true*/ process.cwd());
   if (resolved === project || resolved.startsWith(project + path.sep))
     throw new Error("Хранилище должно находиться вне каталога приложения.");
   function file(area: AvatarArea, id: string) {

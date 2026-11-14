@@ -101,7 +101,7 @@ export default async function Home() {
       <section className="pb-20">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-1 text-sm font-bold text-primary">
+            <p className="mb-1 text-sm font-bold text-primary-ink">
               Найдите своё направление
             </p>
             <h2 className="text-3xl font-black">Новые группы</h2>
@@ -194,11 +194,13 @@ export default async function Home() {
           </Button>
         </div>
         <div className="flex flex-col items-start gap-3.5 bg-primary p-8 text-primary-foreground sm:p-11">
-          <p className="text-[15px] font-bold text-peach">Преподавателям</p>
+          <p className="text-[15px] font-bold text-primary-foreground">
+            Преподавателям
+          </p>
           <h2 className="text-[2rem] leading-[1.15] font-black">
             Делитесь тем, что знаете
           </h2>
-          <p className="text-primary-foreground/90">
+          <p>
             Создайте аккаунт преподавателя, подготовьте группу и отправьте её на
             проверку.
           </p>

@@ -43,7 +43,7 @@ export async function FinancePage({
           {d.items.map((t) => (
             <li key={t.id}>
               <Link
-                className="text-primary underline"
+                className="text-primary-ink underline"
                 href={`/admin/finance?teacher=${t.id}`}
               >
                 {t.name} · {t.id.slice(0, 8)}
@@ -672,7 +672,7 @@ export async function FinancePage({
               )}
               <a
                 href={`/api/finance/export?id=${s.id}`}
-                className="text-primary underline"
+                className="text-primary-ink underline"
               >
                 Скачать внутреннюю ведомость CSV
               </a>

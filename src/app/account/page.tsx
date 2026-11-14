@@ -10,7 +10,7 @@ export default async function AccountPage() {
   };
   return (
     <main id="main" className="mx-auto max-w-xl px-5 py-12">
-      <Link href="/" className="text-primary underline">
+      <Link href="/" className="text-primary-ink underline">
         На главную
       </Link>
       <h1 className="mt-6 text-3xl font-bold">Мой профиль</h1>
@@ -20,7 +20,7 @@ export default async function AccountPage() {
       <p className="text-sm text-muted-foreground">
         Email подтверждён. Тип аккаунта самостоятельно не меняется.
       </p>
-      <nav className="mt-4 text-primary underline">
+      <nav className="mt-4 text-primary-ink underline">
         <Link
           href={
             user.role === "ADMIN"

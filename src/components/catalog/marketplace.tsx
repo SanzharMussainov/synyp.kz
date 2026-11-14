@@ -10,7 +10,10 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
       {demoAllowed() && (
-        <aside className="mt-2 rounded-2xl border border-sun-line bg-sun px-5 py-3 text-sm text-sun-ink">
+        <aside
+          aria-label="Демонстрационный режим"
+          className="mt-2 rounded-2xl border border-sun-line bg-sun px-5 py-3 text-sm text-sun-ink"
+        >
           Демонстрационный режим. Карточки с отметкой «Демо» — синтетические
           примеры, запись недоступна.
         </aside>
@@ -205,7 +208,7 @@ export function GroupGrid({ groups }: { groups: PublicGroup[] }) {
         </p>
         <Link
           href="/groups"
-          className="mt-5 inline-block font-bold text-primary underline"
+          className="mt-5 inline-block font-bold text-primary-ink underline"
         >
           Сбросить фильтры
         </Link>

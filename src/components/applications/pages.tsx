@@ -66,7 +66,7 @@ export async function ApplicationsList({
             </Link>
           ))}
           <Link
-            className="rounded-xl border px-4 py-2 text-primary"
+            className="rounded-xl border px-4 py-2 text-primary-ink"
             href="/teacher/finance"
           >
             Мои платежи Synyp
@@ -151,7 +151,7 @@ export async function ApplicationsList({
                   .
                 </p>
                 <Link
-                  className="text-primary underline"
+                  className="text-primary-ink underline"
                   href="/teacher/finance"
                 >
                   Посмотреть занятия и общий счёт Synyp
@@ -159,7 +159,7 @@ export async function ApplicationsList({
               </div>
             )}
             <Link
-              className="mt-4 inline-block text-sm text-primary underline"
+              className="mt-4 inline-block text-sm text-primary-ink underline"
               href={`${path}/${a.id}`}
             >
               Открыть заявку →

@@ -103,7 +103,10 @@ export default async function Group({ params }: Props) {
             </p>
           </section>
         </article>
-        <aside className="rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6">
+        <aside
+          aria-label="Стоимость и запись"
+          className="rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6"
+        >
           <p className="text-sm text-muted-foreground">Стоимость в месяц</p>
           <p className="mt-1 text-4xl font-black">
             {priceText(g.monthlyPriceTiyn)}
@@ -135,7 +138,7 @@ export default async function Group({ params }: Props) {
             </p>
             <Link
               href="/login"
-              className="mt-3 inline-block text-primary underline"
+              className="mt-3 inline-block text-primary-ink underline"
             >
               Войти в аккаунт
             </Link>

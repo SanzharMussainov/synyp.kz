@@ -55,6 +55,7 @@
   --card: #ffffff;
   --primary: #c9442e;
   --primary-hover: #b23a25;
+  --primary-ink: #b23a25;
   --primary-foreground: #ffffff;
   --ink: #2b2433;
   --muted: #f6f0ea;
@@ -92,6 +93,7 @@
   --color-card: var(--card);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-ink: var(--primary-ink);
   --color-primary-foreground: var(--primary-foreground);
   --color-ink: var(--ink);
   --color-muted: var(--muted);

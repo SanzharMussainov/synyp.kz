@@ -26,12 +26,15 @@ export default async function Layout({
         <Link href="/groups">Публичный каталог</Link>
       </nav>
       {!user.phone && (
-        <p className="mb-6 rounded-xl border border-sun-line bg-sun p-4 text-sm text-sun-ink">
+        <aside
+          aria-label="Контактный телефон"
+          className="mb-6 rounded-xl border border-sun-line bg-sun p-4 text-sm text-sun-ink"
+        >
           Для публикации группы добавьте свой контактный телефон.{" "}
           <Link className="font-semibold underline" href="/account">
             Заполнить личные данные
           </Link>
-        </p>
+        </aside>
       )}
       <TeachingNotifications>{children}</TeachingNotifications>
     </div>

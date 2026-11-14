@@ -46,9 +46,9 @@ export default async function Groups({ searchParams }: Props) {
           Некорректные параметры поиска. Проверьте фильтры или сбросьте их.
         </p>
       )}
-      <p className="mb-5 text-sm font-bold text-muted-foreground">
+      <h2 className="mb-5 text-sm font-bold text-muted-foreground">
         Найдено групп: {result.total}
-      </p>
+      </h2>
       <GroupGrid groups={result.groups} />
       <Pagination
         page={f.page}

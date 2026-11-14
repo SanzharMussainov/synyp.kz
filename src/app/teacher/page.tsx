@@ -72,7 +72,7 @@ export default async function Page({
             </p>
             <Link
               href={`/teacher/groups/${g.id}`}
-              className="mt-4 inline-block text-primary underline"
+              className="mt-4 inline-block text-primary-ink underline"
             >
               Открыть группу →
             </Link>

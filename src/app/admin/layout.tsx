@@ -29,10 +29,13 @@ export default async function Layout({
         <Link href="/account">Мой профиль</Link>
         <Link href="/admin/finance">Финансы</Link>
       </nav>
-      <p className="mb-6 rounded-2xl bg-sun p-4 text-sm text-sun-ink">
+      <aside
+        aria-label="Конфиденциальность"
+        className="mb-6 rounded-2xl bg-sun p-4 text-sm text-sun-ink"
+      >
         Административные данные конфиденциальны. Сессия подтверждена вторым
         фактором.
-      </p>
+      </aside>
       {children}
     </div>
   );

@@ -17,7 +17,7 @@ export async function RolePage({ role, title }: { role: Role; title: string }) {
           MFA ещё не реализована. Публичный production-запуск заблокирован.
         </p>
       )}
-      <Link href="/account" className="text-primary underline">
+      <Link href="/account" className="text-primary-ink underline">
         Вернуться в профиль
       </Link>
     </main>
