@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Дизайн-система «Мягкий свет» (артборд Light.dc.html).
+ * Дизайн-система «Мягкий свет» (артборд Light.dc.html), основной цвет #B8541F
+ * (выбран владельцем 16 ноября 2026 года).
  * Все цвета, шрифт, скругления и тени задаются здесь; компоненты используют
  * только токены (bg-primary, text-peach-ink, shadow-soft…), без своих hex-значений.
  */
@@ -53,23 +54,23 @@
   --background: #fffbf7;
   --foreground: #2b2433;
   --card: #ffffff;
-  --primary: #c9442e;
-  --primary-hover: #b23a25;
-  --primary-ink: #b23a25;
+  --primary: #b8541f;
+  --primary-hover: #a04818;
+  --primary-ink: #a04818;
   --primary-foreground: #ffffff;
   --ink: #2b2433;
   --muted: #f6f0ea;
   --muted-foreground: #5a4f63;
   --border: #efe4da;
   --input: #9c8f88;
-  --ring: #c9442e;
+  --ring: #b8541f;
   --warm: #fff3ec;
   --radius: 0.875rem;
 
   /* Пастельные тона предметов и статусов: фон / текст / линия */
-  --peach: #ffe3d6;
-  --peach-ink: #9a3320;
-  --peach-line: #f5c4b0;
+  --peach: #fde6d5;
+  --peach-ink: #8a3f12;
+  --peach-line: #f2c7a6;
   --mint: #ddf3ea;
   --mint-ink: #1f6b4f;
   --mint-line: #b4dfcd;
@@ -191,5 +192,179 @@
   }
   .cabinet-nav a {
     @apply rounded-full px-4 py-2 text-foreground no-underline hover:bg-muted;
+  }
+}
+
+/*
+ * Движение. Цвет и прозрачность меняются у всех; сдвиги, повороты и анимации —
+ * только если пользователь не просил уменьшить движение (prefers-reduced-motion).
+ */
+@keyframes synyp-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -10px;
+  }
+}
+@keyframes synyp-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes synyp-wiggle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  30% {
+    rotate: -12deg;
+  }
+  65% {
+    rotate: 9deg;
+  }
+}
+@keyframes synyp-hop {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -6px;
+  }
+  70% {
+    translate: 0 1px;
+  }
+}
+@keyframes synyp-mark {
+  from {
+    background-size: 0% 0.3em;
+  }
+}
+/* Маркер под словом «хорошей» на главной. */
+.hero-mark {
+  background-image: linear-gradient(var(--peach), var(--peach));
+  background-repeat: no-repeat;
+  background-position: 0 88%;
+  background-size: 100% 0.3em;
+}
+.motion-arrow {
+  display: inline-block;
+}
+/* Появляется при наведении на карточку (.motion-lift). */
+.motion-appear {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.motion-lift:hover .motion-appear,
+.motion-lift:focus-within .motion-appear {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion-float {
+    animation: synyp-float 6s ease-in-out infinite;
+  }
+  .motion-float-2 {
+    animation-duration: 7s;
+    animation-delay: -1.5s;
+  }
+  .motion-float-3 {
+    animation-duration: 6.5s;
+    animation-delay: -3s;
+  }
+  .motion-float-4 {
+    animation-duration: 7.5s;
+    animation-delay: -4.5s;
+  }
+  .motion-rise {
+    animation: synyp-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .motion-step-1 {
+    animation-delay: 0.08s;
+  }
+  .motion-step-2 {
+    animation-delay: 0.16s;
+  }
+  .motion-step-3 {
+    animation-delay: 0.24s;
+  }
+  .motion-step-4 {
+    animation-delay: 0.32s;
+  }
+  .hero-mark {
+    animation: synyp-mark 0.9s 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .motion-lift {
+    transition:
+      translate 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+  .motion-lift:hover {
+    translate: 0 var(--lift, -4px);
+  }
+  .motion-lift:hover .motion-wiggle {
+    animation: synyp-wiggle 0.6s ease;
+  }
+  .motion-lift:hover .motion-hop {
+    animation: synyp-hop 0.55s ease;
+  }
+  .motion-appear {
+    translate: -8px 4px;
+    transition:
+      opacity 0.2s ease,
+      translate 0.25s ease;
+  }
+  .motion-lift:hover .motion-appear,
+  .motion-lift:focus-within .motion-appear {
+    translate: 0 0;
+  }
+  .motion-arrow {
+    transition: translate 0.2s ease;
+  }
+  a:hover > .motion-arrow,
+  a:focus-visible > .motion-arrow {
+    translate: 4px 0;
+  }
+  .motion-press {
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      translate 0.15s ease,
+      scale 0.15s ease;
+  }
+  .motion-press:hover {
+    translate: 0 -2px;
+  }
+  .motion-press:active {
+    translate: 0 0;
+    scale: 0.97;
+  }
+  .brand-mark {
+    transition: rotate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .brand-link:hover .brand-mark {
+    rotate: -10deg;
+  }
+  .brand-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .brand-link:hover .brand-dot {
+    animation: synyp-hop 0.5s ease;
+  }
+  /* Разделы проявляются при прокрутке (где браузер умеет scroll-driven animations). */
+  @supports (animation-timeline: view()) {
+    .motion-reveal {
+      animation: synyp-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
   }
 }

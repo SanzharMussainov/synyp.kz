@@ -6,6 +6,7 @@ import { appConfig } from "@/lib/config";
 import { AccountMenu } from "./account-menu";
 import { navigationLinks } from "./links";
 import { MobileNavigation } from "./mobile-navigation";
+import { LogoMark } from "@/components/brand/logo-mark";
 export async function SiteHeader() {
   const user = await currentUser(await headers());
   const avatar =
@@ -27,14 +28,9 @@ export async function SiteHeader() {
         <Link
           href="/"
           aria-label={`${appConfig.brandName} — главная`}
-          className="flex shrink-0 items-center gap-2.5 text-xl font-black sm:text-[22px]"
+          className="brand-link flex shrink-0 items-center gap-2.5 text-xl font-black sm:text-[22px]"
         >
-          <span
-            aria-hidden
-            className="grid size-9 place-items-center rounded-full bg-peach sm:size-[38px]"
-          >
-            <span className="size-[18px] rounded-full bg-primary" />
-          </span>
+          <LogoMark className="brand-mark size-9 sm:size-[38px]" />
           <span>
             {brand}
             <span className="text-primary">{zone}</span>

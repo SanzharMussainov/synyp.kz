@@ -37,41 +37,51 @@ export default async function Home() {
   return (
     <Marketplace>
       <section className="relative flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-14 sm:pb-20">
-        <FloatingChip className="top-16 left-[2%] -rotate-6" tone="lilac">
+        <FloatingChip
+          className="motion-float top-16 left-[2%] -rotate-6"
+          tone="lilac"
+        >
           <Music size={20} /> Музыка
         </FloatingChip>
-        <FloatingChip className="top-28 right-[3%] rotate-[5deg]" tone="mint">
+        <FloatingChip
+          className="motion-float motion-float-2 top-28 right-[3%] rotate-[5deg]"
+          tone="mint"
+        >
           <Globe2 size={20} /> Английский
         </FloatingChip>
-        <FloatingChip className="bottom-10 left-[7%] rotate-[4deg]" tone="sun">
+        <FloatingChip
+          className="motion-float motion-float-3 bottom-10 left-[7%] rotate-[4deg]"
+          tone="sun"
+        >
           <GraduationCap size={20} /> ЕНТ
         </FloatingChip>
         <FloatingChip
-          className="right-[8%] bottom-8 -rotate-[4deg]"
+          className="motion-float motion-float-4 right-[8%] bottom-8 -rotate-[4deg]"
           tone="peach"
         >
           <Code2 size={20} /> Код
         </FloatingChip>
-        <p className="rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
+        <p className="motion-rise rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
           Онлайн и в городах Казахстана
         </p>
-        <h1 className="max-w-[820px] text-[clamp(2.4rem,6vw,4.5rem)] leading-[1.04] font-black tracking-tight">
+        <h1 className="motion-rise motion-step-1 max-w-[820px] text-[clamp(2.4rem,6vw,4.5rem)] leading-[1.04] font-black tracking-tight">
           Новые знания.
-          <br />В <span className="text-primary">хорошей</span> компании.
+          <br />В <span className="hero-mark text-primary">хорошей</span>{" "}
+          компании.
         </h1>
-        <p className="max-w-[600px] text-lg text-muted-foreground sm:text-xl">
+        <p className="motion-rise motion-step-2 max-w-[600px] text-lg text-muted-foreground sm:text-xl">
           Найдите свою группу: от школьных предметов и подготовки к экзаменам до
           языков и новых навыков.
         </p>
-        <div className="w-full max-w-[640px]">
+        <div className="motion-rise motion-step-3 w-full max-w-[640px]">
           <SearchForm />
         </div>
-        <p className="text-[15px] text-muted-foreground">
+        <p className="motion-rise motion-step-4 text-[15px] text-muted-foreground">
           Выбирайте по расписанию, языку и бюджету.
         </p>
       </section>
       {categories.length > 0 && (
-        <section className="flex flex-col items-center gap-3 pb-14 text-center">
+        <section className="motion-reveal flex flex-col items-center gap-3 pb-14 text-center">
           <h2 className="text-3xl font-black">Популярные направления</h2>
           <p className="text-sm text-muted-foreground">
             По числу опубликованных групп в каталоге.
@@ -83,11 +93,11 @@ export default async function Home() {
                 <Link
                   href={`/groups?category=${encodeURIComponent(c.slug)}`}
                   key={c.slug}
-                  className={`flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-2.5 font-bold transition-shadow hover:shadow-sm ${style.bg}`}
+                  className={`flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-2.5 font-bold motion-lift [--lift:-3px] hover:shadow-sm ${style.bg}`}
                 >
                   <span
                     aria-hidden
-                    className={`grid size-9 place-items-center rounded-full bg-card ${style.ink}`}
+                    className={`motion-wiggle grid size-9 place-items-center rounded-full bg-card ${style.ink}`}
                   >
                     <style.Icon size={20} />
                   </span>
@@ -98,7 +108,7 @@ export default async function Home() {
           </div>
         </section>
       )}
-      <section className="pb-20">
+      <section className="motion-reveal pb-20">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="mb-1 text-sm font-bold text-primary-ink">
@@ -110,12 +120,15 @@ export default async function Home() {
             href="/groups"
             className="inline-flex items-center gap-1 font-bold text-primary-hover hover:underline"
           >
-            Весь каталог <span aria-hidden>→</span>
+            Весь каталог{" "}
+            <span aria-hidden className="motion-arrow">
+              →
+            </span>
           </Link>
         </div>
         <GroupGrid groups={result.groups} />
       </section>
-      <section className="rounded-[2.5rem] bg-warm px-5 py-12 sm:px-10 sm:py-16">
+      <section className="motion-reveal rounded-[2.5rem] bg-warm px-5 py-12 sm:px-10 sm:py-16">
         <h2 className="text-center text-3xl font-black">
           От интереса — к занятиям
         </h2>
@@ -147,11 +160,11 @@ export default async function Home() {
           ).map(([number, title, text, Icon, tone]) => (
             <li
               key={number}
-              className="flex flex-col items-center gap-2.5 rounded-[1.9rem] bg-card p-7 text-center"
+              className="motion-lift flex flex-col items-center gap-2.5 rounded-[1.9rem] bg-card p-7 text-center hover:shadow-md"
             >
               <span
                 aria-hidden
-                className={`grid size-16 place-items-center rounded-[1.4rem] ${tones[tone].bg} ${tones[tone].ink}`}
+                className={`motion-hop grid size-16 place-items-center rounded-[1.4rem] ${tones[tone].bg} ${tones[tone].ink}`}
               >
                 <Icon size={30} />
               </span>
@@ -164,7 +177,7 @@ export default async function Home() {
         </ol>
       </section>
       {taxonomy.length > 0 && (
-        <section className="mt-14">
+        <section className="motion-reveal mt-14">
           <h2 className="text-2xl font-black">По предметам и городам</h2>
           <div className="mt-5 flex flex-wrap gap-2.5">
             {taxonomy.map((item) => (
@@ -173,13 +186,13 @@ export default async function Home() {
                 key={item.kind + item.slug}
                 href={`/${item.kind === "subject" ? "subjects" : "cities"}/${item.slug}`}
               >
-                {item.name} →
+                {item.name} <span className="motion-arrow">→</span>
               </Link>
             ))}
           </div>
         </section>
       )}
-      <section className="mt-16 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">
+      <section className="motion-reveal mt-16 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">
         <div className="flex flex-col items-start gap-3.5 bg-card p-8 sm:p-11">
           <p className="text-[15px] font-bold text-lilac-ink">Родителям</p>
           <h2 className="text-[2rem] leading-[1.15] font-black">

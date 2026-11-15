@@ -72,13 +72,13 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
     g.subjectSlug,
   );
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-[2rem] bg-card shadow-soft transition-shadow hover:shadow-md">
+    <article className="motion-lift flex h-full flex-col overflow-hidden rounded-[2rem] bg-card shadow-soft hover:shadow-lg">
       <div
-        className={`flex items-center justify-between gap-3 p-5 ${style.bg}`}
+        className={`relative flex items-center justify-between gap-3 p-5 ${style.bg}`}
       >
         <span
           aria-hidden
-          className={`grid size-14 shrink-0 place-items-center rounded-[1.25rem] bg-card ${style.ink}`}
+          className={`motion-wiggle grid size-14 shrink-0 place-items-center rounded-[1.25rem] bg-card ${style.ink}`}
         >
           <style.Icon size={28} />
         </span>
@@ -92,6 +92,12 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
             {g.format === "ONLINE" ? "Онлайн" : "Офлайн"}
           </span>
         </div>
+        <span
+          aria-hidden
+          className="motion-appear absolute right-5 -bottom-4 grid size-9 place-items-center rounded-full bg-primary font-black text-primary-foreground shadow-md"
+        >
+          →
+        </span>
       </div>
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <p className={`text-sm font-bold ${style.ink}`}>
