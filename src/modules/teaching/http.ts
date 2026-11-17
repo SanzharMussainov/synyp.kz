@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
 import { DomainError } from "@/modules/auth/errors";
+import { describeError, originError } from "@/modules/auth/error-help";
 import { settings } from "@/modules/auth/settings";
 import { requireUser } from "@/modules/auth/service";
 import { limit } from "@/modules/auth/rate-limit";
@@ -18,7 +19,7 @@ export async function handleTeaching(request: Request) {
     if (request.method !== "POST")
       return json({ message: "Метод не поддерживается." }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw new DomainError(403, "Недопустимый источник запроса.");
+      throw originError();
     const user = await requireUser(request.headers, ["TEACHER"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -51,7 +52,10 @@ export async function handleTeaching(request: Request) {
     });
   } catch (error) {
     if (error instanceof DomainError)
-      return json({ message: error.message }, error.status);
+      return json(
+        { message: describeError(error.status, error.message) },
+        error.status,
+      );
     if (error instanceof ZodError)
       return json(
         {
@@ -61,7 +65,12 @@ export async function handleTeaching(request: Request) {
       );
     // Не логируем payload, содержимое редакций или ошибки SQL с приватными данными.
     return json(
-      { message: "Не удалось сохранить изменения. Попробуйте позже." },
+      {
+        message: describeError(
+          500,
+          "Не удалось сохранить изменения. Попробуйте позже.",
+        ),
+      },
       500,
     );
   }

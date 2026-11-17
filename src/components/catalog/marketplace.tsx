@@ -31,7 +31,8 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
           className="flex flex-wrap gap-5 font-semibold [&_a]:text-primary-hover [&_a:hover]:underline"
         >
           <Link href="/groups">Найти занятия</Link>
-          <Link href="/register">Преподавателям</Link>
+          <Link href="/for-teachers">Преподавателям</Link>
+          <Link href="/help">Помощь</Link>
           <Link href="/privacy">Конфиденциальность</Link>
         </nav>
       </footer>

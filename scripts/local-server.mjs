@@ -38,6 +38,7 @@ for (const key of [
   "SMTP_HOST",
   "SMTP_PORT",
   "CATALOG_DEMO_MODE",
+  "SUPPORT_EMAIL",
 ]) {
   if (config[key] !== undefined) process.env[key] = config[key];
 }

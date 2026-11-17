@@ -217,9 +217,20 @@ export default async function Home() {
             Создайте аккаунт преподавателя, подготовьте группу и отправьте её на
             проверку.
           </p>
-          <Button asChild variant="light" size="lg" className="mt-2">
-            <Link href="/register">Стать преподавателем</Link>
-          </Button>
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Button asChild variant="light" size="lg">
+              <Link href="/register?role=teacher">Стать преподавателем</Link>
+            </Button>
+            <Link
+              href="/for-teachers"
+              className="font-bold underline underline-offset-4"
+            >
+              Условия для преподавателей{" "}
+              <span aria-hidden className="motion-arrow">
+                →
+              </span>
+            </Link>
+          </div>
         </div>
       </section>
     </Marketplace>

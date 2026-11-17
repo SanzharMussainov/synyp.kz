@@ -2,6 +2,7 @@ import { mfaCommand } from "./mfa";
 import { ZodError } from "zod";
 import { auth } from "./engine";
 import { DomainError } from "./errors";
+import { describeError, originError } from "./error-help";
 import { limit } from "./rate-limit";
 import { settings } from "./settings";
 import { emailRequestSchema, loginSchema, registerSchema } from "./validation";
@@ -30,8 +31,7 @@ export async function handleAuth(request: Request, action: string) {
     if (request.method !== "POST")
       return json({ message: "Метод не поддерживается." }, 405);
     const origin = request.headers.get("origin");
-    if (origin !== settings().origin)
-      throw new DomainError(403, "Недопустимый источник запроса.");
+    if (origin !== settings().origin) throw originError();
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
     if (Number(request.headers.get("content-length") || 0) > 8192)
@@ -167,13 +167,21 @@ export async function handleAuth(request: Request, action: string) {
         400,
       );
     if (error instanceof DomainError) {
-      const response = json({ message: error.message }, error.status);
+      const response = json(
+        { message: describeError(error.status, error.message) },
+        error.status,
+      );
       if (error.status === 429) response.headers.set("Retry-After", "900");
       return response;
     }
     // Не печатаем исключения ORM/Auth/SMTP: они могут содержать приватные входные данные.
     return json(
-      { message: "Операция временно недоступна. Повторите позже." },
+      {
+        message: describeError(
+          500,
+          "Операция временно недоступна. Повторите позже.",
+        ),
+      },
       503,
     );
   }

@@ -33,5 +33,8 @@ export function navigationLinks(role?: NavigationRole) {
       ["/admin/finance", "Финансы"],
       ["/admin", "Кабинет администратора"],
     ];
-  return [["/groups", "Каталог занятий"]];
+  return [
+    ["/groups", "Каталог занятий"],
+    ["/for-teachers", "Преподавателям"],
+  ];
 }

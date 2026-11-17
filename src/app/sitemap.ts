@@ -12,6 +12,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const taxonomy = await seoTaxonomies(true);
   const paths = [
     "/",
+    "/for-teachers",
+    "/help",
     ...(groups.length ? ["/groups"] : []),
     ...groups.map((g) => `/groups/${g.slug}`),
     ...[...new Set(groups.map((g) => g.teacherSlug))].map(

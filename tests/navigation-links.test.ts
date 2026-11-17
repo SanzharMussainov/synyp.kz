@@ -16,4 +16,9 @@ it("основное меню соответствует роли и защищ�
       ([href]) => href === "/parent?filter=students",
     ),
   ).toBe(true);
+  // Гость видит каталог и страницу для преподавателей, без кабинетов.
+  expect(navigationLinks().map(([href]) => href)).toEqual([
+    "/groups",
+    "/for-teachers",
+  ]);
 });

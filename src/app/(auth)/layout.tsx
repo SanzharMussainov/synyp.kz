@@ -19,6 +19,12 @@ export default function AuthLayout({
       <p className="mt-5 text-sm text-muted-foreground">
         Локальная разработка. Используйте только синтетические данные.
       </p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Появилась ошибка?{" "}
+        <Link href="/help" className="font-semibold text-primary-ink underline">
+          Что делать
+        </Link>
+      </p>
     </main>
   );
 }

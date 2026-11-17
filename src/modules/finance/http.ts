@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
 import { DomainError } from "@/modules/auth/errors";
+import { describeError, originError } from "@/modules/auth/error-help";
 import { requireUser } from "@/modules/auth/service";
 import { settings } from "@/modules/auth/settings";
 import { limit } from "@/modules/auth/rate-limit";
@@ -18,7 +19,7 @@ export async function handleFinance(request: Request) {
     if (request.method !== "POST")
       return json({ message: "Метод не поддерживается." }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw new DomainError(403, "Недопустимый источник запроса.");
+      throw originError();
     const user = await requireUser(request.headers, ["TEACHER", "ADMIN"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -51,7 +52,10 @@ export async function handleFinance(request: Request) {
     });
   } catch (error) {
     if (error instanceof DomainError)
-      return json({ message: error.message }, error.status);
+      return json(
+        { message: describeError(error.status, error.message) },
+        error.status,
+      );
     if (error instanceof ZodError)
       return json(
         {
@@ -61,8 +65,10 @@ export async function handleFinance(request: Request) {
       );
     return json(
       {
-        message:
+        message: describeError(
+          500,
           "Операция не выполнена. Обновите страницу и повторите с тем же ключом запроса.",
+        ),
       },
       500,
     );

@@ -3,6 +3,7 @@ import { requireUser } from "@/modules/auth/service";
 import { settings } from "@/modules/auth/settings";
 import { contribute } from "@/modules/reviews/service";
 import { DomainError } from "@/modules/auth/errors";
+import { describeError, originError } from "@/modules/auth/error-help";
 let activeRequests = 0;
 const responseHeaders = {
   "Cache-Control": "no-store",
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   activeRequests++;
   try {
     if (request.headers.get("origin") !== settings().origin)
-      throw new DomainError(403, "Недопустимый источник.");
+      throw originError();
     const user = await requireUser(request.headers);
     await limit("contribution-http", user.id, 100, 900);
     const reader = request.body?.getReader();
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       {
         message:
           error instanceof DomainError
-            ? error.message
+            ? describeError(error.status, error.message)
             : "Проверьте введённые данные или формат фотографии.",
       },
       {

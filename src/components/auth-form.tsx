@@ -21,8 +21,14 @@ const titles: Record<Mode, string> = {
 };
 const fieldClass =
   "mt-2 block w-full rounded-xl border border-input bg-card px-3 py-3 text-base focus:outline-2 focus:outline-primary";
-export function AuthForm({ mode }: { mode: Mode }) {
-  const [role, setRole] = useState("PARENT");
+export function AuthForm({
+  mode,
+  initialRole = "PARENT",
+}: {
+  mode: Mode;
+  initialRole?: "PARENT" | "TEACHER";
+}) {
+  const [role, setRole] = useState<string>(initialRole);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -63,7 +69,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       if (response.ok && (mode === "verify-email" || mode === "reset-password"))
         window.history.replaceState(null, "", window.location.pathname);
     } catch {
-      setMessage("Нет связи с сервером. Повторите попытку.");
+      setMessage(
+        "Нет связи с сервером. Проверьте интернет и повторите попытку. Если сайт не открывается совсем, попробуйте позже.",
+      );
     } finally {
       setBusy(false);
     }
