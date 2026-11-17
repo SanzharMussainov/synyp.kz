@@ -187,9 +187,7 @@ export default function ForTeachers() {
       </section>
 
       <section className="motion-reveal pt-16">
-        <h2 className="text-center text-3xl font-black">
-          Чем удобен Synyp
-        </h2>
+        <h2 className="text-center text-3xl font-black">Чем удобен Synyp</h2>
         <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {benefits.map(([Icon, tone, title, text]) => (
             <li
