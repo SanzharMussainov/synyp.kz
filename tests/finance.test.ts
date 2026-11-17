@@ -46,6 +46,10 @@ import { applicationCommand } from "@/modules/applications/service";
 import { financeCommand, financeData } from "@/modules/finance/service";
 import { exportStatement, handleFinance } from "@/modules/finance/http";
 import { parseMoney, calculate, money } from "@/modules/finance/calculation";
+// Imported with the file, not inside a test: loading a module on demand is counted
+// against the test timeout (PRIV-ERASE timed out on it on Windows, 17 November 2026).
+import { rehearseParentDeletion } from "@/modules/users/deletion-rehearsal";
+import { GET as healthRoute } from "@/app/api/health/route";
 
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -760,8 +764,6 @@ it("одновременные запрос выпуска и возврат д�
 });
 
 it("PRIV-ERASE: репетиция обезличивания сохраняет финансовые строки и откатывает изменения", async () => {
-  const { rehearseParentDeletion } =
-    await import("@/modules/users/deletion-rehearsal");
   await payment();
   await issue();
   const rel = await db.parentGroupRelationship.findFirstOrThrow({
@@ -1704,8 +1706,7 @@ it("WEEK-REVISION-SEC: без MFA, преподаватель, родитель 
   expect((await adminView()).weekRevisions[0]!.actorId).toEqual(
     expect.any(String),
   );
-  const { GET } = await import("@/app/api/health/route");
-  const health = await (await GET()).text();
+  const health = await (await healthRoute()).text();
   expect(health).not.toContain(c.decisionKey);
   expect(Object.keys(JSON.parse(health))).toEqual(["ready"]);
 });
