@@ -1,6 +1,6 @@
 # Пересмотр первой недели после выпуска ведомости
 
-> Отчёт от 8 ноября 2026 года. Ветка `claude/week-anchor-correction` от `47a8d04` (`claude/week-anchor-fix`). `toptap_dev`, её данные, миграции и секреты не менялись; push, merge, reset, clean и production не выполнялись.
+> Отчёт от 8 ноября 2026 года. Ветка `claude/week-anchor-correction` от `529558a` (`claude/week-anchor-fix`). `toptap_dev`, её данные, миграции и секреты не менялись; push, merge, reset, clean и production не выполнялись.
 
 Реализован пересмотр первой комиссионной недели администратором с MFA после выпуска первой ведомости. Решения хранятся в новой таблице только для добавления, разница выпускается в следующей ведомости. Выпущенные ведомости, их строки и `weekStart` не меняются.
 
@@ -10,10 +10,10 @@
 
 | SHA       | Сообщение                                                                      |
 | --------- | ------------------------------------------------------------------------------ |
-| `25fbb8e` | feat(db): append-only first-week revision decisions                            |
-| `050d150` | feat(finance): administrator revision of the first commission week after issue |
-| `2b0e532` | test: week revision scenarios, PostgreSQL guards and FIN02 E2E                 |
-| `ed1a707` | test: compare migrated schema with prisma/schema.prisma in test:schema-compat  |
+| `287e476` | feat(db): append-only first-week revision decisions                            |
+| `7f4eb77` | feat(finance): administrator revision of the first commission week after issue |
+| `2d01f99` | test: week revision scenarios, PostgreSQL guards and FIN02 E2E                 |
+| `dc3a7f0` | test: compare migrated schema with prisma/schema.prisma in test:schema-compat  |
 | следующий | docs: этот отчёт, бизнес-правила, архитектура, статус                          |
 
 Рабочее дерево на Windows переключено на `claude/week-anchor-correction`.
@@ -228,4 +228,4 @@ npm run test:all    *> .docker-local\rev-all.log
 4. Повторить на `toptap_dev` тем же порядком.
 5. Включить MFA администратора, задать `SYNYP_AVATAR_ROOT`.
 6. Выпустить новый релиз в `%LOCALAPPDATA%\Synyp\releases\<sha>`.
-7. Сохранить план отката: релиз `44c9b81` и копия до миграций. Откат схемы — только восстановлением копии; удалять финансовые таблицы нельзя.
+7. Сохранить план отката: релиз `3306793` и копия до миграций. Откат схемы — только восстановлением копии; удалять финансовые таблицы нельзя.

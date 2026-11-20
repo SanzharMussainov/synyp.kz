@@ -2,14 +2,14 @@
 
 > **Исторический документ.** Отчёт о стабилизации (6 ноября 2026 года). Команды разработчика с рисками — в [SAFE_LOCAL_COMMANDS.md](SAFE_LOCAL_COMMANDS.md). Фиксирует состояние на дату и не обновляется. Текущее состояние — [STATUS.md](STATUS.md), правила — [AGENTS.md](../AGENTS.md) и [BUSINESS_RULES.md](../BUSINESS_RULES.md).
 
-Ветка `codex/one-week-lesson-commission`, проверенный коммит команд и инструментов `bb8d7072c8d2e2477ad1b7245b480db8fca84409`. Оба образа собраны из отдельного `git archive` релиза приложения `44c9b8113faacc90323cbe6d011661556dc33e88`. Метка `org.opencontainers.image.revision` каждого образа сверена с полным SHA.
+Ветка `codex/one-week-lesson-commission`, проверенный коммит команд и инструментов `c79f95863ee0f435b3063a3d89c8783cbdf2e45e`. Оба образа собраны из отдельного `git archive` релиза приложения `33067931e3ba6ebe3bbf4f6dd66a95bab07426c0`. Метка `org.opencontainers.image.revision` каждого образа сверена с полным SHA.
 
 ## Linux Docker и результаты
 
 | Проверка | Фактический результат |
 |---|---|
-| Linux runtime | PASS, linux/amd64, `synyp-runtime:44c9b811`, ID `sha256:37ebdd832af4e5c8db1e1207bdc9e8b0aedcf028d8210db907f85f85f64db293`. |
-| Linux migrator | PASS, linux/amd64, `synyp-migrator:44c9b811`, ID `sha256:13c310dc2feb0ac64eb4fea9a6c370db7c8133c52e60def416ae1a7e26566235`. |
+| Linux runtime | PASS, linux/amd64, `synyp-runtime:33067931`, ID `sha256:37ebdd832af4e5c8db1e1207bdc9e8b0aedcf028d8210db907f85f85f64db293`. |
+| Linux migrator | PASS, linux/amd64, `synyp-migrator:33067931`, ID `sha256:13c310dc2feb0ac64eb4fea9a6c370db7c8133c52e60def416ae1a7e26566235`. |
 | TypeScript, ESLint, production build | PASS. Выполнены генерация Prisma, typecheck, lint и build. |
 | Модульные и интеграционные тесты | 105/105 PASS, 8 файлов, на synyp_test. В том числе legacy-возвраты, конкуренция, недельная комиссия и права runtime. |
 | Playwright в Chromium | 39/39 PASS на новом Linux runtime с ограниченной ролью. FIN01 прошёл с MFA, тремя занятиями первой недели, переводом, перезапуском приложения, отсутствием начисления за вторую неделю и частичным возвратом. |
@@ -36,10 +36,10 @@
 ```powershell
 $env:DOCKER_CONTEXT = 'desktop-linux'
 $env:E2E_USE_RUNTIME_IMAGE = '1'
-$env:E2E_RUNTIME_IMAGE = 'synyp-runtime:44c9b811'
+$env:E2E_RUNTIME_IMAGE = 'synyp-runtime:33067931'
 npm run test:all
 node scripts/rehearse-cutover.mjs --synthetic --migration-image --image-smoke
-node scripts/scan-release-images.mjs synyp-runtime:44c9b811 synyp-migrator:44c9b811
+node scripts/scan-release-images.mjs synyp-runtime:33067931 synyp-migrator:33067931
 ```
 
 ## Маршруты и ограничения

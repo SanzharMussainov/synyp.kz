@@ -2,7 +2,7 @@
 
 > **Исторический документ.** Журнал переключения `toptap_dev` на недельную комиссию (5 ноября 2026 года). Фиксирует состояние на дату и не обновляется. Текущее состояние — [STATUS.md](STATUS.md), правила — [AGENTS.md](../AGENTS.md) и [BUSINESS_RULES.md](../BUSINESS_RULES.md).
 
-**5 ноября 2026 года.** База `toptap_dev` переведена с 8 на 10 миграций. Совместимое приложение доступно только на [127.0.0.1:3001](http://127.0.0.1:3001). Релизный коммит приложения, схемы Prisma, SQL-миграций и проверок — `44c9b8113faacc90323cbe6d011661556dc33e88`, ветка `codex/one-week-lesson-commission`. Прежние несвязанные файлы рабочего дерева сохранены. Слияния с main, push и публикации не выполнялись.
+**5 ноября 2026 года.** База `toptap_dev` переведена с 8 на 10 миграций. Совместимое приложение доступно только на [127.0.0.1:3001](http://127.0.0.1:3001). Релизный коммит приложения, схемы Prisma, SQL-миграций и проверок — `33067931e3ba6ebe3bbf4f6dd66a95bab07426c0`, ветка `codex/one-week-lesson-commission`. Прежние несвязанные файлы рабочего дерева сохранены. Слияния с main, push и публикации не выполнялись.
 
 ## Резервирование и сверка
 
@@ -39,11 +39,11 @@
 
 ## Эксплуатация и откат
 
-Локальный процесс запущен из `%LOCALAPPDATA%\Synyp\releases\44c9b8113faacc90323cbe6d011661556dc33e88`. Это пользовательский процесс Windows без автоматического старта после перезагрузки. Для повторного запуска после проверки, что порт 3001 свободен и локальный Docker PostgreSQL запущен, выполнить из каталога проекта:
+Локальный процесс запущен из `%LOCALAPPDATA%\Synyp\releases\33067931e3ba6ebe3bbf4f6dd66a95bab07426c0`. Это пользовательский процесс Windows без автоматического старта после перезагрузки. Для повторного запуска после проверки, что порт 3001 свободен и локальный Docker PostgreSQL запущен, выполнить из каталога проекта:
 
 ```powershell
 $env:SYNYP_CONFIG_FILE = (Resolve-Path .env.local).Path
-$release = Join-Path $env:LOCALAPPDATA 'Synyp\releases\44c9b8113faacc90323cbe6d011661556dc33e88'
+$release = Join-Path $env:LOCALAPPDATA 'Synyp\releases\33067931e3ba6ebe3bbf4f6dd66a95bab07426c0'
 Start-Process node.exe -ArgumentList 'start-local-weekly.cjs' -WorkingDirectory $release -WindowStyle Hidden
 Invoke-RestMethod http://127.0.0.1:3001/api/health
 ```

@@ -2,7 +2,7 @@
 
 > **Исторический документ.** Отчёт этапа 2 (2 ноября 2026 года). Фиксирует состояние на дату и не обновляется. Текущее состояние — [STATUS.md](STATUS.md), правила — [AGENTS.md](../AGENTS.md) и [BUSINESS_RULES.md](../BUSINESS_RULES.md).
 
-Дата: 2 ноября 2026 (Asia/Qyzylorda). Этап 1 принят и зафиксирован отдельным коммитом `000619b` (`chore: finalize phase 1 branding and accepted dependency debt`). Этап 3 не начат, production не развёртывался.
+Дата: 2 ноября 2026 (Asia/Qyzylorda). Этап 1 принят и зафиксирован отдельным коммитом `fb1e523` (`chore: finalize phase 1 branding and accepted dependency debt`). Этап 3 не начат, production не развёртывался.
 
 ## Реализовано
 

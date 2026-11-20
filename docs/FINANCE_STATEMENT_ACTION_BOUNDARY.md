@@ -1,6 +1,6 @@
 # Граница административных финансовых решений: отмена ведомости и закрытие спора (этап 2c)
 
-> Отчёт от 13 ноября 2026 года. Ветка `claude/finance-statement-action-boundary` от `6345d18` (`claude/finance-receipt-boundary`); миграции 1–21 не менялись. `toptap_dev`, её миграции, пароли, MFA-секреты и тома Docker не трогались; push, merge и production не выполнялись.
+> Отчёт от 13 ноября 2026 года. Ветка `claude/finance-statement-action-boundary` от `9f9b53c` (`claude/finance-receipt-boundary`); миграции 1–21 не менялись. `toptap_dev`, её миграции, пароли, MFA-секреты и тома Docker не трогались; push, merge и production не выполнялись.
 
 **Итог.**
 
@@ -15,12 +15,12 @@
 
 | SHA       | Содержание                                                                                |
 | --------- | ----------------------------------------------------------------------------------------- |
-| `54e0346` | Миграция 22, права runtime и `synyp_finance_admin`, `adopt-existing.sql`                  |
-| `799ab18` | Панель запрашивает действие; команда `finance:admin -- actions`; показ ожидающих действий |
-| `de5f583` | Тесты `ACTION-01…04`                                                                      |
+| `3c0488d` | Миграция 22, права runtime и `synyp_finance_admin`, `adopt-existing.sql`                  |
+| `a2f068e` | Панель запрашивает действие; команда `finance:admin -- actions`; показ ожидающих действий |
+| `7bd96fa` | Тесты `ACTION-01…04`                                                                      |
 | следующий | Этот отчёт и документация                                                                 |
 
-Перед этапом: полный `npm run test:all` на Windows на `6345d18` — 254 PASS, 46/46 E2E.
+Перед этапом: полный `npm run test:all` на Windows на `9f9b53c` — 254 PASS, 46/46 E2E.
 
 ## 2. Как это работает
 

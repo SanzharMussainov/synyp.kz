@@ -22,14 +22,14 @@
 
 ## 1. Git и сохранность изменений
 
-- **Найдено при начале работы.** Ветка `codex/financial-security-review` на `891b656` (совпадает с `claude/secure-week-revisions`). Незакоммиченные изменения Codex — только в `tests/finance.test.ts`: усиленные `LEDGER-PROBE-1` и `-6`, новые `HISTORICAL-PROBE` и `TRUST-PROBE`. Файла этого отчёта не было. Журналы Codex лежат в `.docker-local/security-*.log`.
-- **Сохранение.** Копия изменений — `.docker-local/codex-financial-security-review-uncommitted-20261109.patch`. С вашего согласия они закоммичены без правок на ветке Codex: `19c96ac`, автор Codex.
-- **Моя работа** — в новой ветке `claude/financial-security-architecture` от `19c96ac`:
+- **Найдено при начале работы.** Ветка `codex/financial-security-review` на `26efb8a` (совпадает с `claude/secure-week-revisions`). Незакоммиченные изменения Codex — только в `tests/finance.test.ts`: усиленные `LEDGER-PROBE-1` и `-6`, новые `HISTORICAL-PROBE` и `TRUST-PROBE`. Файла этого отчёта не было. Журналы Codex лежат в `.docker-local/security-*.log`.
+- **Сохранение.** Копия изменений — `.docker-local/codex-financial-security-review-uncommitted-20261109.patch`. С вашего согласия они закоммичены без правок на ветке Codex: `85ba6e0`, автор Codex.
+- **Моя работа** — в новой ветке `claude/financial-security-architecture` от `85ba6e0`:
 
 | SHA       | Содержание                                                                             |
 | --------- | -------------------------------------------------------------------------------------- |
-| `1b6afd9` | Явный порядок связанных записей ведомостей в `financeData`; стабильные снимки в тестах |
-| `c257655` | Проба `TRUST-PROBE-ROLE`                                                               |
+| `46d5881` | Явный порядок связанных записей ведомостей в `financeData`; стабильные снимки в тестах |
+| `74c5cbc` | Проба `TRUST-PROBE-ROLE`                                                               |
 | следующий | Этот отчёт и `docs/STATUS.md`                                                          |
 
 **Нестабильный тест.** Финальный прогон Codex на Windows (`.docker-local/security-review-final-all.log`) дал 201 из 202 без учёта диагностических проб. Упал `WEEK-REVISION-02/04/12`: снимок ведомости сравнивал источники строки без сортировки, а PostgreSQL вернул их в другом порядке. Это ошибка теста, не финансовой логики.
@@ -279,4 +279,4 @@ Remove-Item Env:SYNYP_PROBE_LEDGER_SQL, Env:SYNYP_PROBE_WEEK_SQL, Env:SYNYP_PROB
 5. **Миграция 15:** ужесточить предпроверку до первого реального применения или зафиксировать правило «11–15 одним окном».
 6. **Расширение `pgcrypto`** в базе.
 7. **Нефинансовая модерация и чтение персональных данных** — включать ли в те же этапы.
-8. **Порядок слияния веток.** Сейчас линия: `claude/week-anchor-correction` → `codex/review-claude-week-anchor` → `claude/secure-week-revisions` (= `codex/financial-security-review` до `19c96ac`) → `claude/financial-security-architecture`.
+8. **Порядок слияния веток.** Сейчас линия: `claude/week-anchor-correction` → `codex/review-claude-week-anchor` → `claude/secure-week-revisions` (= `codex/financial-security-review` до `85ba6e0`) → `claude/financial-security-architecture`.

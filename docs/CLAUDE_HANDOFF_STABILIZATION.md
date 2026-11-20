@@ -1,6 +1,6 @@
 # Передача Claude Code: стабилизация
 
-> Отчёт от 7 ноября 2026 года. Ветка `claude/handoff-stabilization` от `b5a68a0`. `toptap_dev`, миграции, Docker, секреты, push и слияния не затрагивались.
+> Отчёт от 7 ноября 2026 года. Ветка `claude/handoff-stabilization` от `81352f2`. `toptap_dev`, миграции, Docker, секреты, push и слияния не затрагивались.
 
 Незакоммиченная работа сохранена в трёх коммитах без потерь. Документация приведена к действующей недельной модели, опасные команды описаны, сдвиг первой комиссионной недели подтверждён. Тесты с БД не запускались: из сессии Claude нет доступа к Docker Desktop.
 
@@ -8,9 +8,9 @@
 
 | Коммит    | Группа                                     | Файлы                                                                                                                                                                                                                                                                                                                                                                                                                   | Происхождение                                       |
 | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `201d6b2` | А. Инфраструктура этапа 9                  | `compose.production.yaml`, `ops/Caddyfile`, `ops/backup/offsite.sh`, `ops/backup/scheduled.sh`, `ops/systemd/synyp-backup.service`, `ops/systemd/synyp-backup.timer`, `ops/systemd/synyp-mail.service`, `ops/systemd/synyp-mail.timer`, `ops/release/app.env.example`, `ops/release/compose.env.example`, `scripts/verify-release.mjs`, `docs/PHASE_9_REPORT.md`, `docs/PRODUCTION_READINESS_CHECKLIST.md`, `README.md` | Рабочее дерево, 5 ноября 02:16–02:51                |
-| `08d7c89` | Б. Linux-приёмка фотографий (не завершена) | `e2e/avatar-volume.ts`, `e2e/server.ts`, `e2e/phase-2-5.spec.ts`, `scripts/security-test-env.mjs`, `scripts/rehearse-cutover.mjs`, `scripts/local-dpapi.mjs`, `scripts/local-dpapi.d.mts`                                                                                                                                                                                                                               | Рабочее дерево, 6 ноября 16:23–16:25                |
-| `a26a345` | Б. Резервная копия перед переносом отзывов | `scripts/backup-teacher-acceptance.mjs`                                                                                                                                                                                                                                                                                                                                                                                 | Рабочее дерево, 6 ноября 16:23; запускался один раз |
+| `5373bb0` | А. Инфраструктура этапа 9                  | `compose.production.yaml`, `ops/Caddyfile`, `ops/backup/offsite.sh`, `ops/backup/scheduled.sh`, `ops/systemd/synyp-backup.service`, `ops/systemd/synyp-backup.timer`, `ops/systemd/synyp-mail.service`, `ops/systemd/synyp-mail.timer`, `ops/release/app.env.example`, `ops/release/compose.env.example`, `scripts/verify-release.mjs`, `docs/PHASE_9_REPORT.md`, `docs/PRODUCTION_READINESS_CHECKLIST.md`, `README.md` | Рабочее дерево, 5 ноября 02:16–02:51                |
+| `16c07c2` | Б. Linux-приёмка фотографий (не завершена) | `e2e/avatar-volume.ts`, `e2e/server.ts`, `e2e/phase-2-5.spec.ts`, `scripts/security-test-env.mjs`, `scripts/rehearse-cutover.mjs`, `scripts/local-dpapi.mjs`, `scripts/local-dpapi.d.mts`                                                                                                                                                                                                                               | Рабочее дерево, 6 ноября 16:23–16:25                |
+| `7f06cf0` | Б. Резервная копия перед переносом отзывов | `scripts/backup-teacher-acceptance.mjs`                                                                                                                                                                                                                                                                                                                                                                                 | Рабочее дерево, 6 ноября 16:23; запускался один раз |
 
 Проверки перед коммитом и после него:
 
@@ -23,20 +23,20 @@
 | Ветка                              | Вершина               | Изменение в этой задаче     |
 | ---------------------------------- | --------------------- | --------------------------- |
 | `claude/handoff-stabilization`     | коммит с этим отчётом | Новая ветка, HEAD           |
-| `feature/teacher-avatars-reviews`  | `b5a68a0`             | Без изменений               |
-| `codex/one-week-lesson-commission` | `bd6d67d`             | Без изменений               |
-| `main`                             | `c4cb698`             | Без изменений               |
-| `origin/main`                      | `b9d97cd`             | Без изменений, push не было |
+| `feature/teacher-avatars-reviews`  | `81352f2`             | Без изменений               |
+| `codex/one-week-lesson-commission` | `2f09ead`             | Без изменений               |
+| `main`                             | `0bd43c5`             | Без изменений               |
+| `origin/main`                      | `ee2f17b`             | Без изменений, push не было |
 
 | SHA       | Сообщение                                                                   |
 | --------- | --------------------------------------------------------------------------- |
-| `201d6b2` | ops: add phase 9 production infrastructure prepared on 2026-11-05           |
-| `08d7c89` | test(e2e): add Linux runtime avatar volume acceptance (unfinished)          |
-| `a26a345` | ops: add read-only toptap_dev backup script for the reviews rollout         |
-| `4c4b18f` | docs(finance): analyse late declarations shifting the first commission week |
-| `18e8bf3` | docs: add safe local command guide and README warnings                      |
-| `e98afbd` | docs: describe the weekly commission and mark historical documents          |
-| `c0fcfd1` | docs: add shared AGENTS.md rules, CLAUDE.md and STATUS.md                   |
+| `5373bb0` | ops: add phase 9 production infrastructure prepared on 2026-11-05           |
+| `16c07c2` | test(e2e): add Linux runtime avatar volume acceptance (unfinished)          |
+| `7f06cf0` | ops: add read-only toptap_dev backup script for the reviews rollout         |
+| `88d7987` | docs(finance): analyse late declarations shifting the first commission week |
+| `defc0dc` | docs: add safe local command guide and README warnings                      |
+| `b2e6d20` | docs: describe the weekly commission and mark historical documents          |
+| `431e855` | docs: add shared AGENTS.md rules, CLAUDE.md and STATUS.md                   |
 | следующий | docs: add Claude handoff stabilization report (этот файл)                   |
 
 - Ветка создана командой `git switch -c` на том же коммите, рабочее дерево не переключалось. `reset`, `clean`, `stash`, принудительный checkout, переписывание истории, push и merge не выполнялись.
@@ -73,9 +73,9 @@
 | Любой push продолжит распространять раскрытый прежний пароль: он есть в предках всех веток                                                                       | `FINAL_LAUNCH_BLOCKERS.md`, история Git | Высокая  |
 | `compose.production.yaml`: нет тома и `SYNYP_AVATAR_ROOT`, контейнер read-only — загрузка фотографий в production не заработает; бэкап без фотографий            | Файл                                    | Высокая  |
 | `local:start` без каталога релиза запускает `.next` из папки проекта, то есть последнюю собранную ветку                                                          | `scripts/local-app.ps1`                 | Средняя  |
-| `local-app.ps1` жёстко привязан к релизу `44c9b81`; для новой версии нужен новый релиз и правка скрипта                                                          | `scripts/local-app.ps1`                 | Средняя  |
+| `local-app.ps1` жёстко привязан к релизу `3306793`; для новой версии нужен новый релиз и правка скрипта                                                          | `scripts/local-app.ps1`                 | Средняя  |
 | `avatars:cleanup` с общим каталогом по умолчанию удалит фотографии другого окружения                                                                             | `src/modules/reviews/avatar-files.ts`   | Средняя  |
-| Linux-приёмка фотографий не завершена; тестовые тома и контейнеры не убираются                                                                                   | Коммит `08d7c89`, нет итогового JSON    | Средняя  |
+| Linux-приёмка фотографий не завершена; тестовые тома и контейнеры не убираются                                                                                   | Коммит `16c07c2`, нет итогового JSON    | Средняя  |
 | В `toptap_dev` нет MFA администратора (0 записей на 6 ноября)                                                                                                    | Снимок резервной копии                  | Средняя  |
 | Windows Git с `core.autocrlf=true`; файлы миграций в рабочем дереве содержат CR, в Git — LF; контрольные суммы Prisma зависят от источника                       | Байтовое сравнение                      | Средняя  |
 | `npm run format:check` падает на 21 файле                                                                                                                        | `prettier --list-different`             | Низкая   |
@@ -84,7 +84,7 @@
 ## 5. Требует решения владельца
 
 1. Правило начала недели (самая ранняя дата проведённого и оплаченного занятия) и вариант исправления: сначала A и B, затем C или D ([WEEK_ANCHOR_ANALYSIS.md](WEEK_ANCHOR_ANALYSIS.md)).
-2. Порядок слияния веток. Нужна ли инфраструктура этапа 9 отдельной веткой от `main` (cherry-pick `201d6b2`).
+2. Порядок слияния веток. Нужна ли инфраструктура этапа 9 отдельной веткой от `main` (cherry-pick `5373bb0`).
 3. История с раскрытым паролем: переписывать или нет, видимость репозитория на GitHub. До решения — никаких push.
 4. Разрешение завершить Linux-приёмку фотографий на машине с Docker Desktop.
 5. Разрешение и окно для переноса отзывов и фотографий в `toptap_dev`.
@@ -104,12 +104,12 @@
 8. Применение к `toptap_dev`: `prisma migrate deploy` под `synyp_migrator`, затем `runtime-grants.sql`. Проверить 13 записей `_prisma_migrations`, права runtime и запуск под `synyp_runtime`.
 9. Новый релиз в `%LOCALAPPDATA%\Synyp\releases\<sha>` и правка закреплённого пути в `scripts/local-app.ps1`.
 10. Проверки после запуска: `/api/health`, главная, `/groups`, страницы групп и преподавателей, `sitemap.xml`, кабинет `/admin/reviews` с MFA. Изменения данных — только синтетические и с согласия владельца.
-11. План отката: релиз `44c9b81` и копия до миграции сохраняются. Откат — восстановление в новую БД с учётом записей после переноса; исходный том не удалять.
+11. План отката: релиз `3306793` и копия до миграции сохраняются. Откат — восстановление в новую БД с учётом записей после переноса; исходный том не удалять.
 12. `reviews:remind` и `avatars:cleanup` запускать только с явным окружением и `SYNYP_AVATAR_ROOT`.
 
 ## Что не проверялось
 
-- `npm test`, `npm run test:e2e` и `npm run build` не запускались: Docker Desktop и тестовая БД из сессии недоступны. Последние результаты — логи 6 ноября (149/149 и 41/41 для `b5a68a0`).
+- `npm test`, `npm run test:e2e` и `npm run build` не запускались: Docker Desktop и тестовая БД из сессии недоступны. Последние результаты — логи 6 ноября (149/149 и 41/41 для `81352f2`).
 - Живое состояние `toptap_dev`, контейнеров и приложения на 3001.
 - Видимость репозитория на GitHub: запрос был ограничен сервисом.
 - Повторное сканирование истории на прежний пароль: его значения нет в доступных файлах.

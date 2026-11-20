@@ -1,6 +1,6 @@
 # Защита финансовых пересмотров от прямого SQL
 
-> Отчёт от 9 ноября 2026 года. Ветка `claude/secure-week-revisions` от проверенной вершины Codex `f30c530` (`codex/review-claude-week-anchor`). `toptap_dev`, её данные, миграции, тома и секреты не менялись; основной контейнер PostgreSQL не запускался. Push, merge, reset и production не выполнялись.
+> Отчёт от 9 ноября 2026 года. Ветка `claude/secure-week-revisions` от проверенной вершины Codex `2f99a29` (`codex/review-claude-week-anchor`). `toptap_dev`, её данные, миграции, тома и секреты не менялись; основной контейнер PostgreSQL не запускался. Push, merge, reset и production не выполнялись.
 
 **Итог.** Уязвимость из отчёта Codex закрыта.
 
@@ -22,9 +22,9 @@
 
 | SHA       | Сообщение                                                                    |
 | --------- | ---------------------------------------------------------------------------- |
-| `6c8e6e0` | fix(db): week revision decisions only through a recomputing definer function |
-| `b7c1d6b` | fix(finance): record week revisions through synyp_record_week_revision       |
-| `2be0956` | test: SQL probes for week revisions, roles and other runtime ledger grants   |
+| `e7a3074` | fix(db): week revision decisions only through a recomputing definer function |
+| `f2fe489` | fix(finance): record week revisions through synyp_record_week_revision       |
+| `8815d67` | test: SQL probes for week revisions, roles and other runtime ledger grants   |
 | следующий | docs: этот отчёт и обновления документации                                   |
 
 Рабочее дерево на Windows переключено на `claude/secure-week-revisions`. Существующие 14 миграций не изменены.
@@ -132,7 +132,7 @@
 
 ## 6. Прямая SQL-проба до и после
 
-| Проба                                                                             | До (Codex, `85c328a`)                        | После                                                                          |
+| Проба                                                                             | До (Codex, `be2c850`)                        | После                                                                          |
 | --------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
 | `CODEX-SQL-PROBE` (`SYNYP_PROBE_WEEK_SQL=1`): INSERT решения с неделей 2000-01-01 | Принято; следующая ведомость −900 000 тиынов | 42501 до записи; тест проходит                                                 |
 | `SECURE-01`, та же вставка, в общем наборе                                        | —                                            | 42501; решений 0; выпуск 409 «нет начислений»; строки ведомостей не изменились |

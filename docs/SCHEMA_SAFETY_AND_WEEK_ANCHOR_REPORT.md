@@ -1,6 +1,6 @@
 # Проверка схемы, защита команд и лазейка первой недели
 
-> Отчёт от 8 ноября 2026 года. Ветка `claude/schema-safety-week-anchor` от `f8c2869`. `toptap_dev` не менялась, миграции к ней не применялись, финансовая модель, `weekStart`, финансовые миграции и ведомости не менялись. Push, merge, reset, clean и принудительный checkout не выполнялись.
+> Отчёт от 8 ноября 2026 года. Ветка `claude/schema-safety-week-anchor` от `8f62a9a`. `toptap_dev` не менялась, миграции к ней не применялись, финансовая модель, `weekStart`, финансовые миграции и ведомости не менялись. Push, merge, reset, clean и принудительный checkout не выполнялись.
 
 Приложение больше не сообщает о готовности, если миграции базы не совпадают с кодом. Запуск `npm run dev` и `npm run start` против несовместимой базы останавливается, тестовые и очищающие команды получили явные предохранители. Лазейка первой недели подтверждена на настоящем финансовом сервисе: 3 000 ₸ вместо 9 000 ₸. Из 173 тестов прошли 171; два не прошли только потому, что в изолированном окружении нет Mailpit.
 
@@ -8,12 +8,12 @@
 
 | SHA       | Сообщение                                                                                   |
 | --------- | ------------------------------------------------------------------------------------------- |
-| `38df9bc` | feat(health): readiness checks applied migrations against this build                        |
-| `e663c32` | feat(scripts): guard local commands against the main database                               |
-| `07cb300` | test(finance): pin the first-week anchor loophole with synthetic scenarios                  |
+| `e2abda9` | feat(health): readiness checks applied migrations against this build                        |
+| `cbe3a2f` | feat(scripts): guard local commands against the main database                               |
+| `ce0c732` | test(finance): pin the first-week anchor loophole with synthetic scenarios                  |
 | следующий | docs: этот отчёт, `SAFE_LOCAL_COMMANDS`, `AGENTS`, `ARCHITECTURE`, `STATUS`, анализ лазейки |
 
-Остальные ветки не тронуты: `claude/handoff-stabilization` `f8c2869`, `feature/teacher-avatars-reviews` `b5a68a0`, `codex/one-week-lesson-commission` `bd6d67d`, `main` `c4cb698`.
+Остальные ветки не тронуты: `claude/handoff-stabilization` `8f62a9a`, `feature/teacher-avatars-reviews` `81352f2`, `codex/one-week-lesson-commission` `2f09ead`, `main` `0bd43c5`.
 
 ## 2. Изменённые файлы
 
@@ -89,7 +89,7 @@ Docker Desktop и PostgreSQL владельца из этой сессии не�
 
 | Состояние                                        | Проверка                                         | Результат                                                     |
 | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| 10 миграций, права релиза `44c9b81` (как сейчас) | `npm run dev` с `.env.local` на эту базу         | Остановлен до `next dev`, код 42501                           |
+| 10 миграций, права релиза `3306793` (как сейчас) | `npm run dev` с `.env.local` на эту базу         | Остановлен до `next dev`, код 42501                           |
 |                                                  | `db:schema-check` мигратором                     | 10 применены, 3 не применены, выход 1                         |
 |                                                  | `db:schema-check` ролью runtime                  | 42501 с пояснением, выход 2                                   |
 | То же + новое право                              | `preflight start`                                | Остановлен: перечислены 3 миграции                            |
