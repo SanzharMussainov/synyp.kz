@@ -75,7 +75,7 @@ export function AccountForm({
             className={input}
             name="phone"
             type="tel"
-            placeholder="77000000095 или +7 7000000095"
+            placeholder="+7 7XX XXX XX XX"
             defaultValue={user.phone || ""}
             maxLength={50}
             onBlur={(e) => {

@@ -154,7 +154,7 @@ export async function handleAuth(request: Request, action: string) {
       return json(
         {
           message:
-            "Укажите полный телефон: 77000000095, 87000000095 или международный номер с +.",
+            "Укажите полный телефон: +7 или 8 и ещё 10 цифр (например, +7 7XX XXX XX XX) либо международный номер с +.",
         },
         400,
       );
