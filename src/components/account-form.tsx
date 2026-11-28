@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { phoneSchema, formatPhone } from "@/modules/auth/phone";
@@ -47,9 +48,6 @@ export function AccountForm({
     void post("profile", {
       phone: phone.data,
       city: data.get("city"),
-      ...(user.role === "TEACHER"
-        ? { displayName: data.get("displayName") }
-        : {}),
     });
   }
   const input = "mt-2 block w-full rounded-xl border bg-card p-3";
@@ -57,17 +55,22 @@ export function AccountForm({
     <div className="mt-6 space-y-8">
       <form onSubmit={save} className="space-y-4">
         {user.role === "TEACHER" && (
-          <label className="block">
-            Публичное имя
-            <input
-              className={input}
-              name="displayName"
-              defaultValue={user.name}
-              minLength={2}
-              maxLength={80}
-              required
-            />
-          </label>
+          <div>
+            <p>Публичное имя</p>
+            <p className="mt-2 rounded-xl bg-muted p-3 font-semibold break-words">
+              {user.name}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Имя меняется в{" "}
+              <Link
+                className="font-semibold text-primary-ink underline"
+                href="/teacher#public-profile"
+              >
+                публичном профиле
+              </Link>{" "}
+              и после проверки обновляется везде.
+            </p>
+          </div>
         )}
         <label className="block">
           Контактный телефон / WhatsApp

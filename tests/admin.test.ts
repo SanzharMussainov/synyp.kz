@@ -186,6 +186,15 @@ it("публикует только после проверки группы и 
   expect(await publicGroup(g.slug!)).toBeNull();
   await profile();
   expect(await publicGroup(g.slug!)).not.toBeNull();
+  // Одобренное публичное имя становится именем профиля и аккаунта.
+  const approved = await db.user.findUniqueOrThrow({
+    where: { id: teacherId },
+    include: { teacherProfile: true },
+  });
+  expect(approved.name).toBe("Синтетический преподаватель");
+  expect(approved.teacherProfile?.displayName).toBe(
+    "Синтетический преподаватель",
+  );
   await expect(adminCommand(admin, cmd)).rejects.toMatchObject({ status: 409 });
   expect(
     await db.auditEvent.count({

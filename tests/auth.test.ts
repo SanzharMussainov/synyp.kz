@@ -346,6 +346,23 @@ describe("Серверные права и профиль", () => {
     expect(await db.accountDeletionRequest.count()).toBe(1);
     expect(await db.user.count()).toBe(1);
   });
+  it("публичное имя преподавателя не меняется через профиль аккаунта", async () => {
+    await verified(email, "TEACHER");
+    const cookie = await login();
+    const response = await post(
+      "profile",
+      { phone: "", city: "", displayName: "Другое имя" },
+      cookie,
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toContain("публичном профиле");
+    const user = await db.user.findUniqueOrThrow({
+      where: { email },
+      include: { teacherProfile: true },
+    });
+    expect(user.name).toBe("Тестовый преподаватель");
+    expect(user.teacherProfile?.displayName).toBe("Тестовый преподаватель");
+  });
   it("блокировка немедленно закрывает существующую сессию", async () => {
     await verified();
     const cookie = await login();

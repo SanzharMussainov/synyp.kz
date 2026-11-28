@@ -666,7 +666,10 @@ export function PublicProfileEditor({
 }) {
   const { busy, send } = useCommand();
   return (
-    <section className="my-10 rounded-2xl bg-card shadow-soft p-6">
+    <section
+      id="public-profile"
+      className="my-10 scroll-mt-6 rounded-2xl bg-card shadow-soft p-6"
+    >
       <h2 className="text-2xl font-semibold">Публичный профиль</h2>
       <p className="my-3 text-sm text-muted-foreground">
         Имя и биография проходят отдельную проверку. Не добавляйте телефон,

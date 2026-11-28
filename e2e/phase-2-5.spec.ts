@@ -2026,6 +2026,12 @@ test("UX04 shared phone normalization in browser and server", async ({
 }) => {
   test.setTimeout(120000);
   await login(page, other);
+  // Имя преподавателя в профиле аккаунта не редактируется: только публичный профиль.
+  await page.goto("/account");
+  await expect(page.locator('[name="displayName"]')).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "публичном профиле" }),
+  ).toHaveAttribute("href", "/teacher#public-profile");
   for (const input of ["77000000095", "87000000095", "+7 (700) 000-00-95"]) {
     await page.goto("/account");
     const field = page.getByLabel("Контактный телефон / WhatsApp");

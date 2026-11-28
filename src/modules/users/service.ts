@@ -6,24 +6,18 @@ import { DomainError } from "@/modules/auth/errors";
 export async function updateProfile(headers: Headers, input: unknown) {
   const user = await requireUser(headers);
   const data = profileSchema.parse(input);
-  if (user.role !== "TEACHER" && data.displayName !== undefined)
-    throw new DomainError(400, "Публичное имя доступно только преподавателям.");
+  // Публичное имя преподавателя меняется только через публичный профиль с
+  // проверкой администратором; одобренное имя становится именем аккаунта.
+  if (data.displayName !== undefined)
+    throw new DomainError(
+      400,
+      "Публичное имя меняется в публичном профиле и проходит проверку.",
+    );
   await db.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: user.id },
-      data: {
-        phone: data.phone || null,
-        city: data.city || null,
-        ...(user.role === "TEACHER" && data.displayName
-          ? { name: data.displayName }
-          : {}),
-      },
+      data: { phone: data.phone || null, city: data.city || null },
     });
-    if (user.role === "TEACHER" && data.displayName)
-      await tx.teacherProfile.update({
-        where: { userId: user.id },
-        data: { displayName: data.displayName },
-      });
     await tx.auditEvent.create({
       data: { actorId: user.id, targetId: user.id, action: "PROFILE_UPDATED" },
     });

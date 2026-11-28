@@ -157,10 +157,16 @@ export async function adminCommand(headers: Headers, input: unknown) {
               data: {
                 version: { increment: 1 },
                 ...(c.decision === "approve"
-                  ? { publishedRevisionId: r.id }
+                  ? { publishedRevisionId: r.id, displayName: r.displayName }
                   : {}),
               },
             });
+            // Одобренное публичное имя — имя аккаунта: меню, заявки, панель.
+            if (c.decision === "approve")
+              await tx.user.update({
+                where: { id: p.userId },
+                data: { name: r.displayName },
+              });
           }
           targetId = c.revisionId;
         } else if (c.action === "user-status") {
