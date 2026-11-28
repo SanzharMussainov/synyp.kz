@@ -1,7 +1,9 @@
 import { PublicReviews } from "@/components/reviews/public";
 import { TeacherBadge } from "@/components/reviews/badge";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { currentUser } from "@/modules/auth/service";
 import { cache } from "react";
 import { Marketplace, Breadcrumbs } from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
@@ -27,8 +29,13 @@ export async function generateMetadata({ params }: Props) {
   );
 }
 export default async function Group({ params }: Props) {
-  const g = await load((await params).slug);
+  const [g, user] = await Promise.all([
+    load((await params).slug),
+    currentUser(await headers()),
+  ]);
   if (!g) notFound();
+  const canApply =
+    !g.isDemo && g.availableSeats > 0 && (!user || user.role === "PARENT");
   const style = subjectStyle(
     `${g.subjectName} ${g.categoryName}`,
     g.subjectSlug,
@@ -116,7 +123,7 @@ export default async function Group({ params }: Props) {
           >
             Свободно мест: {g.availableSeats} из {g.capacity}
           </p>
-          {!g.isDemo && g.availableSeats > 0 && (
+          {canApply && (
             <Button asChild size="lg" className="mt-5 w-full">
               <Link href={`/parent/apply/${g.slug}`}>Подать заявку</Link>
             </Button>
@@ -134,14 +141,24 @@ export default async function Group({ params }: Props) {
             </p>
             <p className="mt-2">
               Место выделяется после одобрения преподавателем. Контакты доступны
-              только участникам. Для отправки нужен аккаунт родителя.
+              только участникам.
+              {user?.role === "PARENT"
+                ? ""
+                : " Заявку отправляет аккаунт родителя."}
             </p>
-            <Link
-              href="/login"
-              className="mt-3 inline-block text-primary-ink underline"
-            >
-              Войти в аккаунт
-            </Link>
+            {!user && (
+              <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/groups/${g.slug}`)}`}
+                  className="text-primary-ink underline"
+                >
+                  Войти
+                </Link>
+                <Link href="/register" className="text-primary-ink underline">
+                  Создать аккаунт родителя
+                </Link>
+              </p>
+            )}
           </div>
         </aside>
       </div>

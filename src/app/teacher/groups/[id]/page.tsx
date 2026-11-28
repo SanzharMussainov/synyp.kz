@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { headers } from "next/headers";
 import { teachingPageUser } from "@/modules/teaching/page-user";
 import { notFound } from "next/navigation";
@@ -81,12 +82,16 @@ export default async function Page({
         </StatusNotice>
       )}
       {g.publishedRevisionId && (
-        <a
-          className="my-3 inline-block font-semibold text-primary-ink underline"
-          href="#group-editor"
-        >
-          Изменить группу
-        </a>
+        <p className="my-3 flex flex-wrap gap-x-5 gap-y-2 font-semibold text-primary-ink">
+          <a className="underline" href="#group-editor">
+            Изменить группу
+          </a>
+          {g.status === "PUBLISHED" && (
+            <Link className="underline" href={`/groups/${g.slug}`}>
+              Открыть в каталоге
+            </Link>
+          )}
+        </p>
       )}
       {!!r?.contactFlags.length && (
         <p className="rounded-xl bg-sun p-4 text-sm text-sun-ink">

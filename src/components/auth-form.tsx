@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { safeReturnPath } from "@/lib/return-path";
 
 type Mode =
   | "register"
@@ -63,7 +64,13 @@ export function AuthForm({
       const result = await response.json();
       setMessage(result.message);
       if (response.ok && mode === "login") {
-        router.push("/account");
+        router.push(
+          safeReturnPath(
+            new URLSearchParams(window.location.search).get("next"),
+          ) ||
+            result.cabinet ||
+            "/account",
+        );
         router.refresh();
       }
       if (response.ok && (mode === "verify-email" || mode === "reset-password"))

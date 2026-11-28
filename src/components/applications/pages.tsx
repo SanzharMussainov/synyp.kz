@@ -22,6 +22,16 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { financeData } from "@/modules/finance/service";
 import { money } from "@/modules/finance/calculation";
 type Role = "PARENT" | "TEACHER";
+// Зелёный значок — только для действующего участия: одобренная заявка
+// с отменённым участием показывается нейтральной.
+function applicationTone(
+  status: string,
+  enrollment?: string,
+): "pending" | "neutral" | "success" {
+  if (status === "PENDING") return "pending";
+  if (status !== "APPROVED") return "neutral";
+  return !enrollment || enrollment === "ACTIVE" ? "success" : "neutral";
+}
 export async function ApplicationsList({
   role,
   searchParams,
@@ -44,35 +54,35 @@ export async function ApplicationsList({
   if (page > 1 && !result.items.length) notFound();
   const path =
     role === "PARENT" ? "/parent/applications" : "/teacher/applications";
+  const listPath = role === "PARENT" ? "/parent" : "/teacher/applications";
   return (
     <main id="main">
       <h1 className="text-3xl font-bold">
-        {role === "PARENT" ? "Мои заявки и занятия" : "Заявки в мои группы"}
+        {role === "PARENT" ? "Мои заявки и занятия" : "Заявки и ученики"}
       </h1>
-      {role === "TEACHER" && (
-        <nav className="my-5 flex flex-wrap gap-3" aria-label="Разделы заявок">
-          {[
-            ["all", "Все заявки"],
-            ["new", "Новые заявки"],
-            ["students", "Ученики в группах"],
-          ].map(([value, label]) => (
-            <Link
-              aria-current={filter === value ? "page" : undefined}
-              className="rounded-full bg-card shadow-sm font-bold px-4 py-2 text-foreground hover:bg-muted"
-              href={`${path}?filter=${value}`}
-              key={value}
-            >
-              {label}
-            </Link>
-          ))}
+      <nav className="my-5 flex flex-wrap gap-2" aria-label="Разделы заявок">
+        {(role === "PARENT"
+          ? [
+              ["all", "Все заявки"],
+              ["new", "На рассмотрении"],
+              ["students", "Одобренные"],
+            ]
+          : [
+              ["all", "Все заявки"],
+              ["new", "Новые"],
+              ["students", "Ученики в группах"],
+            ]
+        ).map(([value, label]) => (
           <Link
-            className="rounded-xl border px-4 py-2 text-primary-ink"
-            href="/teacher/finance"
+            aria-current={filter === value ? "page" : undefined}
+            className="rounded-full bg-card px-4 py-2 text-sm font-bold text-foreground shadow-sm hover:bg-muted aria-[current=page]:bg-foreground aria-[current=page]:text-background"
+            href={value === "all" ? listPath : `${listPath}?filter=${value}`}
+            key={value}
           >
-            Мои платежи Synyp
+            {label}
           </Link>
-        </nav>
-      )}
+        ))}
+      </nav>
       <p className="my-5 text-muted-foreground">
         {role === "PARENT"
           ? "Здесь можно следить за решением, увидеть контакты после одобрения и запросить отмену участия."
@@ -91,15 +101,7 @@ export async function ApplicationsList({
               {a.relationship.parent.name} · Начало группы:{" "}
               {dateText(a.revision.startDate)}
             </p>
-            <StatusBadge
-              tone={
-                a.status === "APPROVED"
-                  ? "success"
-                  : a.status === "PENDING"
-                    ? "pending"
-                    : "neutral"
-              }
-            >
+            <StatusBadge tone={applicationTone(a.status, a.enrollment?.status)}>
               {applicationStatus[a.status]}
               {a.enrollment
                 ? ` · ${enrollmentStatus[a.enrollment.status]}`
@@ -150,12 +152,6 @@ export async function ApplicationsList({
                   )}
                   .
                 </p>
-                <Link
-                  className="text-primary-ink underline"
-                  href="/teacher/finance"
-                >
-                  Посмотреть занятия и общий счёт Synyp
-                </Link>
               </div>
             )}
             <Link
@@ -168,20 +164,30 @@ export async function ApplicationsList({
         ))}
       </div>
       {!result.total && (
-        <p className="rounded-xl border border-dashed p-8">Пока нет заявок.</p>
+        <div className="rounded-xl border border-dashed p-8">
+          <p>
+            {filter === "all"
+              ? "Пока нет заявок."
+              : "В этом разделе пока ничего нет."}
+          </p>
+          {role === "PARENT" && filter === "all" && (
+            <Link
+              className="mt-3 inline-block font-semibold text-primary-ink underline"
+              href="/groups"
+            >
+              Найти занятия в каталоге
+            </Link>
+          )}
+        </div>
       )}
       <nav aria-label="Страницы заявок" className="mt-6 flex gap-5">
         {page > 1 && (
-          <Link
-            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?filter=${filter}&page=${page - 1}`}
-          >
+          <Link href={`${listPath}?filter=${filter}&page=${page - 1}`}>
             ← Назад
           </Link>
         )}
         {page * 20 < result.total && (
-          <Link
-            href={`${role === "PARENT" ? "/parent" : "/teacher/applications"}?filter=${filter}&page=${page + 1}`}
-          >
+          <Link href={`${listPath}?filter=${filter}&page=${page + 1}`}>
             Далее →
           </Link>
         )}
@@ -204,15 +210,7 @@ export async function ApplicationPage({
   return (
     <main id="main">
       <h1 className="text-3xl font-bold">{a.revision.title}</h1>
-      <StatusBadge
-        tone={
-          a.status === "APPROVED"
-            ? "success"
-            : a.status === "PENDING"
-              ? "pending"
-              : "neutral"
-        }
-      >
+      <StatusBadge tone={applicationTone(a.status, a.enrollment?.status)}>
         {applicationStatus[a.status]}
         {a.enrollment ? ` · ${enrollmentStatus[a.enrollment.status]}` : ""}
       </StatusBadge>

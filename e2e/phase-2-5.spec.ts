@@ -35,8 +35,10 @@ async function login(page: Page, email: string, fresh = false) {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  // После входа — кабинет роли; администратор сначала подтверждает второй фактор.
+  await expect(page).toHaveURL(/\/(parent|teacher|account\/mfa)$/);
   sessions.set(email, await page.context().cookies());
+  await page.goto("/account");
 }
 async function register(page: Page, email: string, role: "PARENT" | "TEACHER") {
   await page.goto("/register");
@@ -164,6 +166,37 @@ test("A03 anonymous protection and cross-role pages/API", async ({ page }) => {
   await login(page, teacher);
   expect((await page.goto("/parent"))?.status()).toBe(403);
   expect((await page.goto("/admin"))?.status()).toBe(403);
+});
+test("A05 login returns to the requested page", async ({ page }) => {
+  // Отдельный аккаунт: вход ограничен пятью попытками за 15 минут на email,
+  // а аккаунты основного сценария входят много раз.
+  const email = "return-path-teacher@example.test";
+  await register(page, email, "TEACHER");
+  await verifyEmail(page, email);
+  await page.goto("/teacher/applications?filter=new");
+  await expect(page).toHaveURL(
+    /\/login\?next=%2Fteacher%2Fapplications%3Ffilter%3Dnew$/,
+  );
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/teacher\/applications\?filter=new$/);
+  await expect(
+    page.getByRole("link", { name: "Новые", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Кабинет преподавателя" })
+      .getByRole("link", { name: "Заявки и ученики" }),
+  ).toHaveAttribute("aria-current", "page");
+  // Адрес возврата на другой сайт игнорируется.
+  await page.context().clearCookies();
+  await page.goto("/login?next=//example.test/");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/teacher");
+  await page.context().clearCookies();
 });
 test("A04 profile and session survive actual Next.js restart", async ({
   page,
@@ -1377,7 +1410,7 @@ test("FIN02 пересмотр первой недели после выпуск
     await p.getByLabel("Email", { exact: true }).fill(adminEmail);
     await p.getByLabel("Пароль", { exact: true }).fill(password);
     await p.getByRole("button", { name: "Войти", exact: true }).click();
-    await expect(p).toHaveURL(/\/account$/);
+    await expect(p).toHaveURL(/\/account\/mfa$/);
     await p.goto(adminPath);
     await expect(p).toHaveURL(/account\/mfa/);
     const r = await p.request.post("/api/finance", {
@@ -1720,7 +1753,7 @@ test("UX01 role-aware SSR header, keyboard menus, mobile navigation and logout",
     }
     for (const width of [360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      if (width < 1280) await header.getByLabel("Открыть главное меню").click();
+      if (width < 768) await header.getByLabel("Открыть главное меню").click();
       await expect(
         header.getByRole("link", { name: cabinet!, exact: true }),
       ).toBeVisible();
@@ -1728,7 +1761,7 @@ test("UX01 role-aware SSR header, keyboard menus, mobile navigation and logout",
         await expect(
           header.getByRole("link", { name: "Кабинет администратора" }),
         ).toHaveCount(0);
-      if (width < 1280) await page.keyboard.press("Escape");
+      if (width < 768) await page.keyboard.press("Escape");
       const trigger = header.getByRole("button", { name: "Меню аккаунта" });
       await trigger.focus();
       await page.keyboard.press("ArrowDown");
@@ -1806,7 +1839,7 @@ test("UX02 Cyrillic and Kazakh names and Unicode passwords through browser and M
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel(/^Пароль/).fill(unicodePassword);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
-    await expect(page).toHaveURL(/\/account$/);
+    await expect(page).toHaveURL(/\/(parent|teacher)$/);
     await page
       .locator("header")
       .getByRole("button", { name: "Меню аккаунта" })

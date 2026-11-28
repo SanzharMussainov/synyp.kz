@@ -3,6 +3,8 @@ import { forbidden } from "next/navigation";
 import { pageUser } from "@/modules/auth/page-user";
 import type { Metadata } from "next";
 import { TeachingNotifications } from "@/components/teaching/notifications";
+import { CabinetNav } from "@/components/navigation/cabinet-nav";
+import { cabinetTabs } from "@/components/navigation/links";
 export const metadata: Metadata = {
   title: "Кабинет преподавателя",
   robots: { index: false, follow: false },
@@ -16,15 +18,7 @@ export default async function Layout({
   if (user.role !== "TEACHER") forbidden();
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
-      <nav className="cabinet-nav" aria-label="Кабинет преподавателя">
-        <Link href="/teacher">Мои группы</Link>
-        <Link href="/teacher/applications">Заявки и участники</Link>
-        <Link href="/teacher/finance">Мои платежи Synyp</Link>
-        <Link href="/teacher/groups/new">Создать группу</Link>
-        <Link href="/teacher/reviews">Отзывы и фотографии</Link>
-        <Link href="/account">Личные данные</Link>
-        <Link href="/groups">Публичный каталог</Link>
-      </nav>
+      <CabinetNav label="Кабинет преподавателя" tabs={cabinetTabs.TEACHER} />
       {!user.phone && (
         <aside
           aria-label="Контактный телефон"

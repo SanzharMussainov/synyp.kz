@@ -90,7 +90,13 @@ export async function handleAuth(request: Request, action: string) {
           "Не удалось войти. Проверьте email, пароль и подтверждение почты.",
         );
       }
-      const result = json({ message: "Вход выполнен." });
+      // Куда перейти после входа, если страница входа не получила адрес возврата.
+      const cabinet = {
+        PARENT: "/parent",
+        TEACHER: "/teacher",
+        ADMIN: "/admin",
+      }[user.role];
+      const result = json({ message: "Вход выполнен.", cabinet });
       for (const cookie of response.headers.getSetCookie())
         result.headers.append("set-cookie", cookie);
       return result;

@@ -29,6 +29,12 @@ export function proxy(request: NextRequest) {
   );
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy);
+  // Путь страницы для возврата после входа (pageUser). Заголовок задаёт только
+  // proxy: присланное клиентом значение перезаписывается.
+  headers.set(
+    "x-synyp-path",
+    request.nextUrl.pathname + request.nextUrl.search,
+  );
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
   return response;

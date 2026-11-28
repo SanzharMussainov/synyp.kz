@@ -29,7 +29,7 @@ export function MobileNavigation({
     };
   }, []);
   return (
-    <details className="xl:hidden" ref={root}>
+    <details className="md:hidden" ref={root}>
       <summary
         aria-label="Открыть главное меню"
         className="list-none cursor-pointer rounded-full bg-card p-2.5 shadow-soft focus-visible:outline-primary [&::-webkit-details-marker]:hidden"

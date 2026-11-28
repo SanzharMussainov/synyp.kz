@@ -634,7 +634,7 @@ export function GroupActions({
           }}
         >
           <label className="text-sm">
-            Внешние занятые места (только число)
+            Места, занятые учениками не через Synyp
             <input
               name="seats"
               type="number"

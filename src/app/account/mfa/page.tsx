@@ -8,7 +8,7 @@ export const metadata = {
 export default async function Page() {
   if ((await pageUser()).role !== "ADMIN") forbidden();
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-6">
+    <main id="main" className="mx-auto max-w-lg space-y-4 p-6">
       <h1 className="text-2xl font-bold">Подтверждение администратора</h1>
       <MfaForm />
     </main>

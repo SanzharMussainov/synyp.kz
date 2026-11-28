@@ -34,6 +34,7 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
           <Link href="/for-teachers">Преподавателям</Link>
           <Link href="/help">Помощь</Link>
           <Link href="/privacy">Конфиденциальность</Link>
+          <Link href="/terms">Условия</Link>
         </nav>
       </footer>
     </div>

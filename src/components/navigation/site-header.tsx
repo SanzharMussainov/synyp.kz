@@ -38,7 +38,7 @@ export async function SiteHeader() {
         </Link>
         <nav
           aria-label="Главное меню"
-          className="hidden items-center gap-1 rounded-full bg-card p-1.5 text-sm font-bold shadow-soft xl:flex"
+          className="hidden items-center gap-1 rounded-full bg-card p-1.5 text-sm font-bold shadow-soft md:flex"
         >
           {links.map(([href, label], index) => (
             <Link

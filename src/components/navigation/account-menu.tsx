@@ -110,8 +110,7 @@ export function AccountMenu({
           </p>
           {[
             [cabinetPath[role], "Мой кабинет"],
-            ["/account", "Профиль"],
-            ["/account", "Настройки аккаунта"],
+            ["/account", "Профиль и настройки"],
           ].map(([href, label]) => (
             <Link
               key={label}
