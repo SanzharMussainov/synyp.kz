@@ -1,5 +1,14 @@
 # Текущее состояние Synyp
 
+28 ноября 2026 года, вечер (Claude Code). `claude/site-audit-ux` слита в `main` fast-forward до `0549453` (push — владелец). Ветка `claude/owner-decisions` от `main` — решения владельца:
+
+- «Размещение бесплатно» подтверждено и записано в `BUSINESS_RULES.md` (абзац перед правилом 11); `/for-teachers` уже совпадает.
+- `/terms` — новый черновик по `BUSINESS_RULES.md` (8 разделов: площадка, аккаунт, родителям, преподавателям, отзывы, запреты, данные, изменения). Помечен как проект для юридической проверки: нет реквизитов оператора и раздела о применимом праве; `noindex`. `/privacy` остаётся старым тестовым черновиком — не менялась.
+- Имя преподавателя меняется только в публичном профиле: в `/account` оно показано без редактирования со ссылкой на `/teacher#public-profile`, API профиля отклоняет `displayName`; одобрение редакции профиля копирует одобренное имя в `TeacherProfile.displayName` и `User.name`.
+- `npm audit`: `effect` 3.22.5 через `overrides` внутри `@prisma/config` (Prisma 7.10.1 — последняя 7.x — закрепляет 3.20.0). `npm audit --omit=dev`: 0 уязвимостей. В инструментах разработки остаются 7 moderate (`minimatch` в `typescript-eslint`), в сборку сайта не входят.
+- `SUPPORT_EMAIL` задан владельцем (временный адрес) только в `.env.local`, который git игнорирует; значение в репозиторий не вносится. Локальный релиз читает его из `.env.local`. Для production — добавить в закрытый файл окружения сервера (`APP_ENV_FILE`).
+- Проверки у владельца на Windows (запускал Claude Code в этой сессии): typecheck, lint, prettier, build — PASS; `test:all` на `3c03d05`: Vitest 278 PASS, 1 FAIL, 10 SKIP — `WEEK-CONSOLIDATED` по таймауту 30 с (прогон 26 мин против 13 обычно), отдельно — PASS за 9,5 с; E2E отдельно на той же сборке — 48/48 PASS. Браузер на `synyp_test`: `/terms` при 375 px без горизонтальной прокрутки, `/help` показывает адрес из `SUPPORT_EMAIL`.
+
 28 ноября 2026 года (Claude Code). Ветка `claude/site-audit-ux` от `main` (`ce107fa`): проверка работоспособности и удобства.
 
 - `next build` на 16.4.3 останавливался с `SecurityFatalError`: `npm audit` — 7 опубликованных уязвимостей `next` 16.0.0–16.4.4. Обновлено до 16.4.6 (`next`, `eslint-config-next`), коммит `66746d5`; `test:all` на Windows после обновления: Vitest 275 PASS, 10 SKIP; E2E 47/47 PASS. Остаётся `npm audit`: `effect` (через `prisma`/`@prisma/config`, high) — исправление требует понижения Prisma до 6, не делалось.
