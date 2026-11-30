@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { reasonText } from "@/modules/applications/presentation";
@@ -92,6 +93,150 @@ export function ApplicationForm({
         email и телефон, если он указан в профиле. Мне откроются его контакты.
         Доступ сохраняется во время участия, включая ожидание отмены, и
         закрывается после завершения.
+      </label>
+      <Button type="submit" disabled={busy}>
+        {busy ? "Отправляем…" : "Отправить заявку"}
+      </Button>
+      <p role="status" className="text-sm">
+        {message}
+      </p>
+    </form>
+  );
+}
+/** Application without an account: name and WhatsApp; status is not tracked. */
+export function GuestApplicationForm({
+  groupId,
+  revisionId,
+  levels,
+}: {
+  groupId: string;
+  revisionId: string;
+  levels: { id: string; name: string }[];
+}) {
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(""),
+    [sent, setSent] = useState(false);
+  const requestId = useRef<string | null>(null);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    requestId.current ??= crypto.randomUUID();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setMessage("");
+    try {
+      const res = await fetch("/api/guest-applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          groupId,
+          revisionId,
+          requestId: requestId.current,
+          educationLevelId: f.get("level") || "",
+          name: String(f.get("name") ?? ""),
+          phone: String(f.get("phone") ?? ""),
+          consent: f.get("consent") === "on",
+          website: String(f.get("hp_extra") ?? ""),
+        }),
+      });
+      const result = await res.json();
+      setMessage(result.message);
+      if (res.ok) setSent(true);
+    } catch {
+      setMessage(
+        "Не удалось связаться с сервером. Повторите: одинаковый запрос не создаст вторую заявку.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (sent)
+    return (
+      <div
+        role="status"
+        className="mt-6 rounded-2xl bg-mint p-6 text-mint-ink shadow-soft"
+      >
+        <p className="text-lg font-bold">{message}</p>
+        <p className="mt-3 text-sm">
+          Статус этой заявки на сайте не виден. Чтобы следить за заявками,
+          зарегистрируйтесь — следующие заявки будут в вашем кабинете.
+        </p>
+      </div>
+    );
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-6 space-y-5 rounded-2xl bg-card p-6 shadow-soft"
+    >
+      <label className="block text-sm">
+        Ваше имя
+        <input
+          name="name"
+          required
+          minLength={2}
+          maxLength={60}
+          autoComplete="given-name"
+          className={field}
+        />
+      </label>
+      <label className="block text-sm">
+        Телефон с WhatsApp
+        <input
+          name="phone"
+          type="tel"
+          required
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="+7 7XX XXX XX XX"
+          className={field}
+        />
+      </label>
+      <label className="block text-sm">
+        Класс или уровень ребёнка (необязательно)
+        <select name="level" className={field}>
+          <option value="">Не указывать</option>
+          {levels.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {/* Ловушка для ботов: человек это поле не видит. */}
+      <div aria-hidden className="hidden">
+        <label>
+          Сайт
+          <input name="hp_extra" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Одна заявка — одно место. Имя, возраст и другие данные ребёнка не нужны.
+        Место выделяется, когда преподаватель одобрит заявку.
+      </p>
+      <label className="flex items-start gap-3 text-sm leading-relaxed">
+        <input
+          name="consent"
+          type="checkbox"
+          required
+          className="mt-1 size-5 shrink-0 accent-primary"
+        />
+        <span>
+          Я согласен: преподаватель видит моё имя сразу, а телефон — только если
+          одобрит заявку, чтобы написать мне в WhatsApp. Я принимаю{" "}
+          <Link
+            href="/terms"
+            className="font-semibold text-primary-ink underline"
+          >
+            условия
+          </Link>
+          ; данные обрабатываются по{" "}
+          <Link
+            href="/privacy"
+            className="font-semibold text-primary-ink underline"
+          >
+            политике приватности
+          </Link>
+          .
+        </span>
       </label>
       <Button type="submit" disabled={busy}>
         {busy ? "Отправляем…" : "Отправить заявку"}

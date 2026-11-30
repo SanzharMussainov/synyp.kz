@@ -280,9 +280,16 @@ export default async function Page({
               <h3>
                 {u.name} · {u.role}
               </h3>
-              <p>{u.email}</p>
               <p>
-                Email {u.emailVerified ? "подтверждён" : "не подтверждён"} ·{" "}
+                {u.guest
+                  ? `Заявка без регистрации · телефон ${u.phone ?? "удалён"}`
+                  : u.email}
+              </p>
+              <p>
+                {u.guest
+                  ? "Гость: входа нет"
+                  : `Email ${u.emailVerified ? "подтверждён" : "не подтверждён"}`}{" "}
+                ·{" "}
                 <StatusBadge tone={u.suspended ? "danger" : "success"}>
                   {u.suspended ? "Заблокирован" : "Активен"}
                 </StatusBadge>

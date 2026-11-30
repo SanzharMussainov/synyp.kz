@@ -23,6 +23,6 @@ export async function limit(
   if ((rows[0]?.count ?? max + 1) > max)
     throw new DomainError(
       429,
-      "Слишком много запросов. Повторите через 15 минут.",
+      `Слишком много запросов. Повторите через ${seconds >= 3600 ? `${Math.round(seconds / 3600)} ч` : `${Math.round(seconds / 60)} минут`}.`,
     );
 }

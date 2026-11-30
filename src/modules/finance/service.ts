@@ -645,7 +645,7 @@ export async function financeData(headers: Headers, teacherId?: string) {
           (c.reversal?.amountTiyn || 0n),
         0n,
       );
-      const enrollments = await tx.enrollment.findMany({
+      const enrolled = await tx.enrollment.findMany({
         where: {
           relationship: { group: { teacherId: id } },
           application: { status: "APPROVED" },
@@ -654,11 +654,30 @@ export async function financeData(headers: Headers, teacherId?: string) {
           id: true,
           relationshipId: true,
           startedAt: true,
-          relationship: { select: { parent: { select: { name: true } } } },
-          application: { select: { revision: { select: { title: true } } } },
+          relationship: {
+            select: { parent: { select: { name: true, guest: true } } },
+          },
+          application: {
+            select: { guestName: true, revision: { select: { title: true } } },
+          },
         },
         orderBy: { startedAt: "desc" },
       });
+      // A guest parent (no account) is shown by the name typed in its application;
+      // the guest user itself carries only a placeholder name.
+      const enrollments = enrolled.map(
+        ({ relationship, application, ...e }) => ({
+          ...e,
+          relationship: {
+            parent: {
+              name: relationship.parent.guest
+                ? application?.guestName || relationship.parent.name
+                : relationship.parent.name,
+            },
+          },
+          application: application ? { revision: application.revision } : null,
+        }),
+      );
       return {
         kind: "finance" as const,
         owner,

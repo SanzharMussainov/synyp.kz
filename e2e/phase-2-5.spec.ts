@@ -2109,3 +2109,70 @@ test("SEC01 Content Security Policy: a fresh nonce on every page, scripts carry 
   expect(nonces.size).toBe(6);
   expect(violations).toEqual([]);
 });
+
+test("GUEST01 заявка без регистрации: две кнопки, подсказка о статусе, форма с телефона", async ({
+  page,
+}) => {
+  // Демо-группы закрыты для заявок: на время теста группа и профиль становятся обычными.
+  const g = await db.group.findUniqueOrThrow({
+    where: { slug: "demo-lesson-3" },
+  });
+  await db.group.update({ where: { id: g.id }, data: { isDemo: false } });
+  await db.teacherProfile.update({
+    where: { userId: g.teacherId },
+    data: { isDemo: false },
+  });
+  try {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/groups/demo-lesson-3");
+    const guest = page.getByRole("link", {
+      name: "Оставить заявку без регистрации",
+    });
+    await expect(guest).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Войти и подать заявку" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Хотите следить за статусом заявки — зарегистрируйтесь."),
+    ).toBeVisible();
+    await guest.click();
+    await expect(page).toHaveURL(/\/groups\/demo-lesson-3\/apply$/);
+    await expect(
+      page.getByText("Хотите следить за статусом заявки?"),
+    ).toBeVisible();
+    await page.getByLabel("Ваше имя").fill("Айгерим 1");
+    await page.getByLabel("Телефон с WhatsApp").fill("8 701 000 00 97");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Отправить заявку" }).click();
+    await expect(page.getByText(/только буквы/)).toBeVisible();
+    await page.getByLabel("Ваше имя").fill("Айгерим");
+    await page.getByRole("button", { name: "Отправить заявку" }).click();
+    await expect(page.getByText(/^Заявка отправлена/)).toBeVisible();
+    await expect(
+      page.getByText(/Статус этой заявки на сайте не виден/),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    const parent = await db.user.findFirstOrThrow({
+      where: { guest: true, phone: "+77010000097" },
+    });
+    expect(
+      await db.application.count({
+        where: {
+          status: "PENDING",
+          guestName: "Айгерим",
+          relationship: { parentId: parent.id, groupId: g.id },
+        },
+      }),
+    ).toBe(1);
+  } finally {
+    await db.group.update({ where: { id: g.id }, data: { isDemo: true } });
+    await db.teacherProfile.update({
+      where: { userId: g.teacherId },
+      data: { isDemo: true },
+    });
+  }
+});

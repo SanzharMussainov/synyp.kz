@@ -12,6 +12,7 @@ import {
   reasonText,
 } from "@/modules/applications/presentation";
 import { DomainError } from "@/modules/auth/errors";
+import { formatPhone } from "@/modules/auth/phone";
 import {
   priceText,
   scheduleText,
@@ -98,8 +99,9 @@ export async function ApplicationsList({
               <Link href={`${path}/${a.id}`}>{a.revision.title}</Link>
             </h2>
             <p className="mt-2 text-sm">
-              {a.relationship.parent.name} · Начало группы:{" "}
-              {dateText(a.revision.startDate)}
+              {a.relationship.parent.name}
+              {a.relationship.parent.guest ? " (без регистрации)" : ""} · Начало
+              группы: {dateText(a.revision.startDate)}
             </p>
             <StatusBadge tone={applicationTone(a.status, a.enrollment?.status)}>
               {applicationStatus[a.status]}
@@ -227,6 +229,19 @@ export async function ApplicationPage({
         Заявка от {dateText(a.createdAt)} · Уровень:{" "}
         {a.educationLevel?.name || "не указан"}
       </p>
+      {a.parentName && (
+        <p className="mt-2 text-sm">
+          Родитель: {a.parentName}
+          {a.guest ? " · без регистрации" : ""}
+        </p>
+      )}
+      {a.guest && role === "TEACHER" && (
+        <p className="mt-4 rounded-2xl bg-sun px-5 py-4 text-sm text-sun-ink">
+          Родитель оставил заявку без регистрации и не видит её статус на сайте.
+          Телефон с WhatsApp откроется, когда вы одобрите заявку: напишите
+          родителю сами. При отказе родитель уведомления не получит.
+        </p>
+      )}
       <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
         <h2 className="text-xl font-semibold">Условия на момент заявки</h2>
         <p className="mt-3">
@@ -258,8 +273,23 @@ export async function ApplicationPage({
         </h2>
         {a.contact ? (
           <div className="mt-3 space-y-2 break-words">
-            <p>Email: {a.contact.email}</p>
-            <p>Телефон / WhatsApp: {a.contact.phone || "не указан"}</p>
+            {a.contact.email && <p>Email: {a.contact.email}</p>}
+            <p>
+              Телефон / WhatsApp:{" "}
+              {a.contact.phone ? formatPhone(a.contact.phone) : "не указан"}
+            </p>
+            {a.contact.phone && (
+              <p>
+                <a
+                  className="font-semibold text-primary-ink underline"
+                  href={`https://wa.me/${a.contact.phone.replace(/[^0-9]/g, "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Написать в WhatsApp
+                </a>
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Доступ только во время участия. Не передавайте контакты третьим
               лицам.

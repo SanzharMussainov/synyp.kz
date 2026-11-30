@@ -123,10 +123,26 @@ export default async function Group({ params }: Props) {
           >
             Свободно мест: {g.availableSeats} из {g.capacity}
           </p>
-          {canApply && (
+          {canApply && user && (
             <Button asChild size="lg" className="mt-5 w-full">
               <Link href={`/parent/apply/${g.slug}`}>Подать заявку</Link>
             </Button>
+          )}
+          {canApply && !user && (
+            <div className="mt-5 grid gap-3">
+              <Button asChild size="lg" className="w-full">
+                <Link href={`/groups/${g.slug}/apply`}>
+                  Оставить заявку без регистрации
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="w-full">
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/parent/apply/${g.slug}`)}`}
+                >
+                  Войти и подать заявку
+                </Link>
+              </Button>
+            </div>
           )}
           <div
             id="application-info"
@@ -142,22 +158,24 @@ export default async function Group({ params }: Props) {
             <p className="mt-2">
               Место выделяется после одобрения преподавателем. Контакты доступны
               только участникам.
-              {user?.role === "PARENT"
-                ? ""
-                : " Заявку отправляет аккаунт родителя."}
+              {user && user.role !== "PARENT"
+                ? " Заявку отправляет родитель."
+                : ""}
             </p>
             {!user && (
-              <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/groups/${g.slug}`)}`}
-                  className="text-primary-ink underline"
-                >
-                  Войти
-                </Link>
-                <Link href="/register" className="text-primary-ink underline">
-                  Создать аккаунт родителя
-                </Link>
-              </p>
+              <>
+                <p className="mt-2">
+                  Хотите следить за статусом заявки — зарегистрируйтесь. Без
+                  регистрации заявку тоже можно оставить, но вы не увидите,
+                  принял ли её преподаватель: если одобрит, он напишет вам в
+                  WhatsApp.
+                </p>
+                <p className="mt-3">
+                  <Link href="/register" className="text-primary-ink underline">
+                    Создать аккаунт родителя
+                  </Link>
+                </p>
+              </>
             )}
           </div>
         </aside>

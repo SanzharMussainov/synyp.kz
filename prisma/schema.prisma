@@ -44,6 +44,8 @@ model User {
   phone                  String?
   city                   String?
   suspended              Boolean                   @default(false)
+  // Родитель без аккаунта (заявка по имени и телефону): не входит, email не подтверждён.
+  guest                  Boolean                   @default(false)
   createdAt              DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                  @updatedAt @db.Timestamptz(3)
   sessions               Session[]
@@ -446,6 +448,8 @@ model Application {
   version                  Int                     @default(0)
   contactSharingAcceptedAt DateTime                @default(now()) @db.Timestamptz(3)
   contactSharingVersion    String
+  // Имя, указанное в заявке без регистрации; у зарегистрированных — null.
+  guestName                String?                 @db.VarChar(60)
   createdAt                DateTime                @default(now()) @db.Timestamptz(3)
   decidedAt                DateTime?               @db.Timestamptz(3)
   decisionReason           ParticipationReason?

@@ -1,4 +1,5 @@
 import { seedTaxonomies } from "./taxonomy-seed";
+import { normalizePhone } from "@/modules/auth/phone";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -395,6 +396,10 @@ export async function adminData(
               OR: [
                 { name: { contains: term, mode: "insensitive" } },
                 { email: { contains: term, mode: "insensitive" } },
+                // Поиск гостя (заявка без регистрации) по телефону.
+                ...(normalizePhone(term)
+                  ? [{ phone: normalizePhone(term)! }]
+                  : []),
                 { id: term },
               ],
             }
@@ -406,6 +411,8 @@ export async function adminData(
           role: true,
           suspended: true,
           emailVerified: true,
+          guest: true,
+          phone: true,
           updatedAt: true,
         },
         orderBy: { createdAt: "desc" },
