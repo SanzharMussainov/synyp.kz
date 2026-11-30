@@ -229,6 +229,8 @@ model Group {
 enum CommissionTariff {
   LEGACY_THREE_MONTH_PERCENT
   ONE_WEEK_LESSON_VALUE
+  // Акция запуска: связи до окончания акции без комиссии (миграция 26).
+  LAUNCH_FREE
 }
 
 model ParentGroupRelationship {

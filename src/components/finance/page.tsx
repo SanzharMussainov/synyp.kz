@@ -84,6 +84,13 @@ export async function FinancePage({
       d.terms.find((t) => t.id === e.relationshipId)?.tariff ===
       "LEGACY_THREE_MONTH_PERCENT",
   );
+  // Акция запуска (миграция 26): связи без комиссии, по одной строке на связь.
+  const launch = d.enrollments.filter(
+    (e, i, all) =>
+      d.terms.find((t) => t.id === e.relationshipId)?.tariff ===
+        "LAUNCH_FREE" &&
+      all.findIndex((x) => x.relationshipId === e.relationshipId) === i,
+  );
   return (
     <main id="main" className="space-y-8">
       <h1 className="text-3xl font-bold">
@@ -116,6 +123,29 @@ export async function FinancePage({
           <p className="text-xs">Включая ещё не проверенные операции.</p>
         </div>
       </section>
+      {launch.length > 0 && (
+        <section
+          aria-labelledby="launch-free"
+          className="rounded-2xl bg-mint p-5 text-mint-ink"
+        >
+          <h2 id="launch-free" className="text-xl font-semibold">
+            Без комиссии: акция запуска
+          </h2>
+          <p className="mt-2">
+            Эти ученики впервые подали заявку во время акции запуска. Комиссии
+            Synyp за них нет — ни сейчас, ни потом. Отмечать их занятия и оплаты
+            не нужно.
+          </p>
+          <ul className="mt-3 list-disc pl-6">
+            {launch.map((e) => (
+              <li key={e.relationshipId}>
+                {e.relationship.parent.name || "Родитель"} ·{" "}
+                {e.application?.revision.title || "Группа"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <h2 className="text-2xl font-semibold">Первая комиссионная неделя</h2>
         <p>

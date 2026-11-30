@@ -830,6 +830,46 @@ const weeklyPayload = (
   status,
 });
 
+it("LAUNCH-05 ведомость: ученик акции запуска без строки, обычный ученик — со своей строкой", async () => {
+  // Акция включается только для заявки первого ученика (миграция 26).
+  await db.$executeRaw`UPDATE synyp_admin.commission_promotion SET ends_at = '2999-01-01T00:00:00Z'`;
+  let free = "";
+  try {
+    const g = await db.group.findUniqueOrThrow({
+      where: { slug: "demo-lesson-1" },
+    });
+    await db.group.update({
+      where: { id: g.id },
+      data: { capacity: 10, externallyOccupiedSeats: 0 },
+    });
+    groupId = g.id;
+    revisionId = g.publishedRevisionId!;
+    await enroll();
+    free = (
+      await db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } })
+    ).relationshipId;
+  } finally {
+    await db.$executeRaw`UPDATE synyp_admin.commission_promotion SET ends_at = '2000-01-01T00:00:00Z'`;
+  }
+  expect(
+    (
+      await db.parentGroupRelationship.findUniqueOrThrow({
+        where: { id: free },
+      })
+    ).tariff,
+  ).toBe("LAUNCH_FREE");
+  const en = await weeklyEnrollment();
+  for (let day = 10; day < 13; day++)
+    await review((await cmd(teacher, weeklyPayload(en, day))).id);
+  await issue();
+  const lines = await db.financeLine.findMany({
+    select: { relationshipId: true, tariff: true, amountTiyn: true },
+  });
+  expect(lines).toHaveLength(1);
+  expect(lines[0]!.relationshipId).not.toBe(free);
+  expect(lines[0]!.tariff).toBe("ONE_WEEK_LESSON_VALUE");
+  expect(lines[0]!.amountTiyn).toBe(900000n);
+});
 it.each([1, 2, 3, 4])(
   "WEEK-COUNT %i: одобренные занятия образуют одну строку ведомости",
   async (n) => {

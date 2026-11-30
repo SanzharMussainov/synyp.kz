@@ -106,6 +106,12 @@ export async function setupRoles(env) {
         "utf8",
       ),
     );
+    // The synthetic test database runs without the launch promotion (migration 26), so
+    // that commission tests check the regular tariff; tests/launch-promotion.test.ts
+    // switches it on for its own cases.
+    await migrationClient.query(
+      "UPDATE synyp_admin.commission_promotion SET ends_at = '2000-01-01T00:00:00Z'",
+    );
   } finally {
     await migrationClient.end();
   }

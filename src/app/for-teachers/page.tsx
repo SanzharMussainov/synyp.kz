@@ -138,6 +138,11 @@ export default function ForTeachers() {
         <div>
           <h2 className="text-3xl font-black">Сколько это стоит</h2>
           <ul className="mt-5 space-y-3.5 text-[17px]">
+            <li className="rounded-2xl bg-mint px-4 py-3 text-mint-ink">
+              <strong>До 1 января 2027 года — без комиссии.</strong> За
+              учеников, которые впервые подали заявку в вашу группу до этой
+              даты, комиссии нет совсем, даже за их январские занятия.
+            </li>
             <li>
               <strong>Размещение бесплатно.</strong> Профиль и группы в каталоге
               не стоят ничего.
