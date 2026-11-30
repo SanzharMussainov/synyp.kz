@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Marketplace } from "@/components/catalog/marketplace";
 import { publicMetadata } from "@/modules/catalog/seo";
+import { POLICY_DATE, POLICY_VERSION } from "@/modules/auth/policy";
 
 export const dynamic = "force-dynamic";
 // Проект до юридической проверки: страница не индексируется.
@@ -107,7 +108,7 @@ export default function Terms() {
           Условия использования
         </h1>
         <p className="mt-4 text-muted-foreground">
-          Редакция от 28 ноября 2026 года.
+          Редакция от {POLICY_DATE}, версия {POLICY_VERSION}.
         </p>
         <p className="mt-4 rounded-2xl bg-sun px-5 py-4 text-sm text-sun-ink">
           Проект. До публичного запуска текст проверяет юрист: в нём пока нет

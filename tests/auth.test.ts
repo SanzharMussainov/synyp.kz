@@ -1,4 +1,5 @@
 import { enrollTestAdmin } from "./mfa-helper";
+import { POLICY_VERSION } from "../src/modules/auth/policy";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createDecipheriv, createHash } from "node:crypto";
 import { db } from "./fixture-db";
@@ -119,9 +120,7 @@ describe("Регистрация и согласия", () => {
     );
     expect(user.consents).toHaveLength(2);
     expect(
-      user.consents.every(
-        (record) => record.policyVersion === "2026-11-draft-1",
-      ),
+      user.consents.every((record) => record.policyVersion === POLICY_VERSION),
     ).toBe(true);
     const token = await latestToken();
     expect((await db.actionToken.findFirstOrThrow()).tokenHash).toBe(

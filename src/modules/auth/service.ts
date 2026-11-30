@@ -8,7 +8,8 @@ import { hashPassword } from "./password";
 import { registerSchema, resetSchema, tokenSchema } from "./validation";
 import { queueToken } from "@/modules/notifications/outbox";
 
-export const POLICY_VERSION = "2026-11-draft-1";
+import { POLICY_VERSION } from "./policy";
+export { POLICY_VERSION };
 export const genericMailMessage =
   "Если адрес подходит для этой операции, письмо будет отправлено. Проверьте почту.";
 const digest = (token: string) =>
