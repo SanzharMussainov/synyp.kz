@@ -12,6 +12,10 @@
 //  5. .env.finance-admin.local with the new role's credentials (git-ignored, this
 //     machine only), and the local release of this commit is activated if it is built.
 // Prints no secret and no personal data. The database container is left running.
+//
+// Later migrations of the already moved database (the same steps and checks, but no
+// password changes and .env.finance-admin.local is kept as it is):
+//   npm run db:migrate-main -- --after-verified-rehearsal --update
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -44,9 +48,14 @@ let stage = "preflight",
   backupId = "",
   exitCode = 1;
 try {
-  if (process.argv[2] !== "--after-verified-rehearsal")
+  const flags = process.argv.slice(2);
+  const update = flags[1] === "--update";
+  if (
+    flags[0] !== "--after-verified-rehearsal" ||
+    flags.length > (update ? 2 : 1)
+  )
     throw new Error(
-      "Запустите с --after-verified-rehearsal после npm run db:rehearse-main.",
+      "Запустите с --after-verified-rehearsal (для уже перенесённой базы — ещё и --update) после npm run db:rehearse-main.",
     );
   // ---- 1. Preflight: nothing is changed here.
   if (git("status", "--porcelain", "--untracked-files=no"))
@@ -126,10 +135,36 @@ try {
         `Неожиданное подключение ${role} в приватной конфигурации.`,
       );
   }
-  if (existsSync(".env.finance-admin.local"))
+  // First move: the trusted tool's role gets a new password and a new file.
+  // Update: both must already exist, and the existing password is kept.
+  let financeAdminPassword;
+  if (!update && existsSync(".env.finance-admin.local"))
     throw new Error(
-      ".env.finance-admin.local уже существует: перенос, видимо, уже выполнялся.",
+      ".env.finance-admin.local уже существует: перенос уже выполнялся. Для следующих миграций: npm run db:migrate-main -- --after-verified-rehearsal --update",
     );
+  if (update) {
+    if (
+      !existsSync(".env.finance-admin.local") ||
+      !existsSync(".docker-local/main-migration.json")
+    )
+      throw new Error(
+        "Режим --update только для уже перенесённой базы: нет .env.finance-admin.local или отчёта о первом переносе.",
+      );
+    const u = new URL(
+      parse(readFileSync(".env.finance-admin.local"))
+        .FINANCE_ADMIN_DATABASE_URL ?? "about:blank",
+    );
+    financeAdminPassword = decodeURIComponent(u.password);
+    if (
+      u.host !== "127.0.0.1:5433" ||
+      u.pathname !== "/toptap_dev" ||
+      u.username !== "synyp_finance_admin" ||
+      !/^[0-9a-f]{64}$/.test(financeAdminPassword)
+    )
+      throw new Error(
+        "Неожиданное подключение synyp_finance_admin в .env.finance-admin.local.",
+      );
+  }
   console.log(
     `Ревизия ${revision.slice(0, 12)}; репетиция ${rehearsal.at}; миграций в сборке ${required.length}.`,
   );
@@ -193,8 +228,9 @@ try {
   );
   exportCommittedPrisma(process.cwd(), exportDir);
   const pending = ".env.finance-admin.local.pending";
-  const { summary, financeAdminPassword } = await migrateExisting({
+  const result = await migrateExisting({
     sql,
+    financeAdminPassword,
     migratorUrl,
     runtimeUrl,
     financeAdminUrl: (p) =>
@@ -204,13 +240,16 @@ try {
   });
 
   // ---- 5. Credentials of the trusted tool, this machine only; activate the release.
+  const { summary } = result;
   stage = "finance admin credentials file";
-  writeFileSync(
-    pending,
-    `FINANCE_ADMIN_DATABASE_URL=postgresql://synyp_finance_admin:${financeAdminPassword}@127.0.0.1:5433/toptap_dev\n`,
-    { flag: "wx", mode: 0o600 },
-  );
-  renameSync(pending, ".env.finance-admin.local");
+  if (!update) {
+    writeFileSync(
+      pending,
+      `FINANCE_ADMIN_DATABASE_URL=postgresql://synyp_finance_admin:${result.financeAdminPassword}@127.0.0.1:5433/toptap_dev\n`,
+      { flag: "wx", mode: 0o600 },
+    );
+    renameSync(pending, ".env.finance-admin.local");
+  }
   const releases = path.join(process.env.LOCALAPPDATA, "Synyp", "releases");
   const release = path.join(releases, revision);
   const built =
@@ -218,13 +257,17 @@ try {
     existsSync(path.join(release, "RELEASE.json"));
   if (built) writeFileSync(path.join(releases, "current.txt"), revision + "\n");
   mkdirSync(".docker-local", { recursive: true });
+  // The report of the first move stays; every update gets its own report.
   writeFileSync(
-    ".docker-local/main-migration.json",
+    update
+      ? `.docker-local/main-migration-update-${Date.now()}.json`
+      : ".docker-local/main-migration.json",
     JSON.stringify(
       {
         at: new Date().toISOString(),
         revision,
         backupId,
+        update,
         releaseActivated: built,
         ...summary,
       },
@@ -233,10 +276,12 @@ try {
     ),
   );
   console.log(
-    `PASS: toptap_dev перенесена (${summary.migrationsBefore} → ${required.length} миграций), данные 43 таблиц не изменились.`,
+    `PASS: toptap_dev ${update ? "обновлена" : "перенесена"} (${summary.migrationsBefore} → ${required.length} миграций), данные ${summary.tables} таблиц не изменились.`,
   );
   console.log(
-    "Учётные данные доверенного инструмента записаны в .env.finance-admin.local (только эта машина).",
+    update
+      ? "Пароли не менялись, .env.finance-admin.local оставлен как есть."
+      : "Учётные данные доверенного инструмента записаны в .env.finance-admin.local (только эта машина).",
   );
   console.log(
     built

@@ -62,6 +62,8 @@ const sqlFile = (projectDir, name) =>
  * @param {(password: string) => string} o.financeAdminUrl
  * @param {string} o.prismaConfig path of the exported prisma.config.ts
  * @param {string} o.projectDir
+ * @param {string} [o.financeAdminPassword] existing password of synyp_finance_admin
+ *   (update of an already moved database); when absent a new one is set
  * @param {Record<string,string>} [o.prismaEnv]
  * @param {(line: string) => void} [o.log]
  */
@@ -175,10 +177,12 @@ export async function migrateExisting(o) {
     await migrator.end();
   }
 
-  // ---- The new role's password (hex only), returned once to the caller.
+  // ---- The new role's password (hex only), returned once to the caller. A later
+  // update of an already moved database keeps the existing password.
   summary.stage = "finance admin credentials";
-  const password = randomBytes(32).toString("hex");
-  await sql(`ALTER ROLE synyp_finance_admin PASSWORD '${password}'`);
+  const password = o.financeAdminPassword ?? randomBytes(32).toString("hex");
+  if (!o.financeAdminPassword)
+    await sql(`ALTER ROLE synyp_finance_admin PASSWORD '${password}'`);
 
   // ---- Verification.
   summary.stage = "verification";
