@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { forbidden } from "next/navigation";
+import { headers } from "next/headers";
 import { pageUser } from "@/modules/auth/page-user";
 import type { Metadata } from "next";
 import { TeachingNotifications } from "@/components/teaching/notifications";
@@ -16,10 +17,13 @@ export default async function Layout({
 }) {
   const user = await pageUser();
   if (user.role !== "TEACHER") forbidden();
+  // На главной кабинета телефон — первый из «Первых шагов»; здесь не повторяем.
+  const home =
+    (await headers()).get("x-synyp-path")?.split("?")[0] === "/teacher";
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
       <CabinetNav label="Кабинет преподавателя" tabs={cabinetTabs.TEACHER} />
-      {!user.phone && (
+      {!user.phone && !home && (
         <aside
           aria-label="Контактный телефон"
           className="mb-6 rounded-xl border border-sun-line bg-sun p-4 text-sm text-sun-ink"

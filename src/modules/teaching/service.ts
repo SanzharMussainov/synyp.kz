@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { levelOrder } from "@/modules/catalog/presentation";
 import { db } from "@/lib/db";
 import { type Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
@@ -452,7 +453,7 @@ export async function teachingOptions(headers: Headers) {
   ]);
   return {
     subjects,
-    levels,
+    levels: levelOrder(levels),
     exams,
     cities,
     components: components.map(({ component, ...link }) => ({

@@ -10,8 +10,12 @@ import { queueToken } from "@/modules/notifications/outbox";
 
 import { POLICY_VERSION } from "./policy";
 export { POLICY_VERSION };
+// Одинаковые ответы для существующего и нового адреса: по ним нельзя узнать,
+// зарегистрирован ли email.
 export const genericMailMessage =
-  "Если адрес подходит для этой операции, письмо будет отправлено. Проверьте почту.";
+  "Проверьте почту: если адрес подходит, мы отправили письмо со ссылкой. Письма нет через 5 минут — загляните в «Спам».";
+export const registerMailMessage =
+  "Почти готово: откройте письмо и нажмите ссылку для подтверждения, затем войдите. Письма нет через 5 минут — загляните в «Спам». Если этот email уже зарегистрирован, просто войдите.";
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
@@ -70,7 +74,7 @@ export async function register(input: unknown) {
     ))
       throw error;
   }
-  return genericMailMessage;
+  return registerMailMessage;
 }
 
 export async function requestToken(

@@ -1,4 +1,5 @@
 import { queueApplicationUpdate } from "@/modules/notifications/outbox";
+import { levelOrder } from "@/modules/catalog/presentation";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
@@ -612,6 +613,6 @@ export async function publicApplicationForm(slug: string) {
   });
   return {
     group: { ...group, title: publicText(group.title) },
-    levels: levels.map((l) => ({ ...l, name: publicText(l.name) })),
+    levels: levelOrder(levels.map((l) => ({ ...l, name: publicText(l.name) }))),
   };
 }

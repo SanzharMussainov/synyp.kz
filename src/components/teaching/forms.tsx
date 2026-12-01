@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { GroupInput } from "@/modules/teaching/validation";
 import { groupSchema, groupFieldErrors } from "@/modules/teaching/validation";
 import { useTeachingNotice } from "./notifications";
+import { timezoneCities } from "@/modules/catalog/presentation";
 const field =
   "mt-2 block w-full rounded-xl border bg-card px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
 function useCommand() {
@@ -364,22 +365,18 @@ export function GroupEditor({
             </datalist>
           </label>
           <label className="text-sm font-medium">
-            Часовой пояс
+            Время занятий (по какому городу)
             <select
               className={field}
               name="timezone"
               defaultValue={initial?.timezone || "Asia/Almaty"}
             >
-              {[
-                "Asia/Almaty",
-                "Asia/Qyzylorda",
-                "Asia/Aqtobe",
-                "Asia/Aqtau",
-                "Asia/Atyrau",
-                "Asia/Oral",
-                "Asia/Qostanay",
-              ].map((v) => (
-                <option key={v}>{v}</option>
+              {Object.entries(timezoneCities).map(([v, city]) => (
+                <option key={v} value={v}>
+                  {v === "Asia/Almaty"
+                    ? "Алматы, Астана и другие города"
+                    : city}
+                </option>
               ))}
             </select>
           </label>
@@ -536,7 +533,7 @@ export function GroupEditor({
             value="publish"
             disabled={!options.subjects.length || pendingReview}
           >
-            Опубликовать группу
+            Отправить на проверку
           </Button>
         </div>
         {pendingReview && (
@@ -573,9 +570,9 @@ export function GroupActions({
     <section className="my-6 rounded-2xl bg-card shadow-soft p-5">
       <h2 className="mb-4 text-xl font-semibold">Управление группой</h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        Кнопка «Опубликовать группу» сохраняет изменения и отправляет их на
-        проверку. При паузе группа скрывается из каталога; архивирование
-        необратимо через кабинет.
+        Кнопка «Отправить на проверку» сохраняет изменения и отправляет их
+        модератору; после одобрения группа появится в каталоге. При паузе группа
+        скрывается из каталога; архивирование необратимо через кабинет.
       </p>
       <div className="flex flex-wrap gap-3">
         {status === "PUBLISHED" && (

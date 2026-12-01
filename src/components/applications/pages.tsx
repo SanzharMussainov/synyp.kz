@@ -17,6 +17,7 @@ import {
   priceText,
   scheduleText,
   dateText,
+  timezoneText,
 } from "@/modules/catalog/presentation";
 import { ApplicationActions, PlannedLessonForm } from "./forms";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -252,7 +253,8 @@ export async function ApplicationPage({
           {priceText(a.revision.monthlyPriceTiyn)} / месяц
         </p>
         <p className="mt-3">
-          {scheduleText(a.revision.schedule)} · {a.revision.timezone}
+          {scheduleText(a.revision.schedule)} ·{" "}
+          {timezoneText(a.revision.timezone)}
         </p>
         <p className="mt-3">
           {a.revision.format === "ONLINE"

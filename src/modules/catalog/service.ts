@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { levelOrder } from "@/modules/catalog/presentation";
 import { db } from "@/lib/db";
 import { type CatalogFilters, PAGE_SIZE, parseFilters, tiyn } from "./filters";
 import { publicText } from "./public-text";
@@ -229,7 +230,7 @@ export async function facets() {
   return {
     subjects: options("subjectSlug", "subjectName"),
     categories: options("categorySlug", "categoryName"),
-    levels: options("levelSlug", "levelName"),
+    levels: levelOrder(options("levelSlug", "levelName")),
     exams: options("examSlug", "examName"),
     cities: options("citySlug", "cityName"),
     languages: options("teachingLanguage", "teachingLanguage"),

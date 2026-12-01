@@ -15,6 +15,35 @@ export function scheduleText(schedule: Schedule[]) {
       .join(" · ") || "Расписание уточняется"
   );
 }
+// Часовые пояса групп (src/modules/teaching/validation.ts) — по городам, а не
+// техническими именами. С 1 марта 2024 года во всём Казахстане UTC+5.
+export const timezoneCities: Record<string, string> = {
+  "Asia/Almaty": "Алматы",
+  "Asia/Qyzylorda": "Кызылорда",
+  "Asia/Aqtobe": "Актобе",
+  "Asia/Aqtau": "Актау",
+  "Asia/Atyrau": "Атырау",
+  "Asia/Oral": "Уральск",
+  "Asia/Qostanay": "Костанай",
+};
+/** «по времени Алматы» вместо Asia/Almaty. */
+export function timezoneText(timezone: string) {
+  const city = timezoneCities[timezone];
+  return city ? `по времени ${city}` : timezone;
+}
+/** Классы по порядку (1, 2, … 11), подготовка к школе — первой, остальное по алфавиту. */
+export function levelOrder<T extends { name: string }>(levels: T[]) {
+  const rank = (name: string) => {
+    if (/^подготовка к школе$/i.test(name)) return [0, 0] as const;
+    const grade = /^(\d{1,2})\s*класс$/i.exec(name);
+    return grade ? ([1, Number(grade[1])] as const) : ([2, 0] as const);
+  };
+  return [...levels].sort((a, b) => {
+    const [ga, na] = rank(a.name),
+      [gb, nb] = rank(b.name);
+    return ga - gb || na - nb || a.name.localeCompare(b.name, "ru");
+  });
+}
 export function priceText(amount: bigint) {
   const cents = amount % 100n;
   return `${(amount / 100n).toLocaleString("ru-RU")}${cents ? `,${cents.toString().padStart(2, "0")}` : ""} ₸`;

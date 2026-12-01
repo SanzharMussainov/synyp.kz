@@ -5,7 +5,11 @@ import { BookOpen, MapPin, Clock3, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { appConfig } from "@/lib/config";
 import { demoAllowed, type PublicGroup } from "@/modules/catalog/service";
-import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import {
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
 export function Marketplace({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
@@ -157,7 +161,7 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
                 мин.
               </span>
               <span className="block text-xs text-muted-foreground">
-                {g.timezone}
+                {timezoneText(g.timezone)}
               </span>
             </dd>
           </div>

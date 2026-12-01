@@ -9,11 +9,14 @@ import { Marketplace, Breadcrumbs } from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
 import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
-import { publicMetadata } from "@/modules/catalog/seo";
+import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
+import { JsonLd } from "@/components/seo/json-ld";
+import type { PublicGroup } from "@/modules/catalog/service";
 import {
   priceText,
   scheduleText,
   dateText,
+  timezoneText,
 } from "@/modules/catalog/presentation";
 export const dynamic = "force-dynamic";
 const load = cache(publicGroup);
@@ -27,6 +30,83 @@ export async function generateMetadata({ params }: Props) {
     `/groups/${g.slug}`,
     !g.isDemo,
   );
+}
+const languages: Record<string, string> = {
+  Русский: "ru",
+  Казахский: "kk",
+  Английский: "en",
+};
+// schema.org Course: name, price, format, city, start and rating in search results.
+function courseData(g: PublicGroup) {
+  const origin = siteOrigin();
+  const url = new URL(`/groups/${g.slug}`, origin).href;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Course",
+        name: g.title,
+        description: g.description.slice(0, 500),
+        url,
+        ...(languages[g.teachingLanguage]
+          ? { inLanguage: languages[g.teachingLanguage] }
+          : {}),
+        provider: { "@type": "Organization", name: "synyp.kz", url: origin },
+        offers: {
+          "@type": "Offer",
+          category: "Paid",
+          price: String(g.monthlyPriceTiyn / 100n),
+          priceCurrency: "KZT",
+          availability:
+            g.availableSeats > 0
+              ? "https://schema.org/InStock"
+              : "https://schema.org/SoldOut",
+          url,
+        },
+        hasCourseInstance: {
+          "@type": "CourseInstance",
+          courseMode: g.format === "ONLINE" ? "Online" : "Onsite",
+          startDate: g.startDate.toISOString().slice(0, 10),
+          instructor: { "@type": "Person", name: g.teacherName },
+          ...(g.format === "OFFLINE" && g.cityName
+            ? {
+                location: {
+                  "@type": "Place",
+                  name: g.cityName,
+                  address: {
+                    "@type": "PostalAddress",
+                    addressLocality: g.cityName,
+                    addressCountry: "KZ",
+                  },
+                },
+              }
+            : {}),
+        },
+        ...(g.reviewCount > 0
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: (g.ratingSum / g.reviewCount).toFixed(1),
+                reviewCount: g.reviewCount,
+              },
+            }
+          : {}),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          ["Главная", "/"],
+          ["Каталог", "/groups"],
+          [g.title, `/groups/${g.slug}`],
+        ].map(([name, path = "/"], i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name,
+          item: new URL(path, origin).href,
+        })),
+      },
+    ],
+  };
 }
 export default async function Group({ params }: Props) {
   const [g, user] = await Promise.all([
@@ -69,6 +149,30 @@ export default async function Group({ params }: Props) {
               .filter(Boolean)
               .join(" · ") || "Открытый уровень"}
           </p>
+          {/* На телефоне цена и запись видны сразу, а не под всем описанием. */}
+          <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl bg-card p-4 shadow-soft lg:hidden">
+            <div>
+              <p className="text-2xl font-black">
+                {priceText(g.monthlyPriceTiyn)}
+                <span className="text-sm font-semibold text-muted-foreground">
+                  {" "}
+                  / месяц
+                </span>
+              </p>
+              <p
+                className={`text-sm font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
+              >
+                {g.availableSeats > 0
+                  ? `Свободно мест: ${g.availableSeats}`
+                  : "Мест пока нет"}
+              </p>
+            </div>
+            {canApply && (
+              <Button asChild>
+                <a href="#apply">Записаться</a>
+              </Button>
+            )}
+          </div>
           <section className="mt-8 rounded-2xl bg-card shadow-soft p-6">
             <h2 className="text-xl font-black">О занятиях</h2>
             <p className="mt-4 whitespace-pre-line leading-relaxed break-words">
@@ -80,7 +184,7 @@ export default async function Group({ params }: Props) {
             <dl className="mt-5 grid gap-5 sm:grid-cols-2">
               {[
                 ["Расписание", scheduleText(g.schedule)],
-                ["Часовой пояс", g.timezone],
+                ["Время", timezoneText(g.timezone)],
                 ["Начало", dateText(g.startDate)],
                 ["Язык преподавания", g.teachingLanguage],
                 [
@@ -111,8 +215,9 @@ export default async function Group({ params }: Props) {
           </section>
         </article>
         <aside
+          id="apply"
           aria-label="Стоимость и запись"
-          className="rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6"
+          className="scroll-mt-6 rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6"
         >
           <p className="text-sm text-muted-foreground">Стоимость в месяц</p>
           <p className="mt-1 text-4xl font-black">
@@ -181,6 +286,7 @@ export default async function Group({ params }: Props) {
         </aside>
       </div>
       <PublicReviews slug={g.teacherSlug} />
+      {!g.isDemo && <JsonLd data={courseData(g)} />}
     </Marketplace>
   );
 }

@@ -20,7 +20,8 @@ import {
   popularCategories,
   seoTaxonomies,
 } from "@/modules/catalog/service";
-import { publicMetadata } from "@/modules/catalog/seo";
+import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
+import { JsonLd } from "@/components/seo/json-ld";
 export const dynamic = "force-dynamic";
 export const generateMetadata = () =>
   publicMetadata(
@@ -233,6 +234,30 @@ export default async function Home() {
           </div>
         </div>
       </section>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Organization",
+              name: "synyp.kz",
+              url: siteOrigin(),
+              logo: new URL("/icon.svg", siteOrigin()).href,
+            },
+            {
+              "@type": "WebSite",
+              name: "synyp.kz",
+              url: siteOrigin(),
+              inLanguage: "ru",
+              potentialAction: {
+                "@type": "SearchAction",
+                target: `${siteOrigin()}/groups?q={search_term_string}`,
+                "query-input": "required name=search_term_string",
+              },
+            },
+          ],
+        }}
+      />
     </Marketplace>
   );
 }

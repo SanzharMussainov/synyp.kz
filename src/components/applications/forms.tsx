@@ -38,17 +38,42 @@ export function ApplicationForm({
   groupId,
   revisionId,
   levels,
+  needsPhone = false,
+  city = "",
 }: {
   groupId: string;
   revisionId: string;
   levels: { id: string; name: string }[];
+  /** No contact phone in the profile yet: ask for it here, not after a failed submit. */
+  needsPhone?: boolean;
+  city?: string;
 }) {
   const { busy, message, send } = useCommand();
+  const [phoneMessage, setPhoneMessage] = useState("");
+  const [phoneSaved, setPhoneSaved] = useState(false);
   const requestId = useRef<string | null>(null);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     requestId.current ??= crypto.randomUUID();
     const f = new FormData(e.currentTarget);
+    setPhoneMessage("");
+    if (needsPhone && !phoneSaved) {
+      try {
+        const res = await fetch("/api/auth/profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: String(f.get("phone") ?? ""), city }),
+        });
+        if (!res.ok) {
+          setPhoneMessage((await res.json()).message);
+          return;
+        }
+        setPhoneSaved(true);
+      } catch {
+        setPhoneMessage("Не удалось сохранить телефон. Повторите попытку.");
+        return;
+      }
+    }
     await send(
       {
         action: "apply",
@@ -66,8 +91,26 @@ export function ApplicationForm({
       onSubmit={submit}
       className="mt-6 space-y-5 rounded-2xl bg-card shadow-soft p-6"
     >
+      {needsPhone && !phoneSaved && (
+        <label className="block text-sm">
+          Ваш телефон с WhatsApp
+          <input
+            name="phone"
+            type="tel"
+            required
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+7 7XX XXX XX XX"
+            className={field}
+          />
+          <span className="mt-1 block text-muted-foreground">
+            Сохранится в профиле. Преподаватель увидит его только после
+            одобрения.
+          </span>
+        </label>
+      )}
       <label className="block text-sm">
-        Образовательный уровень (необязательно)
+        Класс или уровень ребёнка (необязательно)
         <select name="level" className={field}>
           <option value="">Не указывать</option>
           {levels.map((l) => (
@@ -98,7 +141,7 @@ export function ApplicationForm({
         {busy ? "Отправляем…" : "Отправить заявку"}
       </Button>
       <p role="status" className="text-sm">
-        {message}
+        {phoneMessage || message}
       </p>
     </form>
   );
@@ -159,6 +202,14 @@ export function GuestApplicationForm({
         <p className="mt-3 text-sm">
           Статус этой заявки на сайте не виден. Чтобы следить за заявками,
           зарегистрируйтесь — следующие заявки будут в вашем кабинете.
+        </p>
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+          <Link href="/groups" className="underline">
+            Посмотреть другие группы
+          </Link>
+          <Link href="/register" className="underline">
+            Зарегистрироваться
+          </Link>
         </p>
       </div>
     );

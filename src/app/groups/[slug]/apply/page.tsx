@@ -7,7 +7,11 @@ import { currentUser } from "@/modules/auth/service";
 import { publicApplicationForm } from "@/modules/applications/service";
 import { DomainError } from "@/modules/auth/errors";
 import { publicMetadata } from "@/modules/catalog/seo";
-import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import {
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
@@ -48,15 +52,14 @@ export default async function GuestApply({ params }: Props) {
           {priceText(group.monthlyPriceTiyn)} / месяц
         </p>
         <p className="mt-2">
-          {scheduleText(group.schedule)} · {group.timezone}
+          {scheduleText(group.schedule)} · {timezoneText(group.timezone)}
         </p>
         <div className="mt-6 rounded-2xl bg-sun px-5 py-4 text-sm leading-relaxed text-sun-ink">
           <p className="font-bold">Хотите следить за статусом заявки?</p>
           <p className="mt-1">
-            Зарегистрируйтесь: в кабинете будет видно, принял ли преподаватель
-            заявку, а после занятий можно оставить отзыв. Без регистрации заявку
-            тоже можно отправить, но статус на сайте вы не увидите — если
-            преподаватель одобрит заявку, он сам напишет вам в WhatsApp.
+            Зарегистрируйтесь — в кабинете будет видно решение преподавателя.
+            Без регистрации статус не виден: если преподаватель одобрит заявку,
+            он напишет вам в WhatsApp.
           </p>
           <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-semibold">
             <Link href="/register" className="underline">

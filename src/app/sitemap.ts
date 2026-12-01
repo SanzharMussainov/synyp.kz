@@ -23,7 +23,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       (s) => `/${s.kind === "subject" ? "subjects" : "cities"}/${s.slug}`,
     ),
   ];
-  return [...new Set(paths)]
-    .slice(0, 50000)
-    .map((path) => ({ url: new URL(path, siteOrigin()).href }));
+  const changed = new Map(
+    groups.map((g) => [`/groups/${g.slug}`, new Date(g.updatedAt)]),
+  );
+  return [...new Set(paths)].slice(0, 50000).map((path) => ({
+    url: new URL(path, siteOrigin()).href,
+    ...(changed.has(path) ? { lastModified: changed.get(path) } : {}),
+  }));
 }

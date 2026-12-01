@@ -7,12 +7,13 @@ import { stateText, flagText } from "@/modules/teaching/presentation";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { notFound } from "next/navigation";
+import { TeacherFirstSteps } from "@/components/teaching/first-steps";
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await teachingPageUser();
+  const user = await teachingPageUser();
   const query = await searchParams;
   const page = Number(query.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
@@ -23,6 +24,27 @@ export default async function Page({
   );
   if (page > 1 && !groups.length) notFound();
   const revision = profile.revisions[0];
+  const reviewing = (g: (typeof groups)[number]) =>
+    g.status === "PENDING_REVIEW" ||
+    g.revisions[0]?.status === "PENDING_REVIEW";
+  const published = groups.some((g) => g.status === "PUBLISHED");
+  const steps = {
+    phone: !!user.phone,
+    profile: profile.publishedRevisionId
+      ? ("approved" as const)
+      : revision?.status === "PENDING_REVIEW"
+        ? ("review" as const)
+        : ("todo" as const),
+    groupCreated: total > 0,
+    group: published
+      ? ("published" as const)
+      : groups.some(reviewing)
+        ? ("review" as const)
+        : ("todo" as const),
+    firstGroupId: groups.at(-1)?.id ?? null,
+  };
+  // Пока профиль не одобрен или нет опубликованной группы — шаги вместо общих слов.
+  const onboarding = page === 1 && !(steps.profile === "approved" && published);
   return (
     <main id="main">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -38,10 +60,13 @@ export default async function Page({
           </Button>
         )}
       </div>
-      <p className="my-5 rounded-xl bg-muted p-4 text-sm">
-        Публикация доступна только после проверки группы и публичного профиля.
-        Сохраните описание и расписание, затем отправьте группу на проверку.
-      </p>
+      {onboarding ? (
+        <TeacherFirstSteps state={steps} />
+      ) : (
+        <p className="my-5 rounded-xl bg-muted p-4 text-sm">
+          Новые группы и изменения публикуются после проверки модератором.
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {groups.map((g) => (
           <article key={g.id} className="rounded-2xl bg-card shadow-soft p-5">

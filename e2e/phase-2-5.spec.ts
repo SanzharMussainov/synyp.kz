@@ -80,7 +80,7 @@ async function teachingAction(page: Page, name: string) {
     (r) =>
       r.url().endsWith("/api/teaching") &&
       r.request().method() === "POST" &&
-      (name !== "Опубликовать группу" ||
+      (name !== "Отправить на проверку" ||
         r.request().postDataJSON().action === "submit"),
   );
   await page.getByRole("button", { name, exact: true }).click();
@@ -339,7 +339,7 @@ test("T02 external seats, capacity validation, submit without publication", asyn
   expect((await teachingAction(page, "Обновить места")).status()).toBe(200);
   await page.reload();
   await expect(page.locator('[name="seats"]')).toHaveValue("2");
-  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
+  expect((await teachingAction(page, "Отправить на проверку")).status()).toBe(
     200,
   );
   await expect(page.locator("main")).toContainText("На проверке");
@@ -745,7 +745,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   expect(created.status()).toBe(200);
   liveId = (await created.json()).id;
   await expect(page).toHaveURL(new RegExp(`/teacher/groups/${liveId}$`));
-  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
+  expect((await teachingAction(page, "Отправить на проверку")).status()).toBe(
     200,
   );
   liveSlug = (await db.group.findUniqueOrThrow({ where: { id: liveId } }))
@@ -784,7 +784,7 @@ test("T04 publish through admin UI then pause/resume a real group", async ({
   const updatedDescription =
     "Обновлённая программа для проверки новой редакции опубликованной группы и согласования изменений преподавателя.";
   await page.locator('textarea[name="description"]').fill(updatedDescription);
-  expect((await teachingAction(page, "Опубликовать группу")).status()).toBe(
+  expect((await teachingAction(page, "Отправить на проверку")).status()).toBe(
     200,
   );
   expect(
@@ -1946,7 +1946,7 @@ test("UX03 searchable subjects, levels, explicit exam pairs, publication notices
   await page.locator('[name="startDate"]').fill("2027-05-01");
   await page.locator('[name="lessonPrice"]').fill("3000");
   await page.locator('[name="monthlyPrice"]').fill("24000");
-  const submitted = await teachingAction(page, "Опубликовать группу");
+  const submitted = await teachingAction(page, "Отправить на проверку");
   expect(submitted.status()).toBe(200);
   await expect(page).toHaveURL(/\/teacher\/groups\/[a-f0-9-]+$/);
   await expect(
@@ -2125,6 +2125,18 @@ test("GUEST01 заявка без регистрации: две кнопки, �
   try {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.goto("/groups/demo-lesson-3");
+    // На телефоне цена и «Записаться» видны сразу; время — по городу; данные для поиска.
+    await expect(page.getByRole("link", { name: "Записаться" })).toBeVisible();
+    await expect(page.getByText("по времени Алматы")).toBeVisible();
+    const course = JSON.parse(
+      (await page
+        .locator('script[type="application/ld+json"]')
+        .textContent()) ?? "{}",
+    );
+    expect(course["@graph"][0]).toMatchObject({
+      "@type": "Course",
+      offers: { priceCurrency: "KZT" },
+    });
     const guest = page.getByRole("link", {
       name: "Оставить заявку без регистрации",
     });

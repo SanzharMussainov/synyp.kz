@@ -4,14 +4,18 @@ import { notFound } from "next/navigation";
 import { applicationPageUser } from "@/modules/applications/page-user";
 import { applicationFormData } from "@/modules/applications/service";
 import { DomainError } from "@/modules/auth/errors";
-import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import {
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
 import { ApplicationForm } from "@/components/applications/forms";
 export default async function Page({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  await applicationPageUser("PARENT");
+  const user = await applicationPageUser("PARENT");
   const data = await applicationFormData(
     await headers(),
     (await params).slug,
@@ -33,13 +37,15 @@ export default async function Page({
         {priceText(group.monthlyPriceTiyn)} / месяц
       </p>
       <p className="mt-3">
-        {scheduleText(group.schedule)} · {group.timezone}
+        {scheduleText(group.schedule)} · {timezoneText(group.timezone)}
       </p>
       {group.availableSeats > 0 ? (
         <ApplicationForm
           groupId={group.id}
           revisionId={group.revisionId}
           levels={levels}
+          needsPhone={!user.phone}
+          city={user.city ?? ""}
         />
       ) : (
         <div className="mt-6 rounded-xl bg-muted p-5">
