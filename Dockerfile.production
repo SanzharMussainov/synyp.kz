@@ -32,6 +32,19 @@ USER 1000:1000
 ENTRYPOINT ["node","node_modules/prisma/build/index.js"]
 CMD ["migrate","deploy"]
 
+# Operator tools for the server (docs/DEPLOY_PRODUCTION.md): administrator and MFA
+# (scripts/bootstrap-admin.ts, admin-operator.ts), trusted finance confirmations
+# (finance-admin.ts), cleanup of expired technical records (retention.ts) and review
+# reminders (review-reminders.ts). Node with the full dependency tree, tsx and the
+# sources; it never serves the site and runs only through the compose maintenance
+# profile, with its own private env files.
+FROM builder AS operator
+# Only the operator scripts (Dockerfile.production.dockerignore lists them).
+COPY scripts ./scripts
+ENV NODE_ENV=production HOME=/tmp PRISMA_HIDE_UPDATE_MESSAGE=1 CHECKPOINT_DISABLE=1
+USER 1000:1000
+ENTRYPOINT ["node","--import","tsx"]
+
 FROM scratch AS runtime
 COPY --from=node-files /runtime /
 WORKDIR /app

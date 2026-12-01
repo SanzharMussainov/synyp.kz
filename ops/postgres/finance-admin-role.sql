@@ -3,8 +3,10 @@
 --
 -- Afterwards:
 --  1. set the password interactively (psql: \password synyp_finance_admin) and keep it only
---     on the administrator's machine (.env.finance-admin.local, never .env.local or the
---     application's environment; scripts/preflight-runtime.ts refuses to start otherwise);
+--     where the trusted tool runs: .env.finance-admin.local on a local machine, or
+--     /etc/synyp/finance-admin.env read by the finance-admin service on the server; never
+--     .env.local or the application's environment (scripts/preflight-runtime.ts refuses
+--     to start otherwise);
 --  2. as synyp_migrator apply ops/postgres/runtime-grants.sql and then
 --     ops/postgres/finance-admin-grants.sql.
 -- The role inherits nothing and belongs to no other role: everything it can do comes

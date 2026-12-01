@@ -7,7 +7,6 @@
 - Команды в блоках копируйте целиком, по одной.
 - `<ТАК>` — место, куда нужно вставить своё значение. Угловые скобки не вводите.
 - **[Решает владелец]** — здесь нужно ваше решение или ваши данные.
-- **[Нет в репозитории]** — для этого шага в проекте пока нет готового способа. Не придумывайте его сами, поручите разработчику (Claude Code) до запуска.
 - Пароли, ключи и коды никому не пересылайте и не вставляйте в чат. Храните их в менеджере паролей, например KeePassXC или Bitwarden.
 
 Как устроен сайт на сервере. Всё работает в Docker, четыре части:
@@ -48,6 +47,7 @@
 | Тип       | Имя                             | Значение                                           | Зачем                                                    |
 | --------- | ------------------------------- | -------------------------------------------------- | -------------------------------------------------------- |
 | A         | `@` (synyp.kz)                  | `<IPv4 СЕРВЕРА>`                                   | Сам сайт                                                 |
+| A         | `www`                           | `<IPv4 СЕРВЕРА>`                                   | `www.synyp.kz` ведёт на `synyp.kz`                       |
 | CAA       | `@`                             | `0 issue "letsencrypt.org"`                        | Необязательно: сертификат выдаёт только Let's Encrypt    |
 | TXT       | `@`                             | SPF от почтового сервиса                           | Письма сайта не попадают в спам (раздел 9)               |
 | TXT/CNAME | по инструкции почтового сервиса | DKIM от почтового сервиса                          | Подпись писем (раздел 9)                                 |
@@ -56,7 +56,7 @@
 Важно:
 
 - Запись `AAAA` (IPv6) не создавайте, если не уверены, что IPv6 на сервере работает.
-- `www.synyp.kz` сейчас не обслуживается: в `ops/Caddyfile` указан только основной домен. Запись `www` не создавайте, пока разработчик не добавит переадресацию в `Caddyfile`.
+- Запись `www` нужна: Caddy получает сертификат и для `www.synyp.kz` и переадресует его на `synyp.kz`. Без неё в журнале `proxy` будут ошибки сертификата для `www`.
 - Проверка с вашего компьютера (PowerShell): `nslookup synyp.kz` — должен показать IP сервера. Изменения DNS расходятся от нескольких минут до суток.
 
 ## 3. Первая настройка сервера
@@ -183,8 +183,8 @@ npm run release:images
 $tag = (git rev-parse HEAD).Substring(0,12)
 $out = "$env:USERPROFILE\synyp-release"
 New-Item -ItemType Directory -Force $out
-docker --context desktop-linux save -o "$out\synyp-images-$tag.tar" "synyp-runtime:$tag" "synyp-migrator:$tag"
-git archive --format=tar -o "$out\synyp-ops-$tag.tar" HEAD compose.production.yaml ops
+docker --context desktop-linux save -o "$out\synyp-images-$tag.tar" "synyp-runtime:$tag" "synyp-migrator:$tag" "synyp-operator:$tag"
+git -c core.autocrlf=false archive --format=tar -o "$out\synyp-ops-$tag.tar" HEAD compose.production.yaml ops
 scp "$out\synyp-images-$tag.tar" "$out\synyp-ops-$tag.tar" deploy@<IP СЕРВЕРА>:/tmp/
 $tag
 ```
@@ -197,7 +197,7 @@ $tag
 
 ```bash
 sudo docker load -i /tmp/synyp-images-<SHA12>.tar
-sudo docker image inspect --format '{{.Id}}' synyp-runtime:<SHA12> synyp-migrator:<SHA12>
+sudo docker image inspect --format '{{.Id}}' synyp-runtime:<SHA12> synyp-migrator:<SHA12> synyp-operator:<SHA12>
 ```
 
 Отпечатки `sha256:` должны совпасть с записанными в 5.1. Если не совпали — не продолжайте.
@@ -207,8 +207,13 @@ sudo mkdir -p /opt/synyp
 sudo tar -xf /tmp/synyp-ops-<SHA12>.tar -C /opt/synyp
 sudo docker pull postgres:17-bookworm
 sudo docker pull caddy:2-alpine
+sudo docker image inspect --format '{{index .RepoDigests 0}}' postgres:17-bookworm caddy:2-alpine
 rm /tmp/synyp-images-<SHA12>.tar /tmp/synyp-ops-<SHA12>.tar
 ```
+
+Последняя `inspect` печатает две строки вида `postgres@sha256:...` и `caddy@sha256:...`. Запишите их в `compose.env` (раздел 6.3) как `POSTGRES_IMAGE` и `CADDY_IMAGE` — так сервер всегда запускает именно эти, проверенные версии, а не то, что окажется под меткой завтра.
+
+Образ `synyp-operator` — инструменты администратора: создание администратора и MFA, финансовые подтверждения, очистка устаревших записей, напоминания. Сайт он не обслуживает и запускается только командами `dc run` из разделов 12–13.
 
 ### 5.3. Короткая команда `dc`
 
@@ -233,8 +238,10 @@ sudo install -m 600 /opt/synyp/ops/release/compose.env.example /etc/synyp/compos
 sudo install -m 600 /opt/synyp/ops/release/app.env.example /etc/synyp/app.env
 sudo install -m 600 /opt/synyp/ops/release/monitor.env.example /etc/synyp/monitor.env
 sudo install -m 600 /dev/null /etc/synyp/migrator.env
-sudo install -m 600 /dev/null /etc/synyp/backup.env
-sudo install -m 600 /dev/null /etc/synyp/offsite.env
+sudo install -m 600 /opt/synyp/ops/release/operator.env.example /etc/synyp/operator.env
+sudo install -m 600 /opt/synyp/ops/release/finance-admin.env.example /etc/synyp/finance-admin.env
+sudo install -m 600 /opt/synyp/ops/release/backup.env.example /etc/synyp/backup.env
+sudo install -m 600 /opt/synyp/ops/release/offsite.env.example /etc/synyp/offsite.env
 sudo sh -c 'umask 077; openssl rand -hex 32 > /etc/synyp/db-bootstrap.password'
 ```
 
@@ -248,16 +255,16 @@ sudo sh -c 'umask 077; openssl rand -hex 32 > /etc/synyp/db-bootstrap.password'
 openssl rand -hex 32
 ```
 
-| Имя в менеджере паролей      | Куда идёт                                                 |
-| ---------------------------- | --------------------------------------------------------- |
-| `AUTH_SECRET`                | `app.env`                                                 |
-| `MFA_ENCRYPTION_KEY`         | `app.env`                                                 |
-| `MAIL_ENCRYPTION_KEY`        | `app.env`                                                 |
-| `MAIL_WORKER_SECRET`         | `app.env`                                                 |
-| пароль `synyp_migrator`      | `migrator.env` и команда `\password` (раздел 7)           |
-| пароль `synyp_runtime`       | `app.env` и команда `\password`                           |
-| пароль `synyp_backup`        | `backup.env` и команда `\password`                        |
-| пароль `synyp_finance_admin` | только на компьютере администратора и команда `\password` |
+| Имя в менеджере паролей      | Куда идёт                                                       |
+| ---------------------------- | --------------------------------------------------------------- |
+| `AUTH_SECRET`                | `app.env`                                                       |
+| `MFA_ENCRYPTION_KEY`         | `app.env`                                                       |
+| `MAIL_ENCRYPTION_KEY`        | `app.env`                                                       |
+| `MAIL_WORKER_SECRET`         | `app.env`                                                       |
+| пароль `synyp_migrator`      | `migrator.env`, `operator.env` и команда `\password` (раздел 7) |
+| пароль `synyp_runtime`       | `app.env` и команда `\password`                                 |
+| пароль `synyp_backup`        | `backup.env` и команда `\password`                              |
+| пароль `synyp_finance_admin` | только `finance-admin.env` и команда `\password`                |
 
 `MFA_ENCRYPTION_KEY` и `MAIL_ENCRYPTION_KEY` **нельзя менять** после запуска: очередь писем станет нечитаемой. Потеря этих значений — тоже проблема, поэтому копия в менеджере паролей обязательна.
 
@@ -270,18 +277,32 @@ sudo nano /etc/synyp/compose.env
 ```
 SYNYP_IMAGE=synyp-runtime:<SHA12>
 SYNYP_MIGRATOR_IMAGE=synyp-migrator:<SHA12>
+SYNYP_OPERATOR_IMAGE=synyp-operator:<SHA12>
+POSTGRES_IMAGE=<postgres@sha256:... ИЗ РАЗДЕЛА 5.2>
+CADDY_IMAGE=<caddy@sha256:... ИЗ РАЗДЕЛА 5.2>
 SYNYP_DOMAIN=synyp.kz
 SYNYP_DATABASE=synyp
 ACME_EMAIL=<АДРЕС ДЛЯ ПИСЕМ LET'S ENCRYPT>
 APP_ENV_FILE=/etc/synyp/app.env
 MIGRATOR_ENV_FILE=/etc/synyp/migrator.env
+OPERATOR_ENV_FILE=/etc/synyp/operator.env
+FINANCE_ADMIN_ENV_FILE=/etc/synyp/finance-admin.env
 DB_BOOTSTRAP_FILE=/etc/synyp/db-bootstrap.password
 BACKUP_ENV_FILE=/etc/synyp/backup.env
 BACKUP_DIR=/var/lib/synyp/backup
 BACKUP_PUBLIC_KEY=/etc/synyp/backup-public.asc
 BACKUP_UID=1000
 BACKUP_GID=1000
+DB_MEMORY_LIMIT=1g
+APP_MEMORY_LIMIT=1g
+PROXY_MEMORY_LIMIT=256m
+SYNYP_CADDYFILE=./ops/Caddyfile.preview
+PREVIEW_USER=<ЛОГИН ДЛЯ ЗАКРЫТОГО ПРОСМОТРА>
+PREVIEW_PASSWORD_HASH='<ХЕШ ПАРОЛЯ, РАЗДЕЛ 8>'
 ```
+
+- Лимиты памяти рассчитаны на сервер с 4 ГБ; на большем сервере их можно поднять.
+- `SYNYP_CADDYFILE` и `PREVIEW_*` — закрытый просмотр до публичного запуска (раздел 8). Хеш — в одинарных кавычках: в нём есть знаки `$`.
 
 `ACME_EMAIL` — **[Решает владелец]** адрес, на который Let's Encrypt пишет о проблемах с сертификатом.
 
@@ -317,9 +338,9 @@ PLATFORM_BANK_PAYMENT_DETAILS=<РЕКВИЗИТЫ ДЛЯ ПЕРЕВОДА КОМ
 Пояснения:
 
 - `SITE_URL` и `APP_ORIGIN` — ровно `https://synyp.kz`, без `/` в конце. Иначе сайт не запустится (`src/modules/auth/settings.ts`).
-- `PRODUCTION_APPROVED=no` блокирует сайт: `/api/health` отвечает «не готов», и Caddy не стартует. Меняете на `yes` в разделе 8 — **[Решает владелец]**.
-- `SUPPORT_EMAIL` — **[Решает владелец]** публичный адрес поддержки; показывается на `/help` и в сообщениях об ошибках. Этой переменной нет в `app.env.example`. Если адреса пока нет — удалите строку целиком, на `/help` будет написано, что адрес не указан.
-- `PLATFORM_BANK_PAYMENT_DETAILS` — **[Решает владелец]** реквизиты, которые преподаватели видят в «Платежах Synyp». Необязательно; до 1 января 2027 года действует акция без комиссии. Если реквизитов пока нет — удалите строку целиком, иначе преподаватели увидят текст-заглушку из угловых скобок. Этой переменной тоже нет в `app.env.example`, она читается в `src/components/finance/page.tsx`.
+- `PRODUCTION_APPROVED=no` блокирует сайт: `/api/health` отвечает «не готов», и Caddy не стартует. Меняете на `yes` в разделе 8, вместе с закрытым просмотром — **[Решает владелец]**. После этого рубеж публичного запуска — переключение `SYNYP_CADDYFILE` с закрытого просмотра на `ops/Caddyfile` (раздел 8).
+- `SUPPORT_EMAIL` — **[Решает владелец]** публичный адрес поддержки; показывается на `/help` и в сообщениях об ошибках. Если адреса пока нет — удалите строку целиком, на `/help` будет написано, что адрес не указан.
+- `PLATFORM_BANK_PAYMENT_DETAILS` — **[Решает владелец]** реквизиты, которые преподаватели видят в «Платежах Synyp». Необязательно; до 1 января 2027 года действует акция без комиссии. Если реквизитов пока нет — удалите строку целиком, иначе преподаватели увидят текст-заглушку из угловых скобок. Читается в `src/components/finance/page.tsx`.
 - SMTP заполняется в разделе 9.
 - `FINANCE_ADMIN_DATABASE_URL` и `MIGRATION_DATABASE_URL` сюда **не добавлять никогда**.
 
@@ -333,11 +354,19 @@ sudo nano /etc/synyp/migrator.env
 MIGRATION_DATABASE_URL=postgresql://synyp_migrator:<ПАРОЛЬ synyp_migrator>@db:5432/synyp
 ```
 
+В `/etc/synyp/operator.env` — та же строка `MIGRATION_DATABASE_URL` (её читает только служебный сервис `admin-tools`). В `/etc/synyp/finance-admin.env`:
+
+```
+FINANCE_ADMIN_DATABASE_URL=postgresql://synyp_finance_admin:<ПАРОЛЬ synyp_finance_admin>@db:5432/synyp
+```
+
+Этот адрес читает только сервис `finance-admin`; в `app.env` его нет и не будет.
+
 `backup.env`, `offsite.env`, `monitor.env` и ключ резервных копий заполняются в разделах 10–11.
 
 ## 7. Первый запуск базы, роли и миграции
 
-Порядок взят из скриптов проекта (`ops/postgres/*.sql`, `scripts/main-migration-apply.mjs`, `scripts/security-test-env.mjs`). Целиком на новой пустой базе production он ещё не проверялся — см. «Что не проверено» в конце.
+Этот порядок целиком отрепетирован командой `npm run db:rehearse-production`: одноразовый PostgreSQL 17 → роли → 27 миграций → права → резервная копия ролью `synyp_backup` → полное восстановление в другую базу → проверки прав (раздел «Что проверено»).
 
 ### 7.1. Запустить только базу
 
@@ -354,12 +383,10 @@ dc ps
 ```bash
 cd /opt/synyp
 dc exec -T db psql -U synyp_dba -d synyp -v ON_ERROR_STOP=1 < ops/postgres/new-database-roles.sql
-dc exec -T db psql -U synyp_dba -d synyp -1 -v ON_ERROR_STOP=1 < ops/postgres/main-db-prerequisites.sql
 dc exec -T db psql -U synyp_dba -d synyp -1 -v ON_ERROR_STOP=1 < ops/postgres/finance-admin-role.sql
 ```
 
-- `new-database-roles.sql` создаёт `synyp_owner` (владелец объектов, без входа), `synyp_migrator` и `synyp_runtime`.
-- `main-db-prerequisites.sql` даёт `synyp_owner` право создавать схемы. Без него миграция `202611090002_admin_privilege_hardening` (схемы `synyp_admin`, `synyp_crypto`, расширение `pgcrypto`) остановится.
+- `new-database-roles.sql` создаёт `synyp_owner` (владелец объектов, без входа), `synyp_migrator` и `synyp_runtime` и даёт `synyp_owner` право создавать схемы — оно нужно миграции `202611090002` (схемы `synyp_admin`, `synyp_crypto`, расширение `pgcrypto`).
 - `finance-admin-role.sql` создаёт роль `synyp_finance_admin` для доверенного финансового инструмента.
 
 Если любая команда напечатала `ERROR` — остановитесь и покажите вывод разработчику.
@@ -412,26 +439,33 @@ dc exec db psql -U synyp_dba -d synyp
 \q
 ```
 
+`backup-reader.sql` даёт роли копий только чтение, в том числе служебной схемы `synyp_admin` (без неё копия не создаётся). Как и права приложения, его повторяют после каждой миграции (раздел 14).
+
 Не меняйте роли и права вручную сверх этих файлов: приложение при каждом подключении проверяет, что у `synyp_runtime` нет лишних прав, и откажется работать.
 
 ## 8. Запуск сайта и HTTPS
 
 Перед этим шагом: DNS из раздела 2 уже указывает на сервер (`nslookup synyp.kz`), порты 80 и 443 открыты.
 
-**[Решает владелец]** Разрешить публичный запуск. Это решение — после проверок из раздела 16 (юридические тексты, почта, резервные копии). Технически сайт без него не стартует.
+Сначала сайт запускается **закрытым**: настоящий адрес и сертификат, но каждый посетитель вводит логин и пароль, а поисковики страницы не индексируют (`ops/Caddyfile.preview`). Так вы спокойно проверите всё по разделу 16, создадите администратора и наполните справочники. Публичный запуск — в конце раздела.
 
-```bash
-sudo nano /etc/synyp/app.env
-```
+1. Пароль для закрытого просмотра (придумайте его и сохраните в менеджере паролей):
 
-Поменяйте `PRODUCTION_APPROVED=no` на `PRODUCTION_APPROVED=yes`. Затем:
+   ```bash
+   sudo docker run --rm -it caddy:2-alpine caddy hash-password
+   ```
 
-```bash
-dc up -d
-dc ps
-```
+   Скопируйте строку `$2a$...` в `PREVIEW_PASSWORD_HASH='...'` в `/etc/synyp/compose.env` (в одинарных кавычках), логин — в `PREVIEW_USER`, и проверьте `SYNYP_CADDYFILE=./ops/Caddyfile.preview`.
 
-Запустятся `avatars-init` (один раз выдаёт права на папку фото и завершается), `app`, `proxy`. Через 1–2 минуты у `db`, `app`, `proxy` должно быть `healthy`. Caddy сам получит сертификат Let's Encrypt и будет его продлевать.
+2. **[Решает владелец]** Включить окружение production: `PRODUCTION_APPROVED=yes` в `/etc/synyp/app.env`. Это ваше подтверждение, что настройки из раздела 6 проверены; без него сайт не стартует (`src/modules/auth/settings.ts`). Пока стоит закрытый просмотр, сайт видят только те, кому вы дали пароль.
+
+   ```bash
+   sudo nano /etc/synyp/app.env
+   dc up -d
+   dc ps
+   ```
+
+Запустятся `avatars-init` (один раз выдаёт права на папку фото и завершается), `app`, `proxy`. Через 1–2 минуты у `db`, `app`, `proxy` должно быть `healthy`. Caddy сам получит сертификат Let's Encrypt (для `synyp.kz` и `www.synyp.kz`) и будет его продлевать.
 
 Проверки:
 
@@ -442,17 +476,19 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://synyp.kz/api/internal/m
 sudo ss -tlnp
 ```
 
-| Команда              | Правильный ответ                                        |
-| -------------------- | ------------------------------------------------------- |
-| health               | `{"ready":true}`                                        |
-| `http://`            | `308 Permanent Redirect` на `https://synyp.kz/`         |
-| `/api/internal/mail` | `404` — внутренний адрес закрыт снаружи                 |
-| `ss -tlnp`           | Слушаются только 22, 80, 443. Порта 5432 быть не должно |
+| Команда              | Правильный ответ                                             |
+| -------------------- | ------------------------------------------------------------ |
+| health               | `{"ready":true}` (проверка открыта и при закрытом просмотре) |
+| `http://`            | `308 Permanent Redirect` на `https://synyp.kz/`              |
+| `/api/internal/mail` | `404` — внутренний адрес закрыт снаружи                      |
+| `ss -tlnp`           | Слушаются только 22, 80, 443. Порта 5432 быть не должно      |
 
 Если что-то не так:
 
 - `app` не `healthy` или health `{"ready":false}`: `dc logs --tail=100 app`. Строка `Readiness: ...` скажет причину (схема БД, права, настройки).
 - Нет сертификата: `dc logs --tail=100 proxy`. Обычно DNS ещё не обновился или закрыт порт 80.
+
+**Публичный запуск** — только когда отмечены все пункты раздела 16, включая решения владельца (юридическая проверка `/terms` и `/privacy`, почтовый сервис, бухгалтерия). `PRODUCTION_APPROVED=yes` к этому моменту уже стоит, поэтому настоящий рубеж — это шаг ниже. В `/etc/synyp/compose.env` поставьте `SYNYP_CADDYFILE=./ops/Caddyfile` (строки `PREVIEW_*` можно удалить) и выполните `dc up -d proxy`. Сайт откроется всем, а `www.synyp.kz` будет вести на `synyp.kz`.
 
 ## 9. Почта (SMTP)
 
@@ -489,7 +525,10 @@ sudo systemctl daemon-reload
 sudo systemctl start synyp-mail.service
 sudo systemctl status synyp-mail.service --no-pager
 sudo systemctl enable --now synyp-mail.timer
+sudo systemctl enable --now synyp-retention.timer
 ```
+
+`synyp-retention.timer` раз в сутки удаляет истёкшие сессии, ссылки из писем, счётчики ограничений и старые письма очереди (`scripts/retention.ts`, сервис `tools`). Напоминания об отзывах (`synyp-reminders.timer`) **[Решает владелец]** включайте, когда решите их рассылать: `sudo systemctl enable --now synyp-reminders.timer`.
 
 5. Проверка: зарегистрируйте на сайте тестовый аккаунт на свой второй адрес и дождитесь письма. Если письма нет: `sudo journalctl -u synyp-mail.service -n 30 --no-pager` и `dc logs --tail=50 app`. В журналы адреса и тексты писем не пишутся — это нормально.
 
@@ -532,7 +571,7 @@ dc run --rm -T backup
 
 Должны напечататься два имени: `synyp-<дата>-....dump.gpg` и `synyp-avatars-<дата>-....tar.gpg`.
 
-Если появилась ошибка `permission denied for schema synyp_admin` — это известный пробел (у роли `synyp_backup` нет доступа к служебной схеме). Не выдавайте права вручную: это решение о безопасности, поручите его разработчику.
+Если появилась ошибка `permission denied` — значит, после последней миграции не повторили `backup-reader.sql` (разделы 7.6 и 14).
 
 ### 10.3. Второе хранилище (offsite)
 
@@ -572,6 +611,7 @@ sudo nano /etc/synyp/offsite.env
 BACKUP_DIR=/var/lib/synyp/backup
 KZ_BACKUP_HOST=synyp-backup
 KZ_BACKUP_PATH=/srv/synyp-backup
+BACKUP_KEEP_DAYS=30
 ```
 
 Проверка полного цикла и включение таймера:
@@ -582,7 +622,7 @@ sudo journalctl -u synyp-backup.service -n 30 --no-pager
 sudo systemctl enable --now synyp-backup.timer
 ```
 
-Старые копии сами не удаляются ни на сервере, ни во втором хранилище — **[Нет в репозитории]** правило хранения и очистки. Пока следите за местом (мониторинг предупредит при 85 %).
+На сервере старые копии удаляет `ops/backup/prune.sh` — только после того, как новая пара дошла до второго хранилища: хранятся копии за `BACKUP_KEEP_DAYS` дней (по умолчанию 30), и семь последних — всегда. Во втором хранилище копии не удаляются (пользователь там не может удалять файлы); чистите их сами раз в несколько месяцев.
 
 **[Решает владелец]** Как часто делать копии (сейчас раз в сутки — значит, при аварии можно потерять до суток данных) и сколько их хранить.
 
@@ -590,7 +630,7 @@ sudo systemctl enable --now synyp-backup.timer
 
 Копия считается рабочей только после пробного восстановления. Делайте его на **своём компьютере** (там закрытый ключ), не на сервере. Скрипты `ops/backup/restore.sh` и `restore-avatars.sh` восстанавливают только в новую пустую базу с именем `synyp_restore_...` и в пустую папку — рабочую базу они не трогают.
 
-> Порядок ниже собран из стандартных команд Docker и этих скриптов, в проекте он не прописан и не испытан. Первую проверку лучше провести вместе с разработчиком.
+> Тот же путь — копия ролью `synyp_backup` и восстановление — испытан командой `npm run db:rehearse-production` на синтетических данных. Проверку настоящей копии первый раз лучше провести вместе с разработчиком.
 
 1. Скачайте пару файлов одного запуска (`.dump.gpg`, `.tar.gpg` и оба `.sha256`) **со второго хранилища** в новую папку, например `C:\synyp-restore`. Туда же положите экспорт закрытого ключа `backup-private.asc` (из Kleopatra или `gpg --armor --export-secret-keys <ОТПЕЧАТОК>`).
 2. В PowerShell, в папке проекта:
@@ -617,7 +657,7 @@ exit
 
 4. Уберите за собой: `docker rm -f synyp-restore-db`, затем удалите `C:\synyp-restore` целиком (там закрытый ключ и данные).
 
-Важно: эта проверка доказывает, что копию можно расшифровать и прочитать. **[Нет в репозитории]** порядок аварийного восстановления рабочего сайта из копии (с ролями и правами). Его должен подготовить разработчик до запуска.
+Эта проверка доказывает, что копию можно расшифровать и прочитать. Аварийное восстановление рабочего сайта — в разделе 15.
 
 ## 11. Мониторинг
 
@@ -647,45 +687,46 @@ sudo systemctl enable --now synyp-monitor.timer
 
 Правила проекта: роль `ADMIN`, пароль и второй фактор администратора меняет только оператор командами `npm run admin:bootstrap` и `npm run admin:operator`. Обходов MFA нет и не будет.
 
-**[Нет в репозитории]** Способ запустить эти команды против базы на сервере. Они работают через Node.js и `tsx` из папки проекта (на вашем компьютере), а база production находится во внутренней сети Docker без открытого порта. В образе сайта этих инструментов нет. Перед запуском поручите разработчику добавить безопасный способ подключения (например, SSH-туннель к порту базы, открытому только на `127.0.0.1` сервера) и записать его сюда. Не открывайте порт 5432 наружу сами.
+На сервере эти команды запускаются в служебном контейнере `admin-tools` (образ `synyp-operator`): он видит базу во внутренней сети Docker, порт 5432 наружу не открывается. Подключение — ролью `synyp_migrator` из `/etc/synyp/operator.env`. `synyp` — имя базы production; без `--confirm-database=synyp` команды откажутся работать.
 
-Когда подключение будет, порядок такой (`synyp` — имя базы production; без `--confirm-database=synyp` команды работают только с тестовой базой):
+Администратора создают после включения окружения (раздел 8, `PRODUCTION_APPROVED=yes`) и почты (раздел 9): скрипт ставит в очередь письмо для подтверждения email.
 
 1. Создать администратора. Скрипт спросит email и пароль (не меньше 12 символов, ввод скрыт):
 
-   ```powershell
-   npm run admin:bootstrap -- --confirm-database=synyp
+   ```bash
+   cd /opt/synyp
+   dc run --rm admin-tools scripts/bootstrap-admin.ts --confirm-database=synyp
    ```
 
-2. Подтвердить email: откройте `https://synyp.kz/resend-verification`, введите адрес администратора, перейдите по ссылке из письма. Нужна работающая почта (раздел 9).
+2. Подтвердить email: откройте `https://synyp.kz/resend-verification`, введите адрес администратора, перейдите по ссылке из письма.
 3. Настроить второй фактор:
 
-   ```powershell
-   npm run admin:operator -- enroll-mfa --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp
+   ```bash
+   dc run --rm admin-tools scripts/admin-operator.ts enroll-mfa --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp
    ```
 
-   Команда один раз покажет ключ, ссылку для приложения-аутентификатора (Google Authenticator, Aegis и т. п.) и **10 резервных кодов**. Добавьте ключ в приложение, коды запишите на бумагу или в менеджер паролей и очистите экран. Повторно их не показать.
+   Команда один раз покажет ключ, ссылку для приложения-аутентификатора (Google Authenticator, Aegis и т. п.) и **10 резервных кодов**. Добавьте ключ в приложение, коды запишите на бумагу или в менеджер паролей и очистите экран (`clear`). Повторно их не показать.
 
-4. Проверка: `npm run admin:operator -- status --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp` → «Роль ADMIN; второй фактор настроен».
+4. Проверка: `dc run --rm admin-tools scripts/admin-operator.ts status --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp` → «Роль ADMIN; второй фактор настроен».
 5. Войдите на `https://synyp.kz/login`, введите код из приложения. Проверьте вход одним резервным кодом (он после этого сгорит — у вас останется 9).
 
-**[Решает владелец]** Кто ещё будет администратором и кто хранит резервные коды. При потере телефона и всех кодов: `admin:operator -- reset-mfa`, затем снова `enroll-mfa`.
+**[Решает владелец]** Кто ещё будет администратором и кто хранит резервные коды. При потере телефона и всех кодов: `dc run --rm admin-tools scripts/admin-operator.ts reset-mfa --email=... --confirm-database=synyp`, затем снова `enroll-mfa`.
 
 После входа заполните справочники (города, категории, предметы) в кабинете администратора: новая база пустая. Данные из локальной базы `toptap_dev` сами не переносятся — **[Решает владелец]** нужен ли перенос; это отдельная задача для разработчика.
 
 ## 13. Финансовый инструмент администратора
 
-Решения по декларациям, банковским поступлениям, отмене ведомостей, пересмотру первой недели и выпуск ведомостей подтверждает только `npm run finance:admin` с кодом TOTP администратора. Панель на сайте только создаёт запросы.
+Решения по декларациям, банковским поступлениям, отмене ведомостей, пересмотру первой недели и выпуск ведомостей подтверждает только финансовый инструмент с кодом TOTP администратора. Панель на сайте только создаёт запросы.
 
-- Роль `synyp_finance_admin` и её пароль созданы в разделе 7.
-- Адрес подключения `FINANCE_ADMIN_DATABASE_URL` хранится **только на компьютере администратора**. Никогда — в `/etc/synyp/app.env` или на сервере.
-- Запуск (один код TOTP на все решения):
+- Роль `synyp_finance_admin` и её пароль созданы в разделе 7; адрес подключения — только в `/etc/synyp/finance-admin.env`, его читает один сервис `finance-admin`. В `app.env` его нет.
+- Запуск на сервере (один код TOTP на все решения):
 
-  ```powershell
-  npm run finance:admin -- all --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp
+  ```bash
+  cd /opt/synyp
+  dc run --rm finance-admin scripts/finance-admin.ts all --email=<EMAIL АДМИНИСТРАТОРА> --confirm-database=synyp
   ```
 
-- Как и в разделе 12, **[Нет в репозитории]** способ подключиться с вашего компьютера к базе на сервере. На вашем компьютере файл `.env.finance-admin.local` указывает на локальную `toptap_dev` — его для production не используйте и не перезаписывайте.
+- Файл `.env.finance-admin.local` на вашем компьютере указывает на локальную `toptap_dev` — для production он не нужен, не меняйте его.
 - До 1 января 2027 года действует акция без комиссии, поэтому выпуск ведомостей до этой даты не нужен.
 
 ## 14. Выпуск обновления
@@ -709,7 +750,7 @@ sudo systemctl enable --now synyp-monitor.timer
    sudo journalctl -u synyp-backup.service -n 20 --no-pager
    ```
 
-5. В `/etc/synyp/compose.env` замените оба тега `<СТАРЫЙ SHA12>` на `<НОВЫЙ SHA12>` (`sudo nano /etc/synyp/compose.env`).
+5. В `/etc/synyp/compose.env` замените три тега `<СТАРЫЙ SHA12>` (`SYNYP_IMAGE`, `SYNYP_MIGRATOR_IMAGE`, `SYNYP_OPERATOR_IMAGE`) на `<НОВЫЙ SHA12>` (`sudo nano /etc/synyp/compose.env`).
 6. Миграции и права (если новых миграций нет, команды просто ничего не изменят):
 
    ```bash
@@ -718,6 +759,7 @@ sudo systemctl enable --now synyp-monitor.timer
    dc run --rm migrator
    dc exec -T db psql -U synyp_migrator -d synyp -1 -v ON_ERROR_STOP=1 < ops/postgres/runtime-grants.sql
    dc exec -T db psql -U synyp_migrator -d synyp -1 -v ON_ERROR_STOP=1 < ops/postgres/finance-admin-grants.sql
+   dc exec -T db psql -U synyp_dba -d synyp -1 -v ON_ERROR_STOP=1 < ops/postgres/backup-reader.sql
    dc up -d
    dc restart proxy
    dc ps
@@ -751,7 +793,45 @@ curl -s https://synyp.kz/api/health
 **Новые миграции были применены:** старая версия не запустится — она видит незнакомые миграции и отвечает `ready:false`. Так задумано. Миграции назад не откатываются. Варианты:
 
 - исправление новой версией от разработчика (предпочтительно);
-- восстановление базы из копии, сделанной в шаге 4 раздела 14. При этом пропадут все изменения после копии. **[Нет в репозитории]** готового порядка восстановления рабочей базы — только с разработчиком.
+- восстановление базы из копии, сделанной в шаге 4 раздела 14 (ниже). При этом пропадут все изменения после копии.
+
+**Аварийное восстановление рабочей базы из копии** (`ops/backup/restore-full.sh`). Копия разворачивается в **новую** базу рядом со старой — старую ничто не удаляет, к ней можно вернуться. Скрипт проверяет контрольную сумму, создаёт базу с теми же владельцами и правами и печатает контрольную сводку.
+
+1. Остановите сайт: `dc stop app`.
+2. Положите пару файлов копии (`.dump.gpg` и `.sha256`) в `/var/lib/synyp/restore` на сервере, а экспорт закрытого GPG-ключа — **временно** туда же, как `key.asc`. Подготовьте папку (сервис копий работает от пользователя 1000):
+
+   ```bash
+   sudo chown -R 1000:1000 /var/lib/synyp/restore && sudo chmod 700 /var/lib/synyp/restore
+   sudo install -m 400 -o 1000 -g 1000 /etc/synyp/db-bootstrap.password /var/lib/synyp/restore/dba.password
+   ```
+
+3. Восстановите в новую базу, например `synyp_restored_<ДАТА>`:
+
+   ```bash
+   cd /opt/synyp
+   dc run --rm --no-deps --entrypoint bash \
+     -v /var/lib/synyp/restore:/restore -v /opt/synyp/ops:/ops:ro \
+     -e PGHOST=db -e PGUSER=synyp_dba backup
+   ```
+
+   Откроется оболочка внутри контейнера. В ней:
+
+   ```bash
+   export GNUPGHOME=/tmp/k GPG_TTY=$(tty) PGPASSWORD="$(cat /restore/dba.password)"
+   mkdir -m 700 $GNUPGHOME && gpg --import /restore/key.asc
+   gpg --pinentry-mode loopback --decrypt /restore/<ФАЙЛ>.dump.gpg > /dev/null
+   bash /ops/backup/restore-full.sh /restore/<ФАЙЛ>.dump.gpg synyp_restored_<ДАТА>
+   exit
+   ```
+
+   Третья команда один раз спросит пароль GPG-ключа и запомнит его на несколько минут — дальше скрипт расшифрует копию сам. Пароль базы берётся из файла и не попадает в журналы команд. Сразу после выхода удалите ключ и пароль:
+
+   ```bash
+   sudo shred -u /var/lib/synyp/restore/key.asc /var/lib/synyp/restore/dba.password
+   ```
+
+4. Переключите сайт на новую базу: в `compose.env` — `SYNYP_DATABASE=synyp_restored_<ДАТА>`; в `app.env`, `migrator.env`, `operator.env`, `finance-admin.env` замените `/synyp` в конце адреса на `/synyp_restored_<ДАТА>`. Затем `dc up -d` и проверка `/api/health`. Фото восстанавливаются отдельно: `ops/backup/restore-avatars.sh`.
+5. Старую базу `synyp` удаляйте только через несколько дней и только после решения владельца.
 
 Никогда не выполняйте `docker compose down -v`, `docker volume rm`, `docker volume prune`, `docker system prune --volumes`: они удаляют базу и фото.
 
@@ -798,11 +878,16 @@ curl -s https://synyp.kz/api/health
 - [ ] `/terms` и `/privacy` проверены юристом (сейчас это черновики без реквизитов оператора).
 - [ ] Почтовый сервис и место хранения данных согласованы.
 - [ ] Учёт комиссии согласован с бухгалтером (до 1 января 2027 года — акция без комиссии).
-- [ ] Принято решение `PRODUCTION_APPROVED=yes`.
+- [ ] Принято решение открыть сайт всем: `SYNYP_CADDYFILE=./ops/Caddyfile` (раздел 8).
 
-## Что в этой инструкции не проверено
+## Что проверено и что нет
 
-- Порядок раздела 7 (роли → `main-db-prerequisites.sql` → миграции → права) на новой пустой базе production целиком не прогонялся. Тесты проекта готовят базу похожим, но не тем же путём (`scripts/security-test-env.mjs`).
-- Вход в `psql` внутри контейнера без пароля (`dc exec ... psql -U ...`) опирается на стандартную настройку образа `postgres:17-bookworm` (локальный вход доверенный). Тот же приём использует `scripts/migrate-main-database.mjs`.
-- Создание копии ролью `synyp_backup` на базе со всеми 27 миграциями не проверялось; по коду ожидается ошибка доступа к схеме `synyp_admin` (раздел 10.2).
-- Пробное восстановление (10.4), запуск администраторских команд против сервера (12, 13) и аварийное восстановление рабочей базы в проекте не описаны.
+Проверено командой `npm run db:rehearse-production` (у владельца на Windows, 1 декабря 2026 года) на одноразовом PostgreSQL 17 с синтетическими данными: роли новой базы, все 27 миграций, права приложения, финансового инструмента и копий, копия ролью `synyp_backup` (`ops/backup/create.sh`, база и фото), полное восстановление `ops/backup/restore-full.sh` в другую базу с совпадением всех таблиц, владельцев и прав, инструменты образа `synyp-operator` против восстановленной базы.
+
+Не проверено на настоящем сервере:
+
+- вход в `psql` внутри контейнера без пароля (`dc exec ... psql -U ...`) — стандартная настройка образа `postgres:17-bookworm`, тот же приём использует `scripts/migrate-main-database.mjs`;
+- получение сертификата, закрытый просмотр Caddy и переадресация `www`;
+- systemd-таймеры и отправка копий во второе хранилище;
+- команда аварийного восстановления из раздела 15 целиком (сам скрипт испытан репетицией);
+- размер сервера и лимиты памяти — оценка по файлу compose.

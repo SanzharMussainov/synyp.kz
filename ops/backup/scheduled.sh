@@ -7,4 +7,6 @@ mapfile -t archives < <(docker compose --env-file /etc/synyp/compose.env -f comp
 for archive in "${archives[@]}"; do
   bash ops/backup/offsite.sh "$archive"
 done
+# Old local archives go only after the new pair is safely in the second storage.
+bash ops/backup/prune.sh
 

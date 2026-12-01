@@ -12,6 +12,12 @@
 src/generated/
 !public/
 !public/**
+!scripts/bootstrap-admin.ts
+!scripts/admin-operator.ts
+!scripts/operator-db.ts
+!scripts/finance-admin.ts
+!scripts/retention.ts
+!scripts/review-reminders.ts
 !ops/
 !ops/build-migrator.mjs
 !ops/postgres/

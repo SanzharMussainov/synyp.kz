@@ -1,5 +1,9 @@
+*.sh text eol=lf
+ops/** text eol=lf
+compose*.yaml text eol=lf
+prisma/migrations/** text eol=lf
 ops/backup/*.sh text eol=lf
 ops/postgres/*.sql text eol=lf
 ops/systemd/* text eol=lf
-ops/Caddyfile text eol=lf
+ops/Caddyfile* text eol=lf
 Dockerfile.production text eol=lf

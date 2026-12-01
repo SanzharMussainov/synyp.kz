@@ -1,7 +1,8 @@
 name: synyp-production
 services:
   db:
-    image: postgres:17-bookworm
+    # Pin by digest in compose.env: POSTGRES_IMAGE=postgres:17-bookworm@sha256:...
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${SYNYP_DATABASE:-synyp}
@@ -10,6 +11,7 @@ services:
     secrets: [bootstrap_password]
     volumes: [pgdata:/var/lib/postgresql/data]
     networks: [data]
+    mem_limit: ${DB_MEMORY_LIMIT:-1g}
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 10s
@@ -51,15 +53,25 @@ services:
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    mem_limit: ${APP_MEMORY_LIMIT:-1g}
     logging: *logging
   proxy:
-    image: caddy:2-alpine
+    # Pin by digest in compose.env: CADDY_IMAGE=caddy:2-alpine@sha256:...
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
     restart: unless-stopped
     environment:
       SYNYP_DOMAIN: ${SYNYP_DOMAIN:?Set domain}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME contact}
+      # Closed preview only (ops/Caddyfile.preview): login and bcrypt hash of the password.
+      PREVIEW_USER: ${PREVIEW_USER:-}
+      PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:-}
     ports: ["80:80","443:443","443:443/udp"]
-    volumes: [./ops/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
+    # ops/Caddyfile for the public site; ops/Caddyfile.preview before the launch.
+    volumes:
+      - "${SYNYP_CADDYFILE:-./ops/Caddyfile}:/etc/caddy/Caddyfile:ro"
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: ${PROXY_MEMORY_LIMIT:-256m}
     networks: [web]
     depends_on:
       app: {condition: service_healthy}
@@ -75,9 +87,48 @@ services:
     env_file: ${MIGRATOR_ENV_FILE:?Private migrator env file}
     networks: [data]
     restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  # Operator tools (image synyp-operator:<sha12>, Dockerfile.production target operator).
+  # tools: jobs of the application role — retention.ts, review-reminders.ts.
+  #   docker compose ... run --rm tools scripts/retention.ts
+  tools: &operator
+    profiles: [maintenance]
+    image: ${SYNYP_OPERATOR_IMAGE:-synyp-operator:set-SYNYP_OPERATOR_IMAGE}
+    env_file: ${APP_ENV_FILE:?Private runtime env file}
+    environment:
+      DEPLOYMENT_ENV: production
+    networks: [data]
+    restart: "no"
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  # admin-tools: the first administrator, MFA, roles — as synyp_migrator (owner level).
+  #   docker compose ... run --rm admin-tools scripts/admin-operator.ts status --email=... --confirm-database=synyp
+  admin-tools:
+    <<: *operator
+    # enroll-mfa prints the TOTP key and recovery codes: keep them out of Docker logs.
+    logging: {driver: none}
+    env_file:
+      - ${APP_ENV_FILE:?Private runtime env file}
+      - path: ${OPERATOR_ENV_FILE:-/etc/synyp/operator.env}
+        required: false
+  # finance-admin: trusted confirmations with TOTP, as synyp_finance_admin only. Its env
+  # file is separate from the application's (AGENTS.md).
+  #   docker compose ... run --rm finance-admin scripts/finance-admin.ts all --confirm-database=synyp
+  finance-admin:
+    <<: *operator
+    logging: {driver: none}
+    env_file:
+      - path: ${FINANCE_ADMIN_ENV_FILE:-/etc/synyp/finance-admin.env}
+        required: false
   backup:
     profiles: [maintenance]
-    image: postgres:17-bookworm
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
     user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
     read_only: true
     cap_drop: [ALL]

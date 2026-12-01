@@ -2,7 +2,8 @@
 //   npm run release:images
 // The build context is `git archive HEAD` (LF line endings, no ignored or untracked
 // files, no local env files), so the images and the migration checksums do not depend
-// on the Windows working copy. Tags: synyp-runtime:<sha12>, synyp-migrator:<sha12>.
+// on the Windows working copy. Tags: synyp-runtime:<sha12>, synyp-migrator:<sha12>,
+// synyp-operator:<sha12> (administrator tools for the server).
 // Afterwards scripts/scan-release-images.mjs checks every image layer for configured
 // secret values. Nothing is pushed or deployed.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -22,11 +23,17 @@ if (git("status", "--porcelain", "--untracked-files=no"))
   );
 const revision = git("rev-parse", "HEAD");
 const tag = revision.slice(0, 12);
-const context = execFileSync("git", ["archive", "--format=tar", "HEAD"], {
-  maxBuffer: 512 * 1024 * 1024,
-});
+// core.autocrlf=false: the archive keeps the repository's LF line endings whatever the
+// local git configuration (migration checksums and shell scripts depend on it).
+const context = execFileSync(
+  "git",
+  ["-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD"],
+  {
+    maxBuffer: 512 * 1024 * 1024,
+  },
+);
 const images = [];
-for (const target of ["runtime", "migrator"]) {
+for (const target of ["runtime", "migrator", "operator"]) {
   const image = `synyp-${target}:${tag}`;
   console.log(`Сборка ${image} из ${revision} …`);
   const build = spawnSync(

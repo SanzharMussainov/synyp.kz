@@ -22,6 +22,7 @@
     "db:manifest": "node scripts/schema-manifest.mjs",
     "db:schema-check": "tsx scripts/schema-check.ts",
     "db:rehearse-main": "node scripts/rehearse-main-migration.mjs",
+    "db:rehearse-production": "node scripts/rehearse-production-db.mjs",
     "db:migrate-main": "node scripts/migrate-main-database.mjs",
     "test": "node scripts/test-db.mjs",
     "mail:send": "tsx --env-file=.env.local scripts/mail.ts",

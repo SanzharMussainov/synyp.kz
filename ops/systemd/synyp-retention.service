@@ -1,0 +1,7 @@
+[Unit]
+Description=Delete expired Synyp sessions, tokens, rate-limit records and outbox messages
+After=docker.service
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/synyp
+ExecStart=/usr/bin/docker compose --env-file /etc/synyp/compose.env -f compose.production.yaml run --rm -T tools scripts/retention.ts

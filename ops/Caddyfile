@@ -1,6 +1,10 @@
 {
  email {$ACME_EMAIL}
 }
+# www.<domain> leads to the main address.
+www.{$SYNYP_DOMAIN} {
+ redir https://{$SYNYP_DOMAIN}{uri} permanent
+}
 {$SYNYP_DOMAIN} {
  encode zstd gzip
  @internal path /api/internal /api/internal/*

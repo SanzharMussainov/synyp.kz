@@ -36,7 +36,10 @@ if [[ -n "$AVATAR_DIR" ]]; then
   done
   [[ -n "$locked" ]] || exit 3
 fi
-PGOPTIONS='-c default_transaction_read_only=on' pg_dump --format=custom --no-password | encrypt >"$part"
+# synyp_admin.batch_grant only carries a TOTP step inside one confirmation transaction
+# (migration 202611130005): its definition is kept, its data never enters a copy.
+PGOPTIONS='-c default_transaction_read_only=on' pg_dump --format=custom --no-password \
+  --exclude-table-data=synyp_admin.batch_grant | encrypt >"$part"
 if [[ -n "$AVATAR_DIR" ]]; then
   tar --create --file=- --directory="$AVATAR_DIR" --numeric-owner . | encrypt >"$photos"
   # Ending the holder session releases the lock.

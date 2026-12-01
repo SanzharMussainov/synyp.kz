@@ -1,0 +1,23 @@
+# Closed preview before the public launch (docs/DEPLOY_PRODUCTION.md, section 8):
+# the real certificate and the real site, but a login and password for every visitor
+# and no indexing. Select it with SYNYP_CADDYFILE=./ops/Caddyfile.preview in
+# compose.env; PREVIEW_USER and PREVIEW_PASSWORD_HASH (caddy hash-password) too.
+{
+ email {$ACME_EMAIL}
+}
+www.{$SYNYP_DOMAIN} {
+ redir https://{$SYNYP_DOMAIN}{uri} permanent
+}
+{$SYNYP_DOMAIN} {
+ encode zstd gzip
+ @internal path /api/internal /api/internal/*
+ respond @internal 404
+ # The readiness check stays open for ops/monitor/check.sh; it shows no data.
+ @protected not path /api/health /api/internal /api/internal/*
+ basic_auth @protected {
+  {$PREVIEW_USER} {$PREVIEW_PASSWORD_HASH}
+ }
+ header X-Robots-Tag "noindex, nofollow"
+ header Strict-Transport-Security "max-age=31536000"
+ reverse_proxy app:3000
+}
