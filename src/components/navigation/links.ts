@@ -60,6 +60,7 @@ export const cabinetTabs: Record<NavigationRole, CabinetTab[]> = {
     { href: "/admin?section=users", label: "Пользователи" },
     { href: "/admin?section=deletions", label: "Удаление" },
     { href: "/admin?section=audit", label: "Аудит" },
+    { href: "/admin?section=stats", label: "Статистика" },
     { href: "/admin/reviews", label: "Фото и отзывы" },
     { href: "/admin/finance", label: "Финансы" },
   ],

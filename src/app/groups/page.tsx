@@ -6,6 +6,7 @@ import {
   Pagination,
 } from "@/components/catalog/marketplace";
 import { Filters } from "@/components/catalog/filters";
+import { QuickFilters } from "@/components/catalog/quick-filters";
 import { catalog, facets } from "@/modules/catalog/service";
 import {
   parseFilters,
@@ -40,6 +41,7 @@ export default async function Groups({ searchParams }: Props) {
       <p className="mt-3 mb-8 text-muted-foreground">
         Для школы, работы и собственных интересов. Онлайн или рядом с вами.
       </p>
+      <QuickFilters filters={f} />
       <Filters filters={f} options={options} />
       {f.invalid && (
         <p role="alert" className="mb-5 rounded-2xl bg-sun p-4 text-sun-ink">

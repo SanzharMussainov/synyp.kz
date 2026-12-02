@@ -467,9 +467,11 @@ test("SEO01 unique metadata, canonical and demo indexing exclusion", async ({
       .getAttribute("content");
     expect(description?.length).toBeGreaterThan(20);
     descriptions.add(description!);
+    // С metadataBase Next.js пишет адрес главной без завершающего слеша — это тот же
+    // адрес (https://synyp.kz и https://synyp.kz/ равны).
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
-      origin + path,
+      path === "/" ? origin : origin + path,
     );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
@@ -2184,6 +2186,96 @@ test("GUEST01 заявка без регистрации: две кнопки, �
     await db.group.update({ where: { id: g.id }, data: { isDemo: true } });
     await db.teacherProfile.update({
       where: { userId: g.teacherId },
+      data: { isDemo: true },
+    });
+  }
+});
+
+test("GROW01 быстрые фильтры, превью ссылки, «предмет в городе» и «Поделиться»", async ({
+  page,
+  request,
+}) => {
+  // С середины набора сервер работает без демо-режима: на время теста группы 2 и 3
+  // и их преподаватель становятся обычными (как в GUEST01), потом всё возвращается.
+  const slugs = ["demo-lesson-2", "demo-lesson-3"];
+  const fixture = await db.group.findUniqueOrThrow({
+    where: { slug: "demo-lesson-2" },
+    include: { publishedRevision: { include: { subject: true, city: true } } },
+  });
+  await db.group.updateMany({
+    where: { slug: { in: slugs } },
+    data: { isDemo: false },
+  });
+  await db.teacherProfile.update({
+    where: { userId: fixture.teacherId },
+    data: { isDemo: false },
+  });
+  try {
+    // Быстрые фильтры видны без раскрытия формы и включаются одним нажатием.
+    await page.goto("/groups");
+    await page.getByRole("link", { name: "Онлайн", exact: true }).click();
+    await expect(page).toHaveURL(/format=ONLINE/);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Быстрые фильтры" })
+        .getByRole("link", { name: /Онлайн — выбрано/ }),
+    ).toHaveAttribute("aria-current", "true");
+
+    // Превью ссылки на группу: картинка PNG для WhatsApp, адрес настоящего сайта.
+    expect((await page.goto("/groups/demo-lesson-2"))?.status()).toBe(200);
+    const image = await page
+      .locator('meta[property="og:image"]')
+      .first()
+      .getAttribute("content");
+    expect(image).toBe(
+      "http://127.0.0.1:3003/groups/demo-lesson-2/opengraph-image",
+    );
+    const png = await request.get("/groups/demo-lesson-2/opengraph-image");
+    expect(png.status()).toBe(200);
+    expect(png.headers()["content-type"]).toContain("image/png");
+    expect((await png.body()).length).toBeGreaterThan(5000);
+    expect(
+      (await request.get("/groups/no-such-group/opengraph-image")).status(),
+    ).toBe(404);
+    const home = await request.get("/");
+    expect(await home.text()).toContain(
+      'property="og:image" content="http://127.0.0.1:3003/opengraph-image"',
+    );
+
+    // «Предмет в городе»: заголовок, факты, вопросы-ответы и их разметка.
+    const r = fixture.publishedRevision!;
+    await page.goto(`/subjects/${r.subject.slug}/${r.city!.slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      `${r.subject.name} в городе ${r.city!.name}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Вопросы и ответы" }),
+    ).toBeVisible();
+    const faq = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    expect(faq.some((t) => JSON.parse(t)["@type"] === "FAQPage")).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    // «Поделиться»: ссылка в WhatsApp с текстом и адресом группы.
+    await page.goto("/groups/demo-lesson-3");
+    const share = page.getByRole("link", { name: "Поделиться в WhatsApp" });
+    await expect(share).toBeVisible();
+    const href = decodeURIComponent((await share.getAttribute("href"))!);
+    expect(href.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(href).toContain("/groups/demo-lesson-3");
+    expect(href).toContain("в месяц");
+  } finally {
+    await db.group.updateMany({
+      where: { slug: { in: slugs } },
+      data: { isDemo: true },
+    });
+    await db.teacherProfile.update({
+      where: { userId: fixture.teacherId },
       data: { isDemo: true },
     });
   }

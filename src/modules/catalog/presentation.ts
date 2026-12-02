@@ -56,3 +56,13 @@ export function dateText(date: Date) {
     timeZone: "UTC",
   }).format(date);
 }
+/** Текст для чата при «Поделиться»: название, время, цена и пробное занятие. */
+export function shareText(g: {
+  title: string;
+  schedule: Schedule[];
+  timezone: string;
+  monthlyPriceTiyn: bigint;
+  trialLesson: boolean;
+}) {
+  return `${g.title} — ${scheduleText(g.schedule)} (${timezoneText(g.timezone)}), ${priceText(g.monthlyPriceTiyn)} в месяц.${g.trialLesson ? " Первое занятие бесплатно." : ""} Подробности и запись на synyp.kz:`;
+}

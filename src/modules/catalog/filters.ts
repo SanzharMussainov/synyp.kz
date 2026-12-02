@@ -13,6 +13,8 @@ export type CatalogFilters = {
   minPrice: string;
   maxPrice: string;
   seats: boolean;
+  /** Только группы с бесплатным первым занятием. */
+  trial: boolean;
   sort: "latest" | "price-asc" | "price-desc" | "start";
   page: number;
   invalid: boolean;
@@ -69,11 +71,17 @@ export function parseFilters(params: SearchParams = {}): CatalogFilters {
     exam: text("exam"),
     language: text("language"),
     format: choose("format", ["", "ONLINE", "OFFLINE"] as const, ""),
-    weekday: choose("weekday", ["", "1", "2", "3", "4", "5", "6", "7"], ""),
+    // "weekend" — суббота или воскресенье.
+    weekday: choose(
+      "weekday",
+      ["", "1", "2", "3", "4", "5", "6", "7", "weekend"],
+      "",
+    ),
     time: choose("time", ["", "morning", "afternoon", "evening"] as const, ""),
     minPrice,
     maxPrice,
     seats: choose("seats", ["", "1"], "") === "1",
+    trial: choose("trial", ["", "1"], "") === "1",
     sort: choose(
       "sort",
       ["latest", "price-asc", "price-desc", "start"] as const,
@@ -103,6 +111,7 @@ export function filterUrl(filters: CatalogFilters, page = filters.page) {
   ] as const)
     if (filters[key]) query.set(key, filters[key]);
   if (filters.seats) query.set("seats", "1");
+  if (filters.trial) query.set("trial", "1");
   if (filters.sort !== "latest") query.set("sort", filters.sort);
   if (page > 1) query.set("page", String(page));
   return query.size ? `?${query}` : "";

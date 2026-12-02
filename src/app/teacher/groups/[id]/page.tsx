@@ -8,6 +8,10 @@ import { GroupEditor, GroupActions } from "@/components/teaching/forms";
 import { stateText, flagText } from "@/modules/teaching/presentation";
 import type { GroupInput } from "@/modules/teaching/validation";
 import { StatusNotice } from "@/components/ui/status-badge";
+import { ShareGroup } from "@/components/catalog/share";
+import { publicGroup } from "@/modules/catalog/service";
+import { shareText } from "@/modules/catalog/presentation";
+import { siteOrigin } from "@/modules/catalog/seo";
 export default async function Page({
   params,
 }: {
@@ -23,6 +27,9 @@ export default async function Page({
   const g = data.groups[0]!;
   const r = g.revisions[0];
   const options = await teachingOptions(h);
+  // Опубликованная группа: ссылка и готовый текст для родительских чатов.
+  const listed =
+    g.status === "PUBLISHED" && g.slug ? await publicGroup(g.slug) : null;
   const initial: GroupInput | undefined = r
     ? {
         title: r.title,
@@ -41,6 +48,7 @@ export default async function Page({
           ? `${r.lessonPriceTiyn / 100n}.${String(r.lessonPriceTiyn % 100n).padStart(2, "0")}`
           : undefined,
         monthlyPrice: `${r.monthlyPriceTiyn / 100n}.${String(r.monthlyPriceTiyn % 100n).padStart(2, "0")}`,
+        trialLesson: r.trialLesson,
         capacity: r.proposedCapacity ?? g.capacity,
         schedule: r.schedule.map((s) => ({
           weekday: s.weekday,
@@ -92,6 +100,19 @@ export default async function Page({
             </Link>
           )}
         </p>
+      )}
+      {listed && (
+        <section className="my-6 rounded-2xl bg-card p-5 shadow-soft">
+          <h2 className="text-xl font-semibold">Поделиться группой</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Отправьте ссылку в родительские чаты: WhatsApp покажет карточку с
+            названием, временем, ценой и числом свободных мест.
+          </p>
+          <ShareGroup
+            url={new URL(`/groups/${listed.slug}`, siteOrigin()).href}
+            text={shareText(listed)}
+          />
+        </section>
       )}
       {!!r?.contactFlags.length && (
         <p className="rounded-xl bg-sun p-4 text-sm text-sun-ink">

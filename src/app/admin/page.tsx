@@ -1,10 +1,11 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { adminPageUser } from "@/modules/admin/page-user";
-import { adminData } from "@/modules/admin/service";
+import { adminData, adminStatsData } from "@/modules/admin/service";
 import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
 import { priceText, scheduleText } from "@/modules/catalog/presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { AdminStats } from "@/components/admin/stats";
 export default async function Page({
   searchParams,
 }: {
@@ -14,14 +15,23 @@ export default async function Page({
   const q = await searchParams;
   const section =
     typeof q.section === "string" &&
-    ["groups", "profiles", "users", "deletions", "audit", "taxonomy"].includes(
-      q.section,
-    )
+    [
+      "groups",
+      "profiles",
+      "users",
+      "deletions",
+      "audit",
+      "taxonomy",
+      "stats",
+    ].includes(q.section)
       ? q.section
       : "groups";
   const page = Math.floor(Math.min(10000, Math.max(1, Number(q.page) || 1)));
   const search = typeof q.search === "string" ? q.search.slice(0, 100) : "";
-  const data = await adminData(await headers(), section, page, search);
+  const data =
+    section === "stats"
+      ? await adminStatsData(await headers())
+      : await adminData(await headers(), section, page, search);
   return (
     <main id="main">
       <h1 className="mb-6 text-3xl font-bold">Администрирование</h1>
@@ -47,8 +57,9 @@ export default async function Page({
                   · {r.venue} · {r.teachingLanguage}
                 </p>
                 <p>
-                  {priceText(r.monthlyPriceTiyn)} / месяц · вместимость{" "}
-                  {r.proposedCapacity ?? g.capacity} · внешние места{" "}
+                  {priceText(r.monthlyPriceTiyn)} / месяц
+                  {r.trialLesson ? " · первое занятие бесплатно" : ""} ·
+                  вместимость {r.proposedCapacity ?? g.capacity} · внешние места{" "}
                   {g.externallyOccupiedSeats}
                 </p>
                 <p>
@@ -98,6 +109,11 @@ export default async function Page({
                           g.publishedRevision.examComponent?.component.name ||
                             "Весь экзамен",
                           r.examComponent?.component.name || "Весь экзамен",
+                        ],
+                        [
+                          "Пробное занятие",
+                          g.publishedRevision.trialLesson ? "Бесплатно" : "Нет",
+                          r.trialLesson ? "Бесплатно" : "Нет",
                         ],
                         [
                           "Цена занятия",
@@ -359,6 +375,7 @@ export default async function Page({
           ))}
         </>
       )}
+      {data.kind === "stats" && <AdminStats data={data} />}
       {data.kind === "audit" && (
         <>
           <h2 className="text-2xl">Журнал аудита</h2>
@@ -463,7 +480,7 @@ export default async function Page({
           ))}
         </>
       )}
-      {data.kind !== "taxonomy" && (
+      {data.kind !== "taxonomy" && data.kind !== "stats" && (
         <nav className="mt-8 flex gap-5">
           {page > 1 && (
             <Link

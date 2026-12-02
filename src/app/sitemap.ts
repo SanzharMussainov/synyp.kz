@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import {
   demoAllowed,
+  indexableCombos,
   indexableGroups,
   seoTaxonomies,
 } from "@/modules/catalog/service";
@@ -10,6 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (demoAllowed()) return [];
   const groups = await indexableGroups();
   const taxonomy = await seoTaxonomies(true);
+  const combos = await indexableCombos();
   const paths = [
     "/",
     "/for-teachers",
@@ -22,6 +24,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...taxonomy.map(
       (s) => `/${s.kind === "subject" ? "subjects" : "cities"}/${s.slug}`,
     ),
+    // «Предмет в городе»: очные группы направления в городе.
+    ...combos.map((c) => `/subjects/${c.subject}/${c.city}`),
   ];
   const changed = new Map(
     groups.map((g) => [`/groups/${g.slug}`, new Date(g.updatedAt)]),

@@ -2,16 +2,21 @@ import { SiteHeader } from "@/components/navigation/site-header";
 import type { Metadata } from "next";
 import { appConfig } from "@/lib/config";
 import { ru } from "@/i18n/ru";
+import { siteOrigin } from "@/modules/catalog/seo";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: {
-    default: appConfig.brandName,
-    template: `%s · ${appConfig.brandName}`,
-  },
-  description: ru.description,
-  robots: { index: false, follow: false },
-};
+// Read at request time: the site address comes from the runtime environment.
+export function generateMetadata(): Metadata {
+  return {
+    metadataBase: new URL(siteOrigin()),
+    title: {
+      default: appConfig.brandName,
+      template: `%s · ${appConfig.brandName}`,
+    },
+    description: ru.description,
+    robots: { index: false, follow: false },
+  };
+}
 
 export default function RootLayout({
   children,

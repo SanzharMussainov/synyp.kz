@@ -74,6 +74,8 @@ export const groupSchema = z
       .optional(),
     monthlyPrice: z.string().refine((v) => tiyn(v) !== null),
     capacity: z.number().int().min(1).max(1000),
+    // Первое занятие бесплатно: условие группы, проходит модерацию вместе с редакцией.
+    trialLesson: z.boolean().default(false),
     schedule: scheduleSchema,
   })
   .strict()

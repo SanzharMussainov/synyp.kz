@@ -72,7 +72,9 @@ export function Filters({
               "Пятница",
               "Суббота",
               "Воскресенье",
-            ].map((name, i) => ({ slug: String(i + 1), name })),
+            ]
+              .map((name, i) => ({ slug: String(i + 1), name }))
+              .concat({ slug: "weekend", name: "Выходные (сб или вс)" }),
           )}
           {select("time", "Время начала (местное)", [
             { slug: "morning", name: "До 12:00" },
@@ -114,6 +116,16 @@ export function Filters({
               className="size-4 accent-primary"
             />
             Только со свободными местами
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="trial"
+              value="1"
+              defaultChecked={f.trial}
+              className="size-4 accent-primary"
+            />
+            Первое занятие бесплатно
           </label>
           <Button type="submit">Показать занятия</Button>
           <Link

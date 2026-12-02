@@ -101,6 +101,40 @@ export async function queueApplicationUpdate(
     },
   });
 }
+/** One reminder email to a teacher: how many applications wait for an answer. */
+export async function queueTeacherReminder(
+  tx: Prisma.TransactionClient,
+  teacherId: string,
+  waiting: number,
+) {
+  if (waiting < 1) return;
+  const recipient = await tx.user.findFirst({
+    where: {
+      id: teacherId,
+      role: "TEACHER",
+      emailVerified: true,
+      suspended: false,
+    },
+    select: { email: true },
+  });
+  if (!recipient) return;
+  await tx.outboxMessage.create({
+    data: {
+      subjectId: teacherId,
+      expiresAt: new Date(Date.now() + 12 * 3600000),
+      encryptedPayload: encrypt({
+        to: recipient.email,
+        subject: appConfig.brandName + " · Заявки ждут ответа",
+        text:
+          `Родители ждут вашего решения. Заявок без ответа: ${waiting}.\n\n` +
+          "Ответьте в кабинете: " +
+          settings().origin +
+          "/teacher/applications?filter=new\n\n" +
+          "Если мест нет или группа не подходит, отклоните заявку — родитель сможет выбрать другую группу.",
+      }),
+    },
+  });
+}
 export async function queueReviewReminder(
   tx: Prisma.TransactionClient,
   parentId: string,

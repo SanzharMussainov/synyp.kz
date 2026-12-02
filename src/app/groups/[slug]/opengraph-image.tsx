@@ -1,0 +1,45 @@
+import { ImageResponse } from "next/og";
+import { OgCard, ogSize } from "@/components/brand/og-card";
+import { subjectStyle } from "@/components/ui/tone";
+import { publicGroup } from "@/modules/catalog/service";
+import { scheduleText, timezoneText } from "@/modules/catalog/presentation";
+import { cachedPng, pngResponse } from "@/components/brand/og-cache";
+
+// Превью ссылки на группу: преподаватель отправляет её в родительский чат, а WhatsApp
+// показывает карточку с названием, временем, ценой и пробным занятием.
+export const dynamic = "force-dynamic";
+export const alt = "Групповые занятия на synyp.kz";
+export const size = ogSize;
+export const contentType = "image/png";
+
+export default async function Image({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const g = await publicGroup((await params).slug);
+  // Нет такой опубликованной группы — нечего рисовать.
+  if (!g) return new Response(null, { status: 404 });
+  const card = {
+    tone: subjectStyle(`${g.subjectName} ${g.categoryName}`, g.subjectSlug)
+      .tone,
+    chip: `${g.subjectName} · ${g.format === "ONLINE" ? "Онлайн" : g.cityName}`,
+    title: g.title,
+    lines: [
+      `${scheduleText(g.schedule)} · ${timezoneText(g.timezone)}`,
+      `Преподаватель: ${g.teacherName}`,
+    ],
+    // В шрифте превью нет знака ₸.
+    price: `${(g.monthlyPriceTiyn / 100n).toLocaleString("ru-RU")} тг / месяц`,
+    badge: g.trialLesson ? "Первое занятие бесплатно" : undefined,
+    footer:
+      g.availableSeats > 0
+        ? `Свободно мест: ${g.availableSeats} из ${g.capacity}`
+        : "Мест пока нет",
+  };
+  return pngResponse(
+    await cachedPng(JSON.stringify(card), () =>
+      new ImageResponse(<OgCard {...card} />, size).arrayBuffer(),
+    ),
+  );
+}

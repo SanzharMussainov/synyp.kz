@@ -28,4 +28,5 @@ export const REQUIRED_MIGRATIONS = [
   "202611130005_combined_confirmation",
   "202611300001_launch_free_tariff",
   "202612010001_guest_applications",
+  "202612030001_trial_lesson_and_reminders",
 ] as const;

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
 import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
+import { ShareGroup } from "@/components/catalog/share";
 import { JsonLd } from "@/components/seo/json-ld";
 import type { PublicGroup } from "@/modules/catalog/service";
 import {
@@ -17,6 +18,7 @@ import {
   scheduleText,
   dateText,
   timezoneText,
+  shareText,
 } from "@/modules/catalog/presentation";
 export const dynamic = "force-dynamic";
 const load = cache(publicGroup);
@@ -29,6 +31,7 @@ export async function generateMetadata({ params }: Props) {
     `${g.subjectName} · ${g.cityName || "Онлайн"} · ${g.teachingLanguage}. ${g.description.slice(0, 120)}`,
     `/groups/${g.slug}`,
     !g.isDemo,
+    `/groups/${g.slug}/opengraph-image`,
   );
 }
 const languages: Record<string, string> = {
@@ -186,6 +189,9 @@ export default async function Group({ params }: Props) {
                 ["Расписание", scheduleText(g.schedule)],
                 ["Время", timezoneText(g.timezone)],
                 ["Начало", dateText(g.startDate)],
+                ...(g.trialLesson
+                  ? [["Пробное занятие", "Первое занятие бесплатно"]]
+                  : []),
                 ["Язык преподавания", g.teachingLanguage],
                 [
                   "Место",
@@ -213,6 +219,19 @@ export default async function Group({ params }: Props) {
               Контактные данные не публикуются в открытом доступе.
             </p>
           </section>
+          {!g.isDemo && (
+            <section className="mt-6 rounded-2xl bg-card p-6 shadow-soft">
+              <h2 className="text-xl font-black">Поделиться</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Отправьте группу другим родителям — в чате появится карточка с
+                временем и ценой.
+              </p>
+              <ShareGroup
+                url={new URL(`/groups/${g.slug}`, siteOrigin()).href}
+                text={shareText(g)}
+              />
+            </section>
+          )}
         </article>
         <aside
           id="apply"
@@ -223,6 +242,11 @@ export default async function Group({ params }: Props) {
           <p className="mt-1 text-4xl font-black">
             {priceText(g.monthlyPriceTiyn)}
           </p>
+          {g.trialLesson && (
+            <p className="mt-3 inline-block rounded-full bg-mint px-3 py-1 text-sm font-bold text-mint-ink">
+              Первое занятие бесплатно
+            </p>
+          )}
           <p
             className={`mt-5 border-t-[1.5px] border-dashed pt-5 text-sm font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
           >

@@ -1,4 +1,5 @@
 import { seedTaxonomies } from "./taxonomy-seed";
+import { adminStats } from "./stats";
 import { normalizePhone } from "@/modules/auth/phone";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
@@ -327,6 +328,11 @@ export async function adminCommand(headers: Headers, input: unknown) {
       );
     throw error;
   }
+}
+/** Статистика: только администратор (как и остальные разделы). */
+export async function adminStatsData(headers: Headers) {
+  await requireUser(headers, ["ADMIN"]);
+  return adminStats();
 }
 export async function adminData(
   headers: Headers,

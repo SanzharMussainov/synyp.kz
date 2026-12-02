@@ -351,6 +351,8 @@ model GroupRevision {
   examComponentId String?
   examComponent ExamComponentLink? @relation(fields:[examId,examComponentId],references:[examId,componentId],onDelete:Restrict,onUpdate:NoAction)
   lessonPriceTiyn       BigInt?
+  // Первое занятие бесплатно (пробное); проходит модерацию вместе с редакцией.
+  trialLesson           Boolean         @default(false)
   applications          Application[]
   proposedCapacity      Int?
   contactFlags          String[]        @default([])
@@ -450,6 +452,9 @@ model Application {
   contactSharingVersion    String
   // Имя, указанное в заявке без регистрации; у зарегистрированных — null.
   guestName                String?                 @db.VarChar(60)
+  // Напоминания преподавателю о заявке без ответа (не больше двух).
+  teacherReminders         Int                     @default(0) @db.SmallInt
+  teacherRemindedAt        DateTime?               @db.Timestamptz(3)
   createdAt                DateTime                @default(now()) @db.Timestamptz(3)
   decidedAt                DateTime?               @db.Timestamptz(3)
   decisionReason           ParticipationReason?

@@ -33,6 +33,8 @@ export type PublicGroup = {
   startDate: Date;
   monthlyPriceTiyn: bigint;
   lessonPriceTiyn: bigint | null;
+  /** Первое занятие бесплатно (условие одобренной редакции). */
+  trialLesson: boolean;
   capacity: number;
   availableSeats: number;
   teacherSlug: string;
@@ -68,7 +70,7 @@ export function publicCte(realOnly = false) {
     l."slug" AS "levelSlug", l."name" AS "levelName", e."slug" AS "examSlug", e."name" AS "examName",
     ec."name" AS "examComponentName", el."specification" AS "examSpecification",
     r."format", city."slug" AS "citySlug", city."name" AS "cityName", r."venue", r."teachingLanguage",
-    r."timezone", r."startDate", r."monthlyPriceTiyn", r."lessonPriceTiyn", g."capacity",
+    r."timezone", r."startDate", r."monthlyPriceTiyn", r."lessonPriceTiyn", r."trialLesson", g."capacity",
     GREATEST(g."capacity" - g."externallyOccupiedSeats" - (
       SELECT COUNT(*) FROM "Enrollment" en JOIN "ParentGroupRelationship" rel ON rel."id" = en."relationshipId"
       WHERE rel."groupId" = g."id" AND en."status" IN ('ACTIVE','CANCELLATION_REQUESTED')
@@ -123,10 +125,14 @@ function conditions(f: CatalogFilters, scope: Scope) {
   if (f.maxPrice)
     parts.push(Prisma.sql`"monthlyPriceTiyn" <= ${tiyn(f.maxPrice)}`);
   if (f.seats) parts.push(Prisma.sql`"availableSeats" > 0`);
+  if (f.trial) parts.push(Prisma.sql`"trialLesson"`);
   if (f.weekday || f.time) {
-    const day = f.weekday
-      ? Prisma.sql`sc."weekday" = ${Number(f.weekday)}`
-      : Prisma.sql`TRUE`;
+    const day =
+      f.weekday === "weekend"
+        ? Prisma.sql`sc."weekday" IN (6, 7)`
+        : f.weekday
+          ? Prisma.sql`sc."weekday" = ${Number(f.weekday)}`
+          : Prisma.sql`TRUE`;
     const time =
       f.time === "morning"
         ? Prisma.sql`sc."startMinute" < 720`
@@ -169,6 +175,7 @@ function safeGroup(row: PublicGroup): PublicGroup {
     startDate: row.startDate,
     monthlyPriceTiyn: row.monthlyPriceTiyn,
     lessonPriceTiyn: row.lessonPriceTiyn,
+    trialLesson: row.trialLesson,
     capacity: row.capacity,
     availableSeats: row.availableSeats,
     teacherSlug: row.teacherSlug,
@@ -339,4 +346,113 @@ export async function indexableGroups() {
     Prisma.sql`${publicCte(true)} SELECT "slug", "teacherSlug", "subjectSlug", "citySlug", "updatedAt" FROM public_groups ORDER BY "id" LIMIT 45000`,
   );
   return rows;
+}
+export type LandingFacts = {
+  total: number;
+  online: number;
+  offline: number;
+  trial: number;
+  minPrice: bigint;
+  maxPrice: bigint;
+  languages: string[];
+  levels: string[];
+  nextStart: Date | null;
+  /** Subject page: its cities; city page: its subjects (offline groups). */
+  related: { slug: string; name: string; total: number }[];
+  /**
+   * Online groups open to a visitor of this page: on a city page all online groups of
+   * the site, on a subject-in-city page those of the subject (a city page lists only the
+   * city's own offline groups).
+   */
+  onlineElsewhere: number;
+};
+/**
+ * Facts for the texts of the subject, city and subject-in-city pages: everything comes
+ * from the published groups of that scope, so the text is always true and different
+ * from page to page.
+ */
+export async function landingFacts(scope: {
+  subject?: string;
+  city?: string;
+}): Promise<LandingFacts> {
+  const where = conditions(parseFilters(), scope);
+  const [rows, related] = await db.$transaction(
+    [
+      db.$queryRaw<
+        {
+          total: number;
+          online: number;
+          offline: number;
+          trial: number;
+          minPrice: bigint | null;
+          maxPrice: bigint | null;
+          languages: string[] | null;
+          levels: string[] | null;
+          nextStart: Date | null;
+        }[]
+      >(
+        Prisma.sql`${publicCte()} SELECT count(*)::int AS total,
+          count(*) FILTER (WHERE "format" = 'ONLINE')::int AS online,
+          count(*) FILTER (WHERE "format" = 'OFFLINE')::int AS offline,
+          count(*) FILTER (WHERE "trialLesson")::int AS trial,
+          min("monthlyPriceTiyn") AS "minPrice", max("monthlyPriceTiyn") AS "maxPrice",
+          array_agg(DISTINCT "teachingLanguage") AS languages,
+          array_agg(DISTINCT "levelName") FILTER (WHERE "levelName" IS NOT NULL) AS levels,
+          min("startDate") FILTER (WHERE "startDate" >= current_date) AS "nextStart"
+        FROM public_groups WHERE ${where}`,
+      ),
+      scope.subject && !scope.city
+        ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
+            Prisma.sql`${publicCte()} SELECT "citySlug" AS slug, "cityName" AS name, count(*)::int AS total FROM public_groups WHERE "subjectSlug" = ${scope.subject} AND "citySlug" IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
+          )
+        : scope.city && !scope.subject
+          ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
+              Prisma.sql`${publicCte()} SELECT "subjectSlug" AS slug, "subjectName" AS name, count(*)::int AS total FROM public_groups WHERE "citySlug" = ${scope.city} GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
+            )
+          : db.$queryRaw<{ slug: string; name: string; total: number }[]>(
+              Prisma.sql`SELECT NULL::text AS slug, NULL::text AS name, 0 AS total WHERE FALSE`,
+            ),
+    ],
+    { isolationLevel: "RepeatableRead" },
+  );
+  const r = rows[0]!;
+  const onlineElsewhere = scope.city
+    ? (
+        await db.$queryRaw<{ total: number }[]>(
+          Prisma.sql`${publicCte()} SELECT count(*)::int AS total FROM public_groups WHERE "format" = 'ONLINE' AND ${scope.subject ? Prisma.sql`"subjectSlug" = ${scope.subject}` : Prisma.sql`TRUE`}`,
+        )
+      )[0]!.total
+    : r.online;
+  return {
+    onlineElsewhere,
+    total: r.total,
+    online: r.online,
+    offline: r.offline,
+    trial: r.trial,
+    minPrice: r.minPrice ?? 0n,
+    maxPrice: r.maxPrice ?? 0n,
+    languages: (r.languages ?? []).map(publicText).sort(),
+    levels: levelOrder(
+      (r.levels ?? []).map((name) => ({ name: publicText(name) })),
+    ).map((l) => l.name),
+    nextStart: r.nextStart,
+    related: related.map((x) => ({ ...x, name: publicText(x.name) })),
+  };
+}
+/** Subject-in-city page (/subjects/<subject>/<city>): names and groups, or null. */
+export async function comboLanding(subject: string, city: string, page = 1) {
+  const result = await catalog({ ...parseFilters(), page }, { subject, city });
+  const first = result.groups[0];
+  if (!result.total || !first) return null;
+  return {
+    subject: { slug: subject, name: first.subjectName },
+    city: { slug: city, name: first.cityName ?? "" },
+    ...result,
+  };
+}
+/** Subject-in-city pairs with real groups, for the sitemap. */
+export async function indexableCombos() {
+  return db.$queryRaw<{ subject: string; city: string }[]>(
+    Prisma.sql`${publicCte(true)} SELECT DISTINCT "subjectSlug" AS subject, "citySlug" AS city FROM public_groups WHERE "citySlug" IS NOT NULL ORDER BY 1, 2 LIMIT 5000`,
+  );
 }

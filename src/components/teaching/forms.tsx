@@ -172,6 +172,7 @@ export function GroupEditor({
       lessonPrice: text("lessonPrice") || undefined,
       monthlyPrice: text("monthlyPrice"),
       capacity: Number(f.get("capacity")),
+      trialLesson: f.get("trialLesson") === "on",
       schedule: slots,
     };
     const parsed = groupSchema.safeParse(data);
@@ -425,6 +426,22 @@ export function GroupEditor({
               max={1000}
               required
             />
+          </label>
+          <label className="flex items-start gap-3 text-sm font-medium sm:col-span-2">
+            <input
+              type="checkbox"
+              name="trialLesson"
+              defaultChecked={initial?.trialLesson ?? false}
+              className="mt-0.5 size-5 shrink-0 accent-primary"
+            />
+            <span>
+              Первое занятие бесплатно (пробное)
+              <span className="mt-1 block font-normal text-muted-foreground">
+                В каталоге появится отметка, и родители смогут найти группу
+                кнопкой «Пробное бесплатно». Комиссия за бесплатное занятие не
+                начисляется.
+              </span>
+            </span>
           </label>
         </div>
         <div>

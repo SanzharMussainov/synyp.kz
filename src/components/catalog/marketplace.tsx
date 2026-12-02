@@ -94,6 +94,11 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
               Демо
             </span>
           )}
+          {g.trialLesson && (
+            <span className="rounded-full bg-card px-3.5 py-1.5 text-mint-ink">
+              Пробное бесплатно
+            </span>
+          )}
           <span className="rounded-full bg-card px-3.5 py-1.5">
             {g.format === "ONLINE" ? "Онлайн" : "Офлайн"}
           </span>
