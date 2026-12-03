@@ -7,6 +7,8 @@ import {
 } from "@/components/catalog/marketplace";
 import { Filters } from "@/components/catalog/filters";
 import { QuickFilters } from "@/components/catalog/quick-filters";
+import { SoftLight } from "@/components/brand/soft-light";
+import { Words } from "@/components/ui/words";
 import { catalog, facets } from "@/modules/catalog/service";
 import {
   parseFilters,
@@ -43,14 +45,17 @@ export default async function Groups({ searchParams }: Props) {
   return (
     <Marketplace>
       <Breadcrumbs items={[{ label: t("Каталог занятий") }]} />
-      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
-        {t("Найдите свои занятия")}
-      </h1>
-      <p className="mt-3 mb-8 text-muted-foreground">
-        {t(
-          "Для школы, работы и собственных интересов. Онлайн или рядом с вами.",
-        )}
-      </p>
+      <div className="relative isolate pt-2 pb-8">
+        <SoftLight tones={["peach", "lilac"]} className="opacity-80" />
+        <h1 className="display text-[clamp(2.4rem,5.4vw,4rem)]">
+          <Words parts={[t("Найдите свои занятия")]} />
+        </h1>
+        <p className="lead motion-rise motion-step-2 mt-4">
+          {t(
+            "Для школы, работы и собственных интересов. Онлайн или рядом с вами.",
+          )}
+        </p>
+      </div>
       <QuickFilters filters={f} />
       <Filters filters={f} options={options} />
       {f.invalid && (

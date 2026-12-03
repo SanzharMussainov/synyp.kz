@@ -30,8 +30,9 @@ export async function SiteHeader() {
     dot > 0 ? appConfig.brandName.slice(0, dot) : appConfig.brandName;
   const zone = dot > 0 ? appConfig.brandName.slice(dot) : "";
   return (
-    <header className="relative z-30">
-      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:gap-3 sm:px-8 sm:py-5">
+    // Шапка закреплена сверху; стекло под ней проявляется при прокрутке (globals.css).
+    <header className="site-header motion-glass">
+      <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3.5 sm:gap-3 sm:px-8 sm:py-4">
         <Link
           href={lp("/")}
           aria-label={t("{brand} — главная", { brand: appConfig.brandName })}

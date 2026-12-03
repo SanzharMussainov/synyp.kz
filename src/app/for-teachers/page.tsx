@@ -9,8 +9,10 @@ import {
   Users,
 } from "lucide-react";
 import { Marketplace } from "@/components/catalog/marketplace";
+import { SoftLight } from "@/components/brand/soft-light";
 import { Button } from "@/components/ui/button";
 import { tones, type Tone } from "@/components/ui/tone";
+import { Words } from "@/components/ui/words";
 import { msg } from "@/i18n/core";
 import { getI18n } from "@/i18n/server";
 import { publicMetadata } from "@/modules/catalog/seo";
@@ -155,21 +157,22 @@ const questions = [
 export default async function ForTeachers() {
   const { t, lp } = await getI18n();
   // Выделение внутри заголовка: фраза целиком, выделенные слова — переменной {mark}.
-  const [headBefore, headAfter = ""] = t(
+  const [headBefore = "", headAfter = ""] = t(
     "Ведите группы. Комиссия — только за {mark} ученика.",
   ).split("{mark}");
   return (
     <Marketplace>
-      <section className="flex flex-col items-center gap-5 pt-10 pb-14 text-center sm:pt-14">
+      <section className="relative isolate flex flex-col items-center gap-5 pt-10 pb-16 text-center sm:pt-16 sm:pb-20">
+        <SoftLight tones={["peach", "mint", "sun"]} />
         <p className="motion-rise rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
           {t("Преподавателям")}
         </p>
-        <h1 className="motion-rise motion-step-1 max-w-[860px] text-[clamp(2.1rem,5.2vw,3.9rem)] leading-[1.06] font-black tracking-tight">
-          {headBefore}
-          <span className="hero-mark text-primary">{t("первую неделю")}</span>
-          {headAfter}
+        <h1 className="display max-w-[900px] text-[clamp(2.3rem,5.6vw,4.25rem)]">
+          <Words
+            parts={[headBefore, { mark: t("первую неделю") }, headAfter]}
+          />
         </h1>
-        <p className="motion-rise motion-step-2 max-w-[640px] text-lg text-muted-foreground sm:text-xl">
+        <p className="lead motion-rise motion-step-2 max-w-[640px]">
           {t(
             "Synyp приводит родителей в ваши группы. Деньги за занятия вы получаете напрямую, а площадке платите один раз за каждого нового ученика.",
           )}
@@ -188,11 +191,13 @@ export default async function ForTeachers() {
 
       <section
         id="commission"
-        className="motion-reveal grid scroll-mt-6 items-center gap-8 rounded-[2.5rem] bg-warm px-5 py-10 sm:px-10 sm:py-14 lg:grid-cols-2"
+        className="grid scroll-mt-6 items-center gap-8 rounded-[2.5rem] bg-warm px-5 py-10 sm:px-10 sm:py-14 lg:grid-cols-2"
       >
         <div>
-          <h2 className="text-3xl font-black">{t("Сколько это стоит")}</h2>
-          <ul className="mt-5 space-y-3.5 text-[17px]">
+          <h2 className="section-title motion-focus">
+            {t("Сколько это стоит")}
+          </h2>
+          <ul className="motion-cascade mt-6 space-y-3.5 text-[17px]">
             <li className="rounded-2xl bg-mint px-4 py-3 text-mint-ink">
               <strong>{t("До 1 января 2027 года — без комиссии.")}</strong>{" "}
               {t(
@@ -221,12 +226,12 @@ export default async function ForTeachers() {
             </li>
           </ul>
         </div>
-        <div className="motion-lift rounded-[2rem] bg-card p-6 shadow-soft sm:p-8">
+        <div className="motion-lift rounded-[2rem] bg-card p-6 shadow-glow sm:p-8">
           <p className="text-sm font-bold text-primary-ink">{t("Пример")}</p>
           <p className="mt-1 text-muted-foreground">
             {t("Занятие стоит 3 000 ₸, три занятия в неделю.")}
           </p>
-          <dl className="mt-5 space-y-3 text-[17px]">
+          <dl className="motion-cascade mt-5 space-y-3 text-[17px]">
             {(
               [
                 [t("Первая неделя: 3 занятия × 3 000 ₸"), "9 000 ₸"],
@@ -240,7 +245,9 @@ export default async function ForTeachers() {
                 className="flex items-baseline justify-between gap-4 border-b border-dashed pb-3 last:border-0 last:pb-0"
               >
                 <dt>{label}</dt>
-                <dd className="shrink-0 text-xl font-black">{value}</dd>
+                <dd className="shrink-0 text-xl font-black tracking-[-0.02em]">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -252,70 +259,79 @@ export default async function ForTeachers() {
         </div>
       </section>
 
-      <section className="motion-reveal pt-16">
-        <h2 className="text-center text-3xl font-black">
+      <section className="pt-20">
+        <h2 className="section-title motion-focus text-center">
           {t("Чем удобен Synyp")}
         </h2>
-        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="motion-cascade mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {benefits.map(([Icon, tone, title, text]) => (
             <li
               key={title}
-              className="motion-lift flex flex-col gap-3 rounded-[1.9rem] bg-card p-7 shadow-soft hover:shadow-md"
+              className={`motion-lift flex flex-col gap-3 rounded-[2rem] p-7 ${tones[tone].bg}`}
             >
               <span
                 aria-hidden
-                className={`motion-hop grid size-14 place-items-center rounded-[1.25rem] ${tones[tone].bg} ${tones[tone].ink}`}
+                className={`motion-hop grid size-14 place-items-center rounded-[1.25rem] bg-card ${tones[tone].ink}`}
               >
                 <Icon size={28} />
               </span>
-              <h3 className="text-xl font-bold">{t(title)}</h3>
+              <h3 className="mt-2 text-xl font-black">{t(title)}</h3>
               <p className="text-muted-foreground">{t(text)}</p>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="motion-reveal pt-16">
-        <h2 className="text-center text-3xl font-black">{t("Как начать")}</h2>
-        <ol className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="pt-20">
+        <h2 className="section-title motion-focus text-center">
+          {t("Как начать")}
+        </h2>
+        <ol className="motion-cascade mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map(([title, text], index) => (
+            // Порядок шагов передаёт <ol>; крупная цифра — оформление.
             <li
               key={title}
-              className="motion-lift flex flex-col gap-2.5 rounded-[1.9rem] bg-card p-6 shadow-soft hover:shadow-md"
+              className="motion-lift relative isolate flex flex-col gap-2.5 overflow-hidden rounded-[2rem] bg-card p-6 pt-20 shadow-soft hover:shadow-md"
             >
               <span
                 aria-hidden
-                className="grid size-11 place-items-center rounded-full bg-peach text-lg font-black text-peach-ink"
+                className="absolute top-2 left-5 -z-10 text-[5.5rem] leading-none font-black tracking-[-0.06em] text-peach-line"
               >
                 {index + 1}
               </span>
-              <h3 className="text-lg font-bold">{t(title)}</h3>
+              <h3 className="text-lg font-black">{t(title)}</h3>
               <p className="text-[15px] text-muted-foreground">{t(text)}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="motion-reveal mx-auto max-w-3xl pt-16">
-        <h2 className="text-center text-3xl font-black">
+      <section className="mx-auto max-w-3xl pt-20">
+        <h2 className="section-title motion-focus text-center">
           {t("Частые вопросы")}
         </h2>
-        <div className="mt-8 space-y-3">
+        <div className="motion-cascade mt-10 space-y-3">
           {questions.map(([question, answer]) => (
             <details
               key={question}
-              className="rounded-3xl bg-card px-6 py-4 shadow-soft"
+              className="motion-details rounded-3xl bg-card px-6 py-4 shadow-soft"
             >
-              <summary className="text-lg font-bold">{t(question)}</summary>
+              <summary className="motion-summary text-lg font-bold">
+                {t(question)}
+              </summary>
               <p className="mt-3 text-muted-foreground">{t(answer)}</p>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="motion-reveal mt-16 flex flex-col items-center gap-4 rounded-[2.5rem] bg-primary px-6 py-12 text-center text-primary-foreground sm:py-14">
+      <section className="motion-reveal relative isolate mt-20 flex flex-col items-center gap-4 overflow-hidden rounded-[2.5rem] bg-primary px-6 py-14 text-center text-primary-foreground sm:py-16">
+        <span
+          aria-hidden
+          className="dot-field -top-12 -right-12 h-52 w-52 [--dot:var(--glass)]"
+        />
         <CalendarCheck aria-hidden size={40} />
-        <h2 className="max-w-xl text-[2rem] leading-[1.15] font-black">
+        <h2 className="max-w-xl text-[clamp(2rem,1.5rem+2vw,2.75rem)] leading-[1.08] font-black tracking-[-0.03em]">
           {t("Соберите свою первую группу на Synyp")}
         </h2>
         <p className="max-w-xl">

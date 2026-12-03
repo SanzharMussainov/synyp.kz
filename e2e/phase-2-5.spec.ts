@@ -527,6 +527,67 @@ for (const width of [360, 390, 768, 1440])
       ),
     ).toBeTruthy();
   });
+// Всё, что появляется с движением (globals.css, классы motion-*), в итоге стоит на
+// месте: видно полностью, без сдвига и размытия.
+const notInPlace = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        ".motion-word, .hero-mark, .motion-rise, .motion-focus, .motion-reveal, .motion-cascade > *, .motion-tilt",
+      ),
+    ]
+      .filter((e) => {
+        const s = getComputedStyle(e);
+        return (
+          s.opacity !== "1" ||
+          s.filter !== "none" ||
+          !/^(none|0px( 0px)*)$/.test(s.translate) ||
+          !new DOMMatrix(s.transform === "none" ? undefined : s.transform)
+            .isIdentity
+        );
+      })
+      .map((e) => `${e.tagName}.${e.className}`),
+  );
+test("M02 «уменьшить движение»: страницы видны сразу, без анимаций", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of [
+    "/",
+    "/groups",
+    "/groups/demo-lesson-2",
+    "/for-teachers",
+    "/kk",
+  ]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    expect(await notInPlace(page)).toEqual([]);
+  }
+});
+test("M03 анимации кончаются: у конца страницы ничего не остаётся полупрозрачным", async ({
+  page,
+}) => {
+  for (const path of ["/", "/for-teachers", "/kk/groups"]) {
+    await page.goto(path);
+    expect(
+      await page.evaluate(() => document.getAnimations().length),
+    ).toBeGreaterThan(0);
+    // Наклонённая сцена шире страницы не делает: ширина без полосы прокрутки.
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    // Появление при прокрутке привязано к положению блока: внизу страницы оно
+    // закончено у всех блоков, включая последний.
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await expect.poll(() => notInPlace(page)).toEqual([]);
+  }
+});
 test("SEO02 non-demo robots/sitemap and anonymous crawler", async ({
   page,
 }) => {

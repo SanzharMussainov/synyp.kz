@@ -12,6 +12,8 @@ import {
 } from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
 import { subjectStyle } from "@/components/ui/tone";
+import { Words } from "@/components/ui/words";
+import { SoftLight } from "@/components/brand/soft-light";
 import { publicGroup } from "@/modules/catalog/service";
 import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
 import { ShareGroup } from "@/components/catalog/share";
@@ -140,29 +142,34 @@ export default async function Group({ params }: Props) {
       />
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_360px]">
         <article className="min-w-0">
-          <p
-            className={`inline-flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-bold ${style.bg} ${style.ink}`}
-          >
-            <span
-              aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-card"
+          <div className="relative isolate">
+            <SoftLight tones={[style.tone, "sun"]} className="opacity-80" />
+            <p
+              className={`motion-rise inline-flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-bold ${style.bg} ${style.ink}`}
             >
-              <style.Icon size={18} />
-            </span>
-            <span>
-              {t(g.subjectName)} ·{" "}
-              {g.format === "ONLINE"
-                ? t("Онлайн")
-                : g.cityName && t(g.cityName)}
-              {g.isDemo ? ` · ${t("Демо — синтетическая группа")}` : ""}
-            </span>
-          </p>
-          <h1 className="mt-4 text-3xl leading-[1.08] font-black tracking-tight sm:text-5xl">
-            {g.title}
-          </h1>
-          <p className="mt-4 text-muted-foreground">{levelText(g, t)}</p>
+              <span
+                aria-hidden
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-card"
+              >
+                <style.Icon size={18} />
+              </span>
+              <span>
+                {t(g.subjectName)} ·{" "}
+                {g.format === "ONLINE"
+                  ? t("Онлайн")
+                  : g.cityName && t(g.cityName)}
+                {g.isDemo ? ` · ${t("Демо — синтетическая группа")}` : ""}
+              </span>
+            </p>
+            <h1 className="display mt-4 text-[clamp(2rem,4.6vw,3.5rem)] break-words">
+              <Words parts={[g.title]} />
+            </h1>
+            <p className="motion-rise motion-step-2 mt-4 text-muted-foreground">
+              {levelText(g, t)}
+            </p>
+          </div>
           {/* На телефоне цена и запись видны сразу, а не под всем описанием. */}
-          <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl bg-card p-4 shadow-soft lg:hidden">
+          <div className="motion-rise motion-step-3 mt-5 flex items-center justify-between gap-4 rounded-2xl bg-card p-4 shadow-soft lg:hidden">
             <div>
               <p className="text-2xl font-black">
                 {priceText(g.monthlyPriceTiyn)}
@@ -185,13 +192,13 @@ export default async function Group({ params }: Props) {
               </Button>
             )}
           </div>
-          <section className="mt-8 rounded-2xl bg-card shadow-soft p-6">
+          <section className="motion-reveal mt-8 rounded-2xl bg-card p-6 shadow-soft">
             <h2 className="text-xl font-black">{t("О занятиях")}</h2>
             <p className="mt-4 whitespace-pre-line leading-relaxed break-words">
               {g.description}
             </p>
           </section>
-          <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
+          <section className="motion-reveal mt-6 rounded-2xl bg-card p-6 shadow-soft">
             <h2 className="text-xl font-black">{t("Расписание и формат")}</h2>
             <dl className="mt-5 grid gap-5 sm:grid-cols-2">
               {[
@@ -216,7 +223,7 @@ export default async function Group({ params }: Props) {
               ))}
             </dl>
           </section>
-          <section className="mt-6 rounded-2xl bg-warm p-6">
+          <section className="motion-reveal mt-6 rounded-2xl bg-warm p-6">
             <h2 className="text-sm text-muted-foreground">
               {t("Преподаватель")}
             </h2>
@@ -231,7 +238,7 @@ export default async function Group({ params }: Props) {
             </p>
           </section>
           {!g.isDemo && (
-            <section className="mt-6 rounded-2xl bg-card p-6 shadow-soft">
+            <section className="motion-reveal mt-6 rounded-2xl bg-card p-6 shadow-soft">
               <h2 className="text-xl font-black">{t("Поделиться")}</h2>
               <p className="mt-2 text-sm text-muted-foreground">
                 {t(
@@ -248,12 +255,12 @@ export default async function Group({ params }: Props) {
         <aside
           id="apply"
           aria-label={t("Стоимость и запись")}
-          className="scroll-mt-6 rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6"
+          className="motion-rise motion-step-3 scroll-mt-6 rounded-[2rem] bg-card p-6 shadow-glow lg:sticky lg:top-24"
         >
           <p className="text-sm text-muted-foreground">
             {t("Стоимость в месяц")}
           </p>
-          <p className="mt-1 text-4xl font-black">
+          <p className="mt-1 text-4xl font-black tracking-[-0.03em]">
             {priceText(g.monthlyPriceTiyn)}
           </p>
           {g.trialLesson && (

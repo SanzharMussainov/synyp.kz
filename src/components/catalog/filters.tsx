@@ -35,13 +35,15 @@ export async function Filters({
   );
   return (
     <details
-      className="mb-8 rounded-[2rem] bg-card p-5 shadow-soft sm:p-6"
+      className="motion-details mb-8 rounded-[2rem] bg-card p-5 shadow-soft sm:p-6"
       open={f.invalid}
     >
-      <summary className="cursor-pointer text-lg font-black">
-        {t("Поиск и фильтры")}{" "}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">
-          {t("свернуть / развернуть")}
+      <summary className="motion-summary cursor-pointer text-lg font-black">
+        <span>
+          {t("Поиск и фильтры")}{" "}
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {t("свернуть / развернуть")}
+          </span>
         </span>
       </summary>
       <form action={lp("/groups")} method="get" className="mt-5">

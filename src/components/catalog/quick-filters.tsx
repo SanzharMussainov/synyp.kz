@@ -74,7 +74,7 @@ export async function QuickFilters({ filters }: { filters: CatalogFilters }) {
               `/groups${filterUrl({ ...filters, ...chip.toggle(filters), page: 1 })}`,
             )}
             aria-current={active ? "true" : undefined}
-            className={`rounded-full px-4 py-2 text-sm font-bold shadow-sm ${active ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted"}`}
+            className={`motion-press rounded-full px-4 py-2 text-sm font-bold shadow-sm ${active ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted"}`}
           >
             {label}
             {active && (

@@ -86,6 +86,17 @@
   --sand: #f6f0ea;
   --sand-ink: #5a4f63;
   --sand-line: #e2d6ca;
+
+  /* Производные: стекло шапки, пятна света, точки. Только смешение токенов выше. */
+  --glass: color-mix(in srgb, var(--background) 80%, transparent);
+  --glow-peach: color-mix(in srgb, var(--peach-line) 70%, transparent);
+  --glow-mint: color-mix(in srgb, var(--mint-line) 70%, transparent);
+  --glow-lilac: color-mix(in srgb, var(--lilac-line) 70%, transparent);
+  --glow-sun: color-mix(in srgb, var(--sun-line) 60%, transparent);
+  --glow-sky: color-mix(in srgb, var(--sky-line) 70%, transparent);
+  --glow-sand: color-mix(in srgb, var(--sand-line) 80%, transparent);
+  --dot: color-mix(in srgb, var(--primary) 34%, transparent);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @theme inline {
@@ -146,6 +157,10 @@
   * {
     @apply border-border;
   }
+  /* Шапка закреплена сверху: переход по якорю не прячет начало блока под ней. */
+  html {
+    scroll-padding-top: 6rem;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     line-height: 1.6;
@@ -155,6 +170,7 @@
   h3 {
     letter-spacing: -0.01em;
     line-height: 1.2;
+    text-wrap: balance;
   }
   ::selection {
     background: var(--peach);
@@ -195,6 +211,151 @@
   }
   .cabinet-nav a[aria-current="page"] {
     @apply bg-primary text-primary-foreground hover:bg-primary-hover;
+  }
+
+  /* Крупная типографика публичных страниц: плотный трекинг, как у больших заголовков. */
+  .display {
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    line-height: 1.03;
+  }
+  .section-title {
+    font-size: clamp(2rem, 1.3rem + 2.6vw, 3.25rem);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.06;
+  }
+  .lead {
+    font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+    color: var(--muted-foreground);
+  }
+
+  /* Шапка закреплена сверху; стеклянная подложка — под содержимым шапки. */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .site-header::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: 0 1px 0 var(--border);
+  }
+
+  /*
+   * «Мягкий свет»: пятна света за первым экраном (SoftLight). По горизонтали пятна
+   * не выходят за блок, а overflow-x: clip страхует от горизонтальной прокрутки.
+   */
+  .soft-light {
+    position: absolute;
+    inset: -6rem 0 0;
+    z-index: -1;
+    overflow-x: clip;
+    pointer-events: none;
+  }
+  .glow {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, var(--glow-color), transparent);
+  }
+  .glow-a {
+    left: 3%;
+    top: 0;
+    width: min(38rem, 58%);
+  }
+  .glow-b {
+    right: 3%;
+    top: 6%;
+    width: min(32rem, 50%);
+  }
+  .glow-c {
+    left: 30%;
+    top: 34%;
+    width: min(34rem, 48%);
+  }
+  .glow-peach {
+    --glow-color: var(--glow-peach);
+  }
+  .glow-mint {
+    --glow-color: var(--glow-mint);
+  }
+  .glow-lilac {
+    --glow-color: var(--glow-lilac);
+  }
+  .glow-sun {
+    --glow-color: var(--glow-sun);
+  }
+  .glow-sky {
+    --glow-color: var(--glow-sky);
+  }
+  .glow-sand {
+    --glow-color: var(--glow-sand);
+  }
+
+  /* Поле точек по краям первого экрана — как сетка расписания. */
+  .dot-field {
+    position: absolute;
+    pointer-events: none;
+    background-image: radial-gradient(
+      circle,
+      var(--dot) 1.75px,
+      transparent 2.25px
+    );
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(closest-side, black, transparent);
+    mask-image: radial-gradient(closest-side, black, transparent);
+  }
+
+  /* Сцена с новыми группами на главной: тёплая подложка под карточками. */
+  .stage {
+    border-radius: 2.75rem;
+    background: linear-gradient(
+      180deg,
+      var(--warm),
+      color-mix(in srgb, var(--peach) 55%, var(--warm))
+    );
+  }
+  /*
+   * Рамка сцены. Наклонённая сцена (.motion-tilt) внизу шире и длиннее себя: без
+   * рамки этот выступ даёт горизонтальную прокрутку. Видимая часть сцены при наклоне
+   * почти не выходит за её края, а тени карточек помещаются в запас 2rem.
+   */
+  .stage-frame {
+    overflow: clip;
+    overflow-clip-margin: 2rem;
+  }
+
+  /* Вопрос-ответ: значок «+» поворачивается в «×», когда ответ открыт. */
+  .motion-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    list-style: none;
+  }
+  .motion-summary::-webkit-details-marker {
+    display: none;
+  }
+  .motion-summary::after {
+    content: "";
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    color: var(--peach-ink);
+    background:
+      linear-gradient(currentColor, currentColor) center / 0.8rem 2px no-repeat,
+      linear-gradient(currentColor, currentColor) center / 2px 0.8rem no-repeat,
+      var(--peach);
+  }
+  details[open] > .motion-summary::after {
+    rotate: 45deg;
   }
 }
 
@@ -250,6 +411,51 @@
     background-size: 0% 0.3em;
   }
 }
+/* Слово заголовка выходит из размытия и поднимается на место. */
+@keyframes synyp-word {
+  from {
+    opacity: 0;
+    translate: 0 0.4em;
+    filter: blur(12px);
+  }
+}
+/* Заголовок раздела «фокусируется» при прокрутке. */
+@keyframes synyp-focus {
+  from {
+    opacity: 0;
+    translate: 0 0.3em;
+    filter: blur(10px);
+  }
+}
+/* Карточки списка поднимаются по очереди. transform, а не translate: translate занят
+   приподниманием при наведении (.motion-lift). */
+@keyframes synyp-cascade {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+}
+/* Сцена с группами наклонена назад и выпрямляется при прокрутке. */
+@keyframes synyp-tilt {
+  from {
+    transform: perspective(1600px) rotateX(18deg) scale(0.94);
+  }
+  to {
+    transform: perspective(1600px) rotateX(0deg) scale(1);
+  }
+}
+/* Пятно света медленно «дышит»: поднимается и растёт. */
+@keyframes synyp-breathe {
+  to {
+    translate: 0 -2.5rem;
+    scale: 1.12;
+  }
+}
+@keyframes synyp-glass {
+  from {
+    opacity: 0;
+  }
+}
 /* Маркер под словом «хорошей» на главной. */
 .hero-mark {
   background-image: linear-gradient(var(--peach), var(--peach));
@@ -271,6 +477,17 @@
   opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
+  /*
+   * Стекло шапки проявляется за первые 5rem прокрутки. Без scroll-timeline и при
+   * «уменьшить движение» стекло видно всегда.
+   */
+  @supports (animation-timeline: scroll()) {
+    .motion-glass::before {
+      animation: synyp-glass linear backwards;
+      animation-timeline: scroll(root);
+      animation-range: 0 5rem;
+    }
+  }
   .motion-float {
     animation: synyp-float 6s ease-in-out infinite;
   }
@@ -289,20 +506,74 @@
   .motion-rise {
     animation: synyp-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
+  /* Шаги первого экрана идут после слов заголовка (.motion-word). */
   .motion-step-1 {
     animation-delay: 0.08s;
   }
   .motion-step-2 {
-    animation-delay: 0.16s;
+    animation-delay: 0.5s;
   }
   .motion-step-3 {
-    animation-delay: 0.24s;
+    animation-delay: 0.65s;
   }
   .motion-step-4 {
-    animation-delay: 0.32s;
+    animation-delay: 0.8s;
   }
+  /* Слова заголовка по очереди: номер слова --i ставит компонент Words. */
+  /* Длинное слово (название группы) переносится, а не вылезает за экран. */
+  .motion-word {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    animation: synyp-word 0.85s var(--ease-out) backwards;
+    animation-delay: calc(0.1s + min(var(--i, 0), 10) * 0.075s);
+  }
+  /* Маркер рисуется, когда его слово уже на месте. */
   .hero-mark {
-    animation: synyp-mark 0.9s 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: synyp-mark 0.9s var(--ease-out) both;
+    animation-delay: calc(0.6s + min(var(--i, 0), 10) * 0.075s);
+  }
+  .motion-glow {
+    animation: synyp-breathe 16s ease-in-out infinite alternate;
+  }
+  .motion-glow.glow-b {
+    animation-duration: 19s;
+    animation-delay: -6s;
+  }
+  .motion-glow.glow-c {
+    animation-duration: 22s;
+    animation-delay: -11s;
+  }
+  /*
+   * Подпись кнопки «перекатывается»: текст уходит вверх, снизу встаёт его копия —
+   * тень текста. Копия не попадает ни в текст страницы, ни в имя кнопки.
+   */
+  .motion-roll {
+    overflow: hidden;
+  }
+  .motion-roll-label {
+    text-shadow: 0 2.5em currentColor;
+    transition: translate 0.45s cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  .motion-roll:hover .motion-roll-label {
+    translate: 0 -2.5em;
+  }
+  /* Ответ раскрывается по высоте, а не появляется рывком. */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  .motion-details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size 0.4s var(--ease-out),
+      content-visibility 0.4s allow-discrete;
+  }
+  .motion-details[open]::details-content {
+    block-size: auto;
+  }
+  .motion-summary::after {
+    transition: rotate 0.3s var(--ease-out);
   }
   .motion-lift {
     transition:
@@ -362,12 +633,47 @@
   .brand-link:hover .brand-dot {
     animation: synyp-hop 0.5s ease;
   }
-  /* Разделы проявляются при прокрутке (где браузер умеет scroll-driven animations). */
+  /*
+   * Появление при прокрутке (где браузер умеет scroll-driven animations; без них всё
+   * видно сразу). Диапазон кончается не позже «entry 100%»: у конца страницы блок
+   * иначе может так и остаться полупрозрачным.
+   */
   @supports (animation-timeline: view()) {
     .motion-reveal {
       animation: synyp-rise linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 30%;
+    }
+    .motion-focus {
+      animation: synyp-focus linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+    .motion-cascade > * {
+      animation: synyp-cascade linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    .motion-cascade > :nth-child(3n + 2) {
+      animation-range: entry 10% entry 80%;
+    }
+    .motion-cascade > :nth-child(3n) {
+      animation-range: entry 20% entry 90%;
+    }
+  }
+}
+/* Наклон сцены — только на широких экранах: на телефоне сцена выше экрана. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
+  @supports (animation-timeline: view()) {
+    .motion-tilt {
+      transform-origin: 50% 0;
+      animation: synyp-tilt linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    /* Внутри наклона карточки не поднимаются отдельно: движение одно. */
+    .motion-tilt .motion-cascade > * {
+      animation: none;
     }
   }
 }

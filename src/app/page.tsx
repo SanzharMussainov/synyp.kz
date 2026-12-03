@@ -15,6 +15,8 @@ import {
   GroupGrid,
 } from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
+import { SoftLight } from "@/components/brand/soft-light";
 import {
   catalog,
   popularCategories,
@@ -42,10 +44,20 @@ export default async function Home() {
     getI18n(),
   ]);
   // Выделенное слово заголовка стоит внутри фразы; порядок слов зависит от языка.
-  const [beforeMark, afterMark] = t("В {mark} компании.").split("{mark}");
+  const [beforeMark = "", afterMark = ""] =
+    t("В {mark} компании.").split("{mark}");
   return (
     <Marketplace>
-      <section className="relative flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-14 sm:pb-20">
+      <section className="relative isolate flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-16 sm:pb-24">
+        <SoftLight />
+        <span
+          aria-hidden
+          className="dot-field top-2 left-0 hidden h-80 w-64 lg:block"
+        />
+        <span
+          aria-hidden
+          className="dot-field right-0 bottom-2 hidden h-72 w-60 lg:block"
+        />
         <FloatingChip
           className="motion-float top-16 left-[2%] -rotate-6"
           tone="lilac"
@@ -73,14 +85,18 @@ export default async function Home() {
         <p className="motion-rise rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
           {t("Онлайн и в городах Казахстана")}
         </p>
-        <h1 className="motion-rise motion-step-1 max-w-[820px] text-[clamp(2.4rem,6vw,4.5rem)] leading-[1.04] font-black tracking-tight">
-          {t("Новые знания.")}
-          <br />
-          {beforeMark}
-          <span className="hero-mark text-primary">{t("хорошей")}</span>
-          {afterMark}
+        <h1 className="display max-w-[940px] text-[clamp(2.6rem,6.6vw,4.75rem)]">
+          <Words
+            parts={[
+              t("Новые знания."),
+              { br: true },
+              beforeMark,
+              { mark: t("хорошей") },
+              afterMark,
+            ]}
+          />
         </h1>
-        <p className="motion-rise motion-step-2 max-w-[600px] text-lg text-muted-foreground sm:text-xl">
+        <p className="lead motion-rise motion-step-2 max-w-[600px]">
           {t(
             "Найдите свою группу: от школьных предметов и подготовки к экзаменам до языков и новых навыков.",
           )}
@@ -93,12 +109,14 @@ export default async function Home() {
         </p>
       </section>
       {categories.length > 0 && (
-        <section className="motion-reveal flex flex-col items-center gap-3 pb-14 text-center">
-          <h2 className="text-3xl font-black">{t("Популярные направления")}</h2>
-          <p className="text-sm text-muted-foreground">
+        <section className="flex flex-col items-center gap-3 pb-20 text-center">
+          <h2 className="section-title motion-focus">
+            {t("Популярные направления")}
+          </h2>
+          <p className="motion-focus text-muted-foreground">
             {t("По числу опубликованных групп в каталоге.")}
           </p>
-          <div className="mt-2 flex flex-wrap justify-center gap-2.5">
+          <div className="motion-cascade mt-4 flex flex-wrap justify-center gap-2.5">
             {categories.map((c) => {
               // Стиль ищется по исходному русскому названию.
               const style = subjectStyle(c.name, c.slug);
@@ -121,13 +139,13 @@ export default async function Home() {
           </div>
         </section>
       )}
-      <section className="motion-reveal pb-20">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <section className="pb-24">
+        <div className="motion-focus mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="mb-1 text-sm font-bold text-primary-ink">
               {t("Найдите своё направление")}
             </p>
-            <h2 className="text-3xl font-black">{t("Новые группы")}</h2>
+            <h2 className="section-title">{t("Новые группы")}</h2>
           </div>
           <Link
             href={lp("/groups")}
@@ -139,13 +157,18 @@ export default async function Home() {
             </span>
           </Link>
         </div>
-        <GroupGrid groups={result.groups} />
+        {/* Сцена наклонена назад и выпрямляется при прокрутке (.motion-tilt). */}
+        <div className="stage-frame">
+          <div className="stage motion-tilt p-3 sm:p-6 lg:p-8">
+            <GroupGrid groups={result.groups} />
+          </div>
+        </div>
       </section>
-      <section className="motion-reveal rounded-[2.5rem] bg-warm px-5 py-12 sm:px-10 sm:py-16">
-        <h2 className="text-center text-3xl font-black">
+      <section>
+        <h2 className="section-title motion-focus text-center">
           {t("От интереса — к занятиям")}
         </h2>
-        <ol className="mt-8 grid gap-5 md:grid-cols-3">
+        <ol className="motion-cascade mt-10 grid gap-5 md:grid-cols-3">
           {(
             [
               [
@@ -173,28 +196,35 @@ export default async function Home() {
               ],
             ] as const
           ).map(([number, title, text, Icon, tone]) => (
+            // Порядок шагов передаёт <ol>; крупная цифра — оформление.
             <li
               key={number}
-              className="motion-lift flex flex-col items-center gap-2.5 rounded-[1.9rem] bg-card p-7 text-center hover:shadow-md"
+              className={`motion-lift relative isolate flex flex-col gap-3 overflow-hidden rounded-[2rem] p-7 sm:p-8 ${tones[tone].bg}`}
             >
               <span
                 aria-hidden
-                className={`motion-hop grid size-16 place-items-center rounded-[1.4rem] ${tones[tone].bg} ${tones[tone].ink}`}
+                className={`absolute -top-5 right-5 -z-10 text-[8rem] leading-none font-black tracking-[-0.06em] opacity-20 ${tones[tone].ink}`}
               >
-                <Icon size={30} />
+                {number}
               </span>
-              <h3 className="text-xl font-bold">
-                {number}. {title}
-              </h3>
+              <span
+                aria-hidden
+                className={`motion-hop grid size-14 place-items-center rounded-[1.25rem] bg-card ${tones[tone].ink}`}
+              >
+                <Icon size={28} />
+              </span>
+              <h3 className="mt-4 text-xl font-black">{title}</h3>
               <p className="text-muted-foreground">{text}</p>
             </li>
           ))}
         </ol>
       </section>
       {taxonomy.length > 0 && (
-        <section className="motion-reveal mt-14">
-          <h2 className="text-2xl font-black">{t("По предметам и городам")}</h2>
-          <div className="mt-5 flex flex-wrap gap-2.5">
+        <section className="mt-20">
+          <h2 className="motion-focus text-2xl font-black">
+            {t("По предметам и городам")}
+          </h2>
+          <div className="motion-cascade mt-5 flex flex-wrap gap-2.5">
             {taxonomy.map((item) => (
               <Link
                 className="rounded-full bg-card px-4 py-2.5 text-sm font-bold shadow-sm hover:bg-muted"
@@ -209,12 +239,12 @@ export default async function Home() {
           </div>
         </section>
       )}
-      <section className="motion-reveal mt-16 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">
+      <section className="motion-reveal mt-20 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">
         <div className="flex flex-col items-start gap-3.5 bg-card p-8 sm:p-11">
           <p className="text-[15px] font-bold text-lilac-ink">
             {t("Родителям")}
           </p>
-          <h2 className="text-[2rem] leading-[1.15] font-black">
+          <h2 className="text-[2rem] leading-[1.15] font-black tracking-[-0.02em]">
             {t("Занятия, которые подходят вам")}
           </h2>
           <p className="text-muted-foreground">
@@ -226,11 +256,15 @@ export default async function Home() {
             <Link href={lp("/groups")}>{t("Найти занятия")}</Link>
           </Button>
         </div>
-        <div className="flex flex-col items-start gap-3.5 bg-primary p-8 text-primary-foreground sm:p-11">
+        <div className="relative isolate flex flex-col items-start gap-3.5 overflow-hidden bg-primary p-8 text-primary-foreground sm:p-11">
+          <span
+            aria-hidden
+            className="dot-field -top-12 -right-12 -z-10 h-52 w-52 [--dot:var(--glass)]"
+          />
           <p className="text-[15px] font-bold text-primary-foreground">
             {t("Преподавателям")}
           </p>
-          <h2 className="text-[2rem] leading-[1.15] font-black">
+          <h2 className="text-[2rem] leading-[1.15] font-black tracking-[-0.02em]">
             {t("Делитесь тем, что знаете")}
           </h2>
           <p>

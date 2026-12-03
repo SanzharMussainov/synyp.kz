@@ -3,6 +3,7 @@ import Link from "next/link";
 import { subjectStyle } from "@/components/ui/tone";
 import { BookOpen, MapPin, Clock3, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LogoMark } from "@/components/brand/logo-mark";
 import { appConfig } from "@/lib/config";
 import { getI18n } from "@/i18n/server";
 import type { I18n } from "@/i18n/core";
@@ -14,6 +15,7 @@ import {
 } from "@/modules/catalog/presentation";
 export async function Marketplace({ children }: { children: React.ReactNode }) {
   const { t, lp } = await getI18n();
+  const [brand, zone] = brandParts();
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
       {demoAllowed() && (
@@ -29,14 +31,22 @@ export async function Marketplace({ children }: { children: React.ReactNode }) {
       <main id="main" className="min-h-[65vh]">
         {children}
       </main>
-      <footer className="mt-20 flex flex-wrap justify-between gap-5 pt-2 pb-10 text-sm text-muted-foreground">
-        <div>
-          <p className="font-bold text-foreground">{appConfig.brandName}</p>
-          <p className="mt-1">{t("Групповые занятия в Казахстане")}</p>
+      <footer className="motion-reveal mt-24 mb-6 flex flex-wrap items-start justify-between gap-x-10 gap-y-8 rounded-[2.5rem] bg-warm px-6 py-10 sm:px-10 sm:py-12">
+        <div className="max-w-xs">
+          <p className="flex items-center gap-2.5 text-xl font-black">
+            <LogoMark className="size-9" />
+            <span>
+              {brand}
+              <span className="text-primary">{zone}</span>
+            </span>
+          </p>
+          <p className="mt-3 text-muted-foreground">
+            {t("Групповые занятия в Казахстане")}
+          </p>
         </div>
         <nav
           aria-label={t("Дополнительные ссылки")}
-          className="flex flex-wrap gap-5 font-semibold [&_a]:text-primary-hover [&_a:hover]:underline"
+          className="flex flex-wrap gap-x-6 gap-y-3 font-bold sm:grid sm:grid-cols-3 sm:gap-x-10 [&_a]:text-primary-hover [&_a:hover]:underline [&_a:hover]:underline-offset-4"
         >
           <Link href={lp("/groups")}>{t("Найти занятия")}</Link>
           <Link href={lp("/for-teachers")}>{t("Преподавателям")}</Link>
@@ -47,6 +57,13 @@ export async function Marketplace({ children }: { children: React.ReactNode }) {
       </footer>
     </div>
   );
+}
+/** synyp.kz → «synyp» и «.kz»: зона выделяется цветом, как в шапке. */
+function brandParts() {
+  const dot = appConfig.brandName.lastIndexOf(".");
+  return dot > 0
+    ? [appConfig.brandName.slice(0, dot), appConfig.brandName.slice(dot)]
+    : [appConfig.brandName, ""];
 }
 export async function SearchForm() {
   const { t, lp } = await getI18n();
@@ -263,7 +280,7 @@ export async function GroupGrid({ groups }: { groups: PublicGroup[] }) {
       </div>
     );
   return (
-    <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+    <div className="motion-cascade grid gap-6 md:grid-cols-2 xl:grid-cols-3">
       {groups.map((g) => (
         <GroupCard key={g.id} group={g} />
       ))}
