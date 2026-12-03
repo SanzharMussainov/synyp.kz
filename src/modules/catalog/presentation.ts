@@ -2,7 +2,7 @@ import type { Schedule } from "./service";
 import type { Locale } from "@/i18n/paths";
 export const weekdays = ["", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 // Сокращения дней недели по-казахски: дүйсенбі … жексенбі.
-const weekdaysKk = ["", "Дс", "Сс", "Ср", "Бс", "Жм", "Сб", "Жс"];
+export const weekdaysKk = ["", "Дс", "Сс", "Ср", "Бс", "Жм", "Сб", "Жс"];
 export function clockTime(minutes: number) {
   return `${Math.floor(minutes / 60)
     .toString()
@@ -31,7 +31,7 @@ export const timezoneCities: Record<string, string> = {
   "Asia/Oral": "Уральск",
   "Asia/Qostanay": "Костанай",
 };
-const timezoneCitiesKk: Record<string, string> = {
+export const timezoneCitiesKk: Record<string, string> = {
   "Asia/Almaty": "Алматы",
   "Asia/Qyzylorda": "Қызылорда",
   "Asia/Aqtobe": "Ақтөбе",

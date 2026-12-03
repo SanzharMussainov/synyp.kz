@@ -71,6 +71,7 @@ function revisionData(data: ReturnType<typeof groupSchema.parse>) {
   };
 }
 function slug(title: string, id: string) {
+  // i18n-ignore: алфавит для транслитерации адреса, не текст.
   const ru = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
     latin = [
       "a",

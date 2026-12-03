@@ -69,7 +69,7 @@ export async function handleAuth(request: Request, action: string) {
     if (action === "register") {
       const data = registerSchema.parse(body);
       await limit("register", data.email, 3);
-      return json({ message: t(await register(data)) });
+      return json({ message: t(await register(data, locale)) });
     }
     if (action === "login") {
       const data = loginSchema.parse(body);
@@ -123,6 +123,7 @@ export async function handleAuth(request: Request, action: string) {
           await requestToken(
             email,
             action === "forgot-password" ? "RESET_PASSWORD" : "VERIFY_EMAIL",
+            locale,
           ),
         ),
       });

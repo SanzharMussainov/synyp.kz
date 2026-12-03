@@ -7,20 +7,26 @@ import { DomainError } from "@/modules/auth/errors";
 import { money } from "@/modules/finance/calculation";
 import { FinanceForm } from "./form";
 import { getI18n } from "@/i18n/server";
+import { msg } from "@/i18n/core";
 import {
   paymentView,
   matchesPaymentFilter,
 } from "@/modules/finance/payment-view";
 import { StatusBadge } from "@/components/ui/status-badge";
-const amount = {
-  name: "amountKzt",
-  label: "Сумма, ₸ (до двух знаков после запятой)",
-};
-const month = {
-  name: "serviceMonth",
-  label: "Месяц услуги",
-  type: "month" as const,
-};
+
+// Страница платежей Synyp — общая для преподавателя и администратора. Текст для
+// преподавателя переводится (docs/I18N.md); блоки только для администратора
+// (решения, выпуск, отмена ведомости) пока только по-русски и отмечены
+// парой комментариев «начало и конец пропуска» (см. docs/I18N.md).
+const filters = [
+  ["all", msg("Все ведомости")],
+  ["pending", msg("Ожидают оплаты")],
+  ["partial", msg("Частично оплачено")],
+  ["paid", msg("Оплачено")],
+  ["disputed", msg("Спорные")],
+  ["history", msg("История платежей")],
+] as const;
+
 export async function FinancePage({
   role,
   teacherId,
@@ -32,7 +38,16 @@ export async function FinancePage({
 }) {
   const user = await pageUser();
   if (user.role !== role) forbidden();
-  const { lp } = await getI18n();
+  const { t, lp, locale } = await getI18n();
+  const amount = {
+    name: "amountKzt",
+    label: t("Сумма, ₸ (до двух знаков после запятой)"),
+  };
+  const month = {
+    name: "serviceMonth",
+    label: t("Месяц услуги"),
+    type: "month" as const,
+  };
   const d = await financeData(await headers(), teacherId).catch((e) => {
     if (e instanceof DomainError && e.status === 404) notFound();
     throw e;
@@ -40,7 +55,9 @@ export async function FinancePage({
   if (d.kind === "teachers")
     return (
       <main id="main">
+        {/* i18n-ignore-start: список преподавателей видит только администратор. */}
         <h1 className="text-3xl font-bold">Финансы преподавателей</h1>
+        {/* i18n-ignore-end */}
         <ul className="my-6 space-y-4">
           {d.items.map((t) => (
             <li key={t.id}>
@@ -67,12 +84,11 @@ export async function FinancePage({
     const original = weekStart.toISOString().slice(0, 10),
       current = d.weeklyEstimates.get(id)?.start ?? original;
     return current === original
-      ? "Начало недели: " + original
-      : "Начало недели: " +
-          current +
-          " (после пересмотра; первоначально " +
-          original +
-          ")";
+      ? t("Начало недели: {date}", { date: original })
+      : t(
+          "Начало недели: {current} (после пересмотра; первоначально {original})",
+          { current, original },
+        );
   };
   const isAdmin = role === "ADMIN",
     pending = d.events.filter((e) => !e.review).length;
@@ -93,36 +109,37 @@ export async function FinancePage({
         "LAUNCH_FREE" &&
       all.findIndex((x) => x.relationshipId === e.relationshipId) === i,
   );
+  const parentName = (name?: string | null) => name || t("Родитель");
+  const groupTitle = (title?: string | null) => title || t("Группа");
   return (
     <main id="main" className="space-y-8">
       <h1 className="text-3xl font-bold">
-        {isAdmin ? "Финансы" : "Мои платежи Synyp"} · {d.owner.name}
+        {isAdmin ? t("Финансы") : t("Мои платежи Synyp")} · {d.owner.name}
       </h1>
       <p>
-        Родитель оплачивает занятия вам напрямую. Здесь вы отмечаете оплаты
-        занятий и видите комиссию Synyp за учеников, найденных через сайт.
-        Комиссии за месяц объединяются в одну ведомость — её можно оплатить
-        одним банковским переводом.
+        {t(
+          "Родитель оплачивает занятия вам напрямую. Здесь вы отмечаете оплаты занятий и видите комиссию Synyp за учеников, найденных через сайт. Комиссии за месяц объединяются в одну ведомость — её можно оплатить одним банковским переводом.",
+        )}
       </p>
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl bg-muted p-5">
-          К оплате по ведомостям
+          {t("К оплате по ведомостям")}
           <p className="text-xl font-bold">
             {money(d.statements.reduce((s, x) => s + x.dueTiyn, 0n))}
           </p>
         </div>
         <div className="rounded-xl bg-muted p-5">
-          Доступный кредит
+          {t("Доступный кредит")}
           <p className="text-xl font-bold" data-testid="finance-credit">
             {money(d.creditTiyn)}
           </p>
         </div>
         <div className="rounded-xl bg-muted p-5">
-          Предварительная разница к следующей ведомости
+          {t("Предварительная разница к следующей ведомости")}
           <p className="text-xl font-bold">
             {money(d.preview.reduce((s, x) => s + x.amountTiyn, 0n))}
           </p>
-          <p className="text-xs">Включая ещё не проверенные операции.</p>
+          <p className="text-xs">{t("Включая ещё не проверенные операции.")}</p>
         </div>
       </section>
       {launch.length > 0 && (
@@ -131,78 +148,81 @@ export async function FinancePage({
           className="rounded-2xl bg-mint p-5 text-mint-ink"
         >
           <h2 id="launch-free" className="text-xl font-semibold">
-            Без комиссии: акция запуска
+            {t("Без комиссии: акция запуска")}
           </h2>
           <p className="mt-2">
-            Эти ученики впервые подали заявку во время акции запуска. Комиссии
-            Synyp за них нет — ни сейчас, ни потом. Отмечать их занятия и оплаты
-            не нужно.
+            {t(
+              "Эти ученики впервые подали заявку во время акции запуска. Комиссии Synyp за них нет — ни сейчас, ни потом. Отмечать их занятия и оплаты не нужно.",
+            )}
           </p>
           <ul className="mt-3 list-disc pl-6">
             {launch.map((e) => (
               <li key={e.relationshipId}>
-                {e.relationship.parent.name || "Родитель"} ·{" "}
-                {e.application?.revision.title || "Группа"}
+                {parentName(e.relationship.parent.name)} ·{" "}
+                {groupTitle(e.application?.revision.title)}
               </li>
             ))}
           </ul>
         </section>
       )}
       <section>
-        <h2 className="text-2xl font-semibold">Первая комиссионная неделя</h2>
+        <h2 className="text-2xl font-semibold">
+          {t("Первая комиссионная неделя")}
+        </h2>
         <p>
-          Комиссия Synyp — стоимость первой недели фактически проведённых и
-          оплаченных занятий каждого ученика, которого привела платформа.
-          Оплачивается один раз.
+          {t(
+            "Комиссия Synyp — стоимость первой недели фактически проведённых и оплаченных занятий каждого ученика, которого привела платформа. Оплачивается один раз.",
+          )}
         </p>
         <p>
-          Три занятия по 3 000 ₸ в понедельник, среду и пятницу дают комиссию 9
-          000 ₸. Со второй недели дополнительных начислений за этого ученика
-          нет.
+          {t(
+            "Три занятия по 3 000 ₸ в понедельник, среду и пятницу дают комиссию 9 000 ₸. Со второй недели дополнительных начислений за этого ученика нет.",
+          )}
         </p>
         {!isAdmin && weekly.length > 0 && (
           <FinanceForm
-            label="Записать занятие"
+            label={t("Записать занятие")}
             repeatable
             body={{ action: "lesson" }}
             fields={[
               {
                 name: "enrollmentId",
-                label: "Зачисление",
+                label: t("Зачисление"),
                 options: weekly.map((e) => ({
                   value: e.id,
                   label:
-                    (e.application?.revision.title || "Группа") +
+                    groupTitle(e.application?.revision.title) +
                     " · " +
                     e.id.slice(0, 8),
                 })),
               },
               {
                 name: "localDate",
-                label: "Дата занятия в часовом поясе группы",
+                label: t("Дата занятия в часовом поясе группы"),
                 type: "date",
               },
-              { name: "startTime", label: "Время начала (ЧЧ:ММ)" },
+              { name: "startTime", label: t("Время начала (ЧЧ:ММ)") },
               {
                 name: "priceBasis",
-                label: "Основание цены",
+                label: t("Основание цены"),
                 options: [
-                  { value: "ENROLLMENT_TERMS", label: "Условия зачисления" },
+                  { value: "ENROLLMENT_TERMS", label: t("Условия зачисления") },
                   {
                     value: "WRITTEN_AGREEMENT",
-                    label:
+                    label: t(
                       "Письменное соглашение с родителем, доступно для проверки",
+                    ),
                   },
                 ],
               },
               amount,
               {
                 name: "status",
-                label: "Состояние занятия",
+                label: t("Состояние занятия"),
                 options: [
-                  { value: "PAID", label: "Проведено и оплачено" },
-                  { value: "UNPAID", label: "Проведено, оплата ожидается" },
-                  { value: "CANCELLED", label: "Отменено" },
+                  { value: "PAID", label: t("Проведено и оплачено") },
+                  { value: "UNPAID", label: t("Проведено, оплата ожидается") },
+                  { value: "CANCELLED", label: t("Отменено") },
                 ],
               },
             ]}
@@ -210,42 +230,51 @@ export async function FinancePage({
         )}
         {d.terms
           .filter((t) => t.tariff === "ONE_WEEK_LESSON_VALUE")
-          .map((t) => (
-            <div key={t.id} className="my-4">
+          .map((term) => (
+            <div key={term.id} className="my-4">
               <strong>
-                {d.enrollments.find((e) => e.relationshipId === t.id)
-                  ?.relationship.parent.name || "Родитель"}{" "}
+                {parentName(
+                  d.enrollments.find((e) => e.relationshipId === term.id)
+                    ?.relationship.parent.name,
+                )}{" "}
                 ·{" "}
-                {d.enrollments.find((e) => e.relationshipId === t.id)
-                  ?.application?.revision.title || "Группа"}
+                {groupTitle(
+                  d.enrollments.find((e) => e.relationshipId === term.id)
+                    ?.application?.revision.title,
+                )}
               </strong>
               <p className="text-sm">
-                Согласованная цена занятия:{" "}
-                {t.agreedLessonTiyn === null
-                  ? "не указана"
-                  : money(t.agreedLessonTiyn)}
-                . Оплаченные занятия и возвраты показаны ниже; итог первой
-                недели рассчитан сервером.
+                {t(
+                  "Согласованная цена занятия: {price}. Оплаченные занятия и возвраты показаны ниже; итог первой недели рассчитан сервером.",
+                  {
+                    price:
+                      term.agreedLessonTiyn === null
+                        ? t("не указана")
+                        : money(term.agreedLessonTiyn),
+                  },
+                )}
               </p>
               <p>
-                {t.weekStart
-                  ? weekInForce(t.id, t.weekStart)
-                  : d.weeklyEstimates.has(t.id)
-                    ? "Начало недели предварительно: " +
-                      d.weeklyEstimates.get(t.id)!.start +
-                      " (закрепляется первой ведомостью)"
-                    : "Первая оплата ожидает подтверждения"}{" "}
-                · {t.agreedTimezone}
+                {term.weekStart
+                  ? weekInForce(term.id, term.weekStart)
+                  : d.weeklyEstimates.has(term.id)
+                    ? t(
+                        "Начало недели предварительно: {date} (закрепляется первой ведомостью)",
+                        { date: d.weeklyEstimates.get(term.id)!.start },
+                      )
+                    : t("Первая оплата ожидает подтверждения")}{" "}
+                · {term.agreedTimezone}
               </p>
               {isAdmin &&
                 d.anchorReviews
-                  .filter((r) => r.relationshipId === t.id)
+                  .filter((r) => r.relationshipId === term.id)
                   .map((r) => (
                     <div
                       key={r.decisionKey}
                       data-week-revision={r.decisionKey}
                       className="my-3 rounded-xl border border-sun-line p-4"
                     >
+                      {/* i18n-ignore-start: пересмотр недели решает администратор. */}
                       <p role="alert">
                         <strong>
                           Пересмотр первой недели №{r.sequence}: подтверждено
@@ -343,61 +372,87 @@ export async function FinancePage({
                           />
                         </div>
                       )}
+                      {/* i18n-ignore-end */}
                     </div>
                   ))}
               {d.weekRevisions
-                .filter((r) => r.relationshipId === t.id)
-                .map((r) => (
-                  <p key={r.id} data-week-revision-decision={r.decision}>
-                    Пересмотр №{r.sequence}:{" "}
-                    {r.decision === "APPROVED" ? "одобрен" : "отклонён"} ·{" "}
-                    {r.previousStart.toISOString().slice(0, 10)} →{" "}
-                    {r.proposedStart.toISOString().slice(0, 10)} · разница{" "}
-                    {money(r.differenceTiyn)} ·{" "}
-                    {r.createdAt.toISOString().slice(0, 16).replace("T", " ")}
-                  </p>
-                ))}
-              {d.weeklyEstimates.has(t.id) && (
+                .filter((r) => r.relationshipId === term.id)
+                .map((r) => {
+                  const vars = {
+                    n: r.sequence,
+                    from: r.previousStart.toISOString().slice(0, 10),
+                    to: r.proposedStart.toISOString().slice(0, 10),
+                    difference: money(r.differenceTiyn),
+                    time: r.createdAt
+                      .toISOString()
+                      .slice(0, 16)
+                      .replace("T", " "),
+                  };
+                  return (
+                    <p key={r.id} data-week-revision-decision={r.decision}>
+                      {r.decision === "APPROVED"
+                        ? t(
+                            "Пересмотр №{n}: одобрен · {from} → {to} · разница {difference} · {time}",
+                            vars,
+                          )
+                        : t(
+                            "Пересмотр №{n}: отклонён · {from} → {to} · разница {difference} · {time}",
+                            vars,
+                          )}
+                    </p>
+                  );
+                })}
+              {d.weeklyEstimates.has(term.id) && (
                 <p>
-                  Проведено и оплачено за первую неделю:{" "}
-                  {d.weeklyEstimates.get(t.id)!.paidLessonCount} занятий. По{" "}
-                  {d.weeklyEstimates.get(t.id)!.end} включительно ·
-                  предварительно{" "}
-                  {money(d.weeklyEstimates.get(t.id)!.preliminary)} ·
-                  подтверждено {money(d.weeklyEstimates.get(t.id)!.confirmed)}
-                  {isAdmin && d.weeklyEstimates.get(t.id)!.confirmed === 0n && (
-                    <strong>
-                      {" "}
-                      · Полный возврат недели требует проверки администратора.
-                    </strong>
+                  {t(
+                    "Проведено и оплачено за первую неделю: {n} занятий. По {end} включительно · предварительно {preliminary} · подтверждено {confirmed}",
+                    {
+                      n: d.weeklyEstimates.get(term.id)!.paidLessonCount,
+                      end: d.weeklyEstimates.get(term.id)!.end,
+                      preliminary: money(
+                        d.weeklyEstimates.get(term.id)!.preliminary,
+                      ),
+                      confirmed: money(
+                        d.weeklyEstimates.get(term.id)!.confirmed,
+                      ),
+                    },
                   )}
+                  {isAdmin &&
+                    d.weeklyEstimates.get(term.id)!.confirmed === 0n && (
+                      <strong>
+                        {" "}
+                        {/* i18n-ignore-start: подсказка администратору. */}·
+                        Полный возврат недели требует проверки администратора.
+                        {/* i18n-ignore-end */}
+                      </strong>
+                    )}
                 </p>
               )}
               {d.lessons
-                .filter((l) => l.relationshipId === t.id)
+                .filter((l) => l.relationshipId === term.id)
                 .map((l) => (
                   <div key={l.id}>
                     {l.localDate.toISOString().slice(0, 10)} ·{" "}
                     {money(l.priceTiyn)} ·{" "}
-                    {l.conducted ? "Проведено" : "Отменено"} ·{" "}
+                    {l.conducted ? t("Проведено") : t("Отменено")} ·{" "}
                     {l.priceSource === "AGREED_OVERRIDE"
-                      ? "Индивидуальная цена"
-                      : "Цена при зачислении"}
+                      ? t("Индивидуальная цена")
+                      : t("Цена при зачислении")}
                     {d.events
                       .filter(
                         (e) => e.lessonId === l.id && e.kind !== "REVERSAL",
                       )
                       .map((e) => (
                         <p key={e.id}>
-                          {e.kind === "REFUND" ? "Возврат" : "Оплата"}{" "}
+                          {e.kind === "REFUND" ? t("Возврат") : t("Оплата")}{" "}
                           {money(e.amountTiyn)} ·{" "}
                           {e.review
                             ? e.review.decision === "APPROVED"
-                              ? "Подтверждено"
-                              : "Отклонено"
+                              ? t("Подтверждено")
+                              : t("Отклонено")
                             : d.pendingReviews.has(e.id)
-                              ? "Ожидает подтверждения"
-                              : "На проверке"}
+                              ? t("Ожидает подтверждения")
+                              : t("На проверке")}
                         </p>
                       ))}
                     {!isAdmin &&
@@ -406,7 +461,7 @@ export async function FinancePage({
                         (e) => e.lessonId === l.id && e.kind === "PAYMENT",
                       ) && (
                         <FinanceForm
-                          label="Подтвердить получение оплаты"
+                          label={t("Подтвердить получение оплаты")}
                           body={{ action: "pay-lesson", lessonId: l.id }}
                         />
                       )}
@@ -417,25 +472,26 @@ export async function FinancePage({
       </section>
       {!isAdmin && (
         <section>
-          <h2 className="text-2xl font-semibold">Отметить оплату занятий</h2>
+          <h2 className="text-2xl font-semibold">
+            {t("Отметить оплату занятий")}
+          </h2>
           <p className="my-3 text-sm">
-            Вы платите Synyp только за учеников, найденных через наш сайт. Если
-            ученик вернулся в ту же группу, повторно платить комиссию не нужно.
-            Ошиблись в сумме? Запишите возврат и верную оплату — история
-            сохранится.
+            {t(
+              "Вы платите Synyp только за учеников, найденных через наш сайт. Если ученик вернулся в ту же группу, повторно платить комиссию не нужно. Ошиблись в сумме? Запишите возврат и верную оплату — история сохранится.",
+            )}
           </p>
           {legacy.length ? (
             <FinanceForm
-              label="Записать оплату"
+              label={t("Записать оплату")}
               repeatable
               body={{ action: "declare", reason: "PAYMENT_RECEIVED" }}
               fields={[
                 {
                   name: "enrollmentId",
-                  label: "Ученик и группа",
+                  label: t("Ученик и группа"),
                   options: legacy.map((e) => ({
                     value: e.id,
-                    label: `${e.application?.revision.title || "Группа"} · ${e.id.slice(0, 8)}`,
+                    label: `${groupTitle(e.application?.revision.title)} · ${e.id.slice(0, 8)}`,
                   })),
                 },
                 month,
@@ -443,15 +499,19 @@ export async function FinancePage({
               ]}
             />
           ) : (
-            <p>Платформенных зачислений пока нет.</p>
+            <p>{t("Платформенных зачислений пока нет.")}</p>
           )}
         </section>
       )}
       <section>
-        <h2 className="text-2xl font-semibold">Оплаты занятий и возвраты</h2>
+        <h2 className="text-2xl font-semibold">
+          {t("Оплаты занятий и возвраты")}
+        </h2>
         <p className="my-3">
-          Ожидают проверки: {pending}. Возврат привязан к исходной оплате и её
-          месяцу услуги.
+          {t(
+            "Ожидают проверки: {n}. Возврат привязан к исходной оплате и её месяцу услуги.",
+            { n: pending },
+          )}
         </p>
         {d.events.map((e) => (
           <article
@@ -461,32 +521,43 @@ export async function FinancePage({
           >
             <h3 className="font-semibold">
               {e.kind === "PAYMENT"
-                ? "Оплата"
+                ? t("Оплата")
                 : e.kind === "REFUND"
-                  ? "Возврат"
-                  : "Сторно отклонённой декларации"}{" "}
+                  ? t("Возврат")
+                  : t("Сторно отклонённой декларации")}{" "}
               · {e.serviceMonth} · {money(e.amountTiyn)}
             </h3>
             <p className="text-xs break-all">
-              Операция {e.id} · зачисление {e.enrollmentId}
+              {t("Операция {id} · зачисление {enrollment}", {
+                id: e.id,
+                enrollment: e.enrollmentId,
+              })}
               {e.lessonId &&
                 d.lessons.find((l) => l.id === e.lessonId)?.priceSource ===
                   "AGREED_OVERRIDE" &&
-                " · Индивидуальная цена: сверьте письменное соглашение с родителем."}
-              {e.originalId ? ` · исходная операция ${e.originalId}` : ""}
+                t(
+                  " · Индивидуальная цена: сверьте письменное соглашение с родителем.",
+                )}
+              {e.originalId
+                ? t(" · исходная операция {id}", { id: e.originalId })
+                : ""}
             </p>
             <p>
               {e.review
                 ? e.review.decision === "APPROVED"
-                  ? "Проверена"
-                  : "Отклонена, записано сторно"
+                  ? t("Проверена")
+                  : t("Отклонена, записано сторно")
                 : d.pendingReviews.has(e.id)
-                  ? (d.pendingReviews.get(e.id) === "APPROVED"
-                      ? "Одобрение"
-                      : "Отклонение") +
-                    " запрошено, ожидает подтверждения администратора с кодом TOTP"
-                  : "Ожидает проверки"}
+                  ? d.pendingReviews.get(e.id) === "APPROVED"
+                    ? t(
+                        "Одобрение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                      )
+                    : t(
+                        "Отклонение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                      )
+                  : t("Ожидает проверки")}
             </p>
+            {/* i18n-ignore-start: решения по декларациям принимает администратор. */}
             {isAdmin && !e.review && d.pendingReviews.has(e.id) && (
               <p className="text-sm" data-testid="review-pending">
                 Решение подтверждается в инструменте администратора: npm run
@@ -527,28 +598,29 @@ export async function FinancePage({
                 />
               </div>
             )}
+            {/* i18n-ignore-end */}
             {!isAdmin &&
               e.kind === "PAYMENT" &&
               e.review?.decision === "APPROVED" && (
                 <details className="mt-3">
-                  <summary>Записать возврат / исправление</summary>
+                  <summary>{t("Записать возврат / исправление")}</summary>
                   <FinanceForm
-                    label="Записать возврат"
+                    label={t("Записать возврат")}
                     repeatable
                     body={{ action: "refund", originalId: e.id }}
                     fields={[
                       amount,
                       {
                         name: "reason",
-                        label: "Причина",
+                        label: t("Причина"),
                         options: [
                           {
                             value: "REFUND_TO_PARENT",
-                            label: "Возврат родителю",
+                            label: t("Возврат родителю"),
                           },
                           {
                             value: "DECLARATION_ERROR",
-                            label: "Исправление ошибочной суммы",
+                            label: t("Исправление ошибочной суммы"),
                           },
                         ],
                       },
@@ -560,10 +632,13 @@ export async function FinancePage({
         ))}
       </section>
       <section>
-        <h2 className="text-2xl font-semibold">Предварительный расчёт</h2>
+        <h2 className="text-2xl font-semibold">
+          {t("Предварительный расчёт")}
+        </h2>
         <p className="my-3 text-sm">
-          Условия прежних зачислений сохранены. Подтверждённые начисления
-          преподавателя объединяются в одну месячную ведомость.
+          {t(
+            "Условия прежних зачислений сохранены. Подтверждённые начисления преподавателя объединяются в одну месячную ведомость.",
+          )}
         </p>
         {d.preview.map((l) => (
           <div
@@ -571,21 +646,32 @@ export async function FinancePage({
             className="my-2 rounded-xl border p-4"
           >
             <p>
-              {l.serviceMonth} · связь {l.relationshipId.slice(0, 8)} ·
+              {t("{month} · связь {id} ·", {
+                month: l.serviceMonth,
+                id: l.relationshipId.slice(0, 8),
+              })}
               {d.terms.find((t) => t.id === l.relationshipId)?.tariff ===
               "ONE_WEEK_LESSON_VALUE"
-                ? "Комиссия первой недели"
-                : "Исторический тариф · месяц " +
-                  (l.qualifyingPosition ?? "—") +
-                  " / " +
-                  l.monthLimit}
+                ? t("Комиссия первой недели")
+                : t("Исторический тариф · месяц {position} / {limit}", {
+                    position: l.qualifyingPosition ?? "—",
+                    limit: l.monthLimit,
+                  })}
             </p>
             <p>
-              Нетто {money(l.netTiyn)} · комиссия {money(l.targetTiyn)} · ранее
-              выставлено {money(l.previousTiyn)} · разница {money(l.amountTiyn)}
+              {t(
+                "Нетто {net} · комиссия {target} · ранее выставлено {previous} · разница {difference}",
+                {
+                  net: money(l.netTiyn),
+                  target: money(l.targetTiyn),
+                  previous: money(l.previousTiyn),
+                  difference: money(l.amountTiyn),
+                },
+              )}
             </p>
           </div>
         ))}
+        {/* i18n-ignore-start: ведомость выпускает администратор. */}
         {isAdmin && (
           <>
             <p>
@@ -624,35 +710,30 @@ export async function FinancePage({
             )}
           </>
         )}
+        {/* i18n-ignore-end */}
       </section>
       <section>
         <h2 className="text-2xl font-semibold">
-          Ведомости и банковские переводы
+          {t("Ведомости и банковские переводы")}
         </h2>
         <p className="my-3 text-sm">
-          Одна консолидированная ведомость на месяц. Это внутренний документ, не
-          фискальный чек. Кредит автоматически засчитывается в старейший
-          непогашенный долг. Заявленный перевод не считается полученным до
-          подтверждения администратором.
+          {t(
+            "Одна консолидированная ведомость на месяц. Это внутренний документ, не фискальный чек. Кредит автоматически засчитывается в старейший непогашенный долг. Заявленный перевод не считается полученным до подтверждения администратором.",
+          )}
         </p>
         {!isAdmin && (
           <p className="rounded-xl bg-muted p-4 whitespace-pre-wrap">
             {process.env.PLATFORM_BANK_PAYMENT_DETAILS ||
-              "Банковские реквизиты пока не настроены. Реальный перевод по тестовой ведомости не выполняйте."}
+              t(
+                "Банковские реквизиты пока не настроены. Реальный перевод по тестовой ведомости не выполняйте.",
+              )}
           </p>
         )}
         <nav
           className="my-5 flex flex-wrap gap-2"
-          aria-label="Статусы платежей Synyp"
+          aria-label={t("Статусы платежей Synyp")}
         >
-          {[
-            ["all", "Все ведомости"],
-            ["pending", "Ожидают оплаты"],
-            ["partial", "Частично оплачено"],
-            ["paid", "Оплачено"],
-            ["disputed", "Спорные"],
-            ["history", "История платежей"],
-          ].map(([value, label]) => (
+          {filters.map(([value, label]) => (
             <Link
               key={value}
               aria-current={filter === value ? "page" : undefined}
@@ -661,19 +742,20 @@ export async function FinancePage({
                 `${isAdmin ? `/admin/finance?teacher=${d.owner.id}&` : "/teacher/finance?"}status=${value}`,
               )}
             >
-              {label}
+              {t(label)}
             </Link>
           ))}
         </nav>
         {!d.statements.length && (
           <p className="rounded-xl border border-dashed p-6">
-            Ведомостей пока нет. Подтверждённая комиссия появится после проверки
-            оплат и выпуска ведомости.
+            {t(
+              "Ведомостей пока нет. Подтверждённая комиссия появится после проверки оплат и выпуска ведомости.",
+            )}
           </p>
         )}
         {!!d.statements.length &&
           !d.statements.some((s) => matchesPaymentFilter(s, filter)) && (
-            <p>По этому фильтру ведомостей нет.</p>
+            <p>{t("По этому фильтру ведомостей нет.")}</p>
           )}
         {d.statements
           .filter((s) => matchesPaymentFilter(s, filter))
@@ -683,54 +765,74 @@ export async function FinancePage({
               data-statement-id={s.id}
               className="my-6 rounded-2xl bg-card shadow-soft p-5"
             >
-              <h3 className="text-xl font-bold">Ведомость {s.billingMonth}</h3>
+              <h3 className="text-xl font-bold">
+                {t("Ведомость {month}", { month: s.billingMonth })}
+              </h3>
               <StatusBadge tone={paymentView(s).tone}>
-                {paymentView(s).label}
+                {t(paymentView(s).label)}
               </StatusBadge>
               <p className="my-2 text-sm text-muted-foreground">
-                Срок оплаты пока не установлен. Условия оплаты будут указаны
-                после согласования. Перевод учитывается после подтверждения
-                поступления администратором.
+                {t(
+                  "Срок оплаты пока не установлен. Условия оплаты будут указаны после согласования. Перевод учитывается после подтверждения поступления администратором.",
+                )}
               </p>
               <p className="text-xs break-all">{s.id}</p>
               <p>
-                Выставлено: {money(s.amountTiyn)} · зачтено: {money(s.paidTiyn)}{" "}
-                · к оплате: <strong>{money(s.dueTiyn)}</strong>
+                {t("Выставлено: {amount} · зачтено: {paid} · к оплате:", {
+                  amount: money(s.amountTiyn),
+                  paid: money(s.paidTiyn),
+                })}{" "}
+                <strong>{money(s.dueTiyn)}</strong>
               </p>
               {s.transfers.some((t) => !t.decision) && (
                 <p className="my-2">
                   <StatusBadge tone="info">
-                    Перевод заявлен, ожидает подтверждения
+                    {t("Перевод заявлен, ожидает подтверждения")}
                   </StatusBadge>
                 </p>
               )}
               <a
-                href={`/api/finance/export?id=${s.id}`}
+                href={`/api/finance/export?id=${s.id}${locale === "kk" ? "&lang=kk" : ""}`}
                 className="text-primary-ink underline"
               >
-                Скачать внутреннюю ведомость CSV
+                {t("Скачать внутреннюю ведомость CSV")}
               </a>
               <details className="my-3">
-                <summary>Неизменяемые строки и источники</summary>
+                <summary>{t("Неизменяемые строки и источники")}</summary>
                 {s.lines.map((l) => (
                   <div key={l.id} className="my-2 border-t py-2 text-sm">
                     <p>
-                      {l.serviceMonth} · связь {l.relationshipId.slice(0, 8)} ·
-                      строка {money(l.amountTiyn)}
+                      {t("{month} · связь {id} · строка {amount}", {
+                        month: l.serviceMonth,
+                        id: l.relationshipId.slice(0, 8),
+                        amount: money(l.amountTiyn),
+                      })}
                     </p>
                     <p>
-                      Нетто {money(l.netTiyn)} · целевая комиссия{" "}
-                      {money(l.targetTiyn)} · ранее {money(l.previousTiyn)} ·
+                      {t(
+                        "Нетто {net} · целевая комиссия {target} · ранее {previous} ·",
+                        {
+                          net: money(l.netTiyn),
+                          target: money(l.targetTiyn),
+                          previous: money(l.previousTiyn),
+                        },
+                      )}
                       {l.tariff === "ONE_WEEK_LESSON_VALUE"
-                        ? "Стоимость занятий первой недели"
-                        : "Историческая ставка " + l.rateBps + " bps"}
+                        ? t("Стоимость занятий первой недели")
+                        : t("Историческая ставка {bps} bps", {
+                            bps: l.rateBps,
+                          })}
                     </p>
                     <p className="break-all">
-                      Источники: {l.sources.map((x) => x.eventId).join(", ")}
+                      {t("Источники: {list}", {
+                        list: l.sources.map((x) => x.eventId).join(", "),
+                      })}
                     </p>
                     {l.compensations.length > 0 && (
                       <p>
-                        Отмена зафиксирована отдельной компенсирующей записью.
+                        {t(
+                          "Отмена зафиксирована отдельной компенсирующей записью.",
+                        )}
                       </p>
                     )}
                   </div>
@@ -738,90 +840,105 @@ export async function FinancePage({
               </details>
               {!s.cancelled && !isAdmin && s.amountTiyn > 0n && (
                 <FinanceForm
-                  label="Сообщить о банковском переводе"
+                  label={t("Сообщить о банковском переводе")}
                   repeatable
                   body={{ action: "report-transfer", statementId: s.id }}
                   fields={[
                     amount,
                     {
                       name: "paymentDate",
-                      label: "Дата перевода",
+                      label: t("Дата перевода"),
                       type: "date",
                     },
                   ]}
                 />
               )}
-              {s.transfers.map((t) => (
+              {s.transfers.map((tr) => (
                 <div
-                  key={t.id}
-                  data-transfer-id={t.id}
+                  key={tr.id}
+                  data-transfer-id={tr.id}
                   className="my-4 rounded-xl bg-muted p-4"
                 >
                   <p>
-                    Заявлен перевод {money(t.amountTiyn)} от {t.paymentDate}:{" "}
-                    {t.decision
-                      ? t.decision.decision === "APPROVED"
-                        ? "Получение подтверждено"
-                        : "Отклонён"
-                      : d.pendingTransfers.has(t.id)
-                        ? (d.pendingTransfers.get(t.id) === "APPROVED"
-                            ? "Подтверждение"
-                            : "Отклонение") +
-                          " запрошено, ожидает подтверждения администратора с кодом TOTP"
-                        : "Ожидает подтверждения банка администратором"}
+                    {t("Заявлен перевод {amount} от {date}: {state}", {
+                      amount: money(tr.amountTiyn),
+                      date: tr.paymentDate,
+                      state: tr.decision
+                        ? tr.decision.decision === "APPROVED"
+                          ? t("Получение подтверждено")
+                          : t("Отклонён")
+                        : d.pendingTransfers.has(tr.id)
+                          ? d.pendingTransfers.get(tr.id) === "APPROVED"
+                            ? t(
+                                "Подтверждение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                              )
+                            : t(
+                                "Отклонение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                              )
+                          : t("Ожидает подтверждения банка администратором"),
+                    })}
                   </p>
-                  {isAdmin && !t.decision && d.pendingTransfers.has(t.id) && (
+                  {/* i18n-ignore-start: поступления подтверждает администратор. */}
+                  {isAdmin && !tr.decision && d.pendingTransfers.has(tr.id) && (
                     <p className="text-sm" data-testid="transfer-pending">
                       Решение подтверждается в инструменте администратора: npm
                       run finance:admin -- transfers
                     </p>
                   )}
-                  {isAdmin && !t.decision && !d.pendingTransfers.has(t.id) && (
-                    <>
-                      <FinanceForm
-                        label="Подтвердить поступление платформе"
-                        body={{
-                          action: "review-transfer",
-                          transferId: t.id,
-                          decision: "APPROVED",
-                          reason: "BANK_RECEIPT",
-                        }}
-                        fields={[
-                          {
-                            name: "bankReference",
-                            label:
-                              "Уникальный идентификатор банковского поступления (без персональных данных)",
-                          },
-                        ]}
-                      />
-                      <FinanceForm
-                        label="Отклонить сообщение о переводе"
-                        body={{
-                          action: "review-transfer",
-                          transferId: t.id,
-                          decision: "REJECTED",
-                          reason: "NOT_CONFIRMED",
-                          bankReference: "",
-                        }}
-                      />
-                    </>
-                  )}
+                  {isAdmin &&
+                    !tr.decision &&
+                    !d.pendingTransfers.has(tr.id) && (
+                      <>
+                        <FinanceForm
+                          label="Подтвердить поступление платформе"
+                          body={{
+                            action: "review-transfer",
+                            transferId: tr.id,
+                            decision: "APPROVED",
+                            reason: "BANK_RECEIPT",
+                          }}
+                          fields={[
+                            {
+                              name: "bankReference",
+                              label:
+                                "Уникальный идентификатор банковского поступления (без персональных данных)",
+                            },
+                          ]}
+                        />
+                        <FinanceForm
+                          label="Отклонить сообщение о переводе"
+                          body={{
+                            action: "review-transfer",
+                            transferId: tr.id,
+                            decision: "REJECTED",
+                            reason: "NOT_CONFIRMED",
+                            bankReference: "",
+                          }}
+                        />
+                      </>
+                    )}
+                  {/* i18n-ignore-end */}
                 </div>
               ))}
               {!s.cancelled && d.pendingActions.has(s.id) && (
                 <p data-testid="statement-action-pending">
                   {d.pendingActions.get(s.id) === "CANCEL"
-                    ? "Отмена ведомости"
-                    : "Закрытие спора"}{" "}
-                  запрошено, ожидает подтверждения администратора с кодом TOTP
+                    ? t(
+                        "Отмена ведомости запрошена, ожидает подтверждения администратора с кодом TOTP",
+                      )
+                    : t(
+                        "Закрытие спора запрошено, ожидает подтверждения администратора с кодом TOTP",
+                      )}
+                  {/* i18n-ignore-start: команда для администратора. */}
                   {isAdmin ? ": npm run finance:admin -- actions" : ""}
+                  {/* i18n-ignore-end */}
                 </p>
               )}
               {!s.cancelled && !d.pendingActions.has(s.id) && (
                 <div className="grid gap-3 md:grid-cols-2">
                   {!s.disputed ? (
                     <FinanceForm
-                      label="Открыть спор"
+                      label={t("Открыть спор")}
                       body={{
                         action: "statement-action",
                         statementId: s.id,
@@ -831,6 +948,7 @@ export async function FinancePage({
                     />
                   ) : isAdmin ? (
                     <FinanceForm
+                      // i18n-ignore: спор закрывает администратор.
                       label="Закрыть рассмотренный спор"
                       body={{
                         action: "statement-action",
@@ -840,6 +958,7 @@ export async function FinancePage({
                       }}
                     />
                   ) : null}
+                  {/* i18n-ignore-start: ведомость отменяет администратор. */}
                   {isAdmin && (
                     <details>
                       <summary>Отмена с компенсирующими записями</summary>
@@ -875,6 +994,7 @@ export async function FinancePage({
                       />
                     </details>
                   )}
+                  {/* i18n-ignore-end */}
                 </div>
               )}
             </article>

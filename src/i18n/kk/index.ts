@@ -4,6 +4,7 @@ import { publicKk } from "./public";
 import { account } from "./account";
 import { content } from "./content";
 import { api } from "./api";
+import { teacher } from "./teacher";
 
 // Серверный словарь (docs/I18N.md): справочники и тексты серверных компонентов, API и
 // картинок превью. Клиентский словарь — ./client.ts, сервер видит и его.
@@ -14,4 +15,5 @@ export const kk: Readonly<Record<string, string>> = {
   ...account,
   ...content,
   ...api,
+  ...teacher,
 };

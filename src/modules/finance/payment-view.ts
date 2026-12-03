@@ -1,3 +1,6 @@
+import { msg } from "@/i18n/core";
+
+// Подпись статуса переводится при выводе: t(paymentView(s).label).
 export function paymentView(statement: {
   cancelled: boolean;
   disputed: boolean;
@@ -5,22 +8,30 @@ export function paymentView(statement: {
   paidTiyn: bigint;
 }) {
   if (statement.cancelled)
-    return { key: "history", label: "Отменена", tone: "neutral" as const };
+    return { key: "history", label: msg("Отменена"), tone: "neutral" as const };
   if (statement.disputed)
-    return { key: "disputed", label: "Открыт спор", tone: "danger" as const };
+    return {
+      key: "disputed",
+      label: msg("Открыт спор"),
+      tone: "danger" as const,
+    };
   if (statement.dueTiyn === 0n)
     return {
       key: "paid",
-      label: "Оплачено / зачтено",
+      label: msg("Оплачено / зачтено"),
       tone: "success" as const,
     };
   if (statement.paidTiyn > 0n)
     return {
       key: "partial",
-      label: "Частично оплачено",
+      label: msg("Частично оплачено"),
       tone: "pending" as const,
     };
-  return { key: "pending", label: "Ожидает оплаты", tone: "pending" as const };
+  return {
+    key: "pending",
+    label: msg("Ожидает оплаты"),
+    tone: "pending" as const,
+  };
 }
 
 export function matchesPaymentFilter(

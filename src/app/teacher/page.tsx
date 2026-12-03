@@ -15,7 +15,7 @@ export default async function Page({
   searchParams: Promise<{ page?: string }>;
 }) {
   const user = await teachingPageUser();
-  const { lp } = await getI18n();
+  const { t, lp } = await getI18n();
   const query = await searchParams;
   const page = Number(query.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
@@ -47,18 +47,20 @@ export default async function Page({
   };
   // Пока профиль не одобрен или нет опубликованной группы — шаги вместо общих слов.
   const onboarding = page === 1 && !(steps.profile === "approved" && published);
+  const flags = (list: string[]) =>
+    list.map((f) => (flagText[f] ? t(flagText[f]) : f)).join(", ");
   return (
     <main id="main">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Мои группы</h1>
+          <h1 className="text-3xl font-bold">{t("Мои группы")}</h1>
           <p className="mt-3 text-muted-foreground">
-            Создавайте занятия и готовьте их к публикации.
+            {t("Создавайте занятия и готовьте их к публикации.")}
           </p>
         </div>
         {!!groups.length && (
           <Button asChild>
-            <Link href={lp("/teacher/groups/new")}>Создать группу</Link>
+            <Link href={lp("/teacher/groups/new")}>{t("Создать группу")}</Link>
           </Button>
         )}
       </div>
@@ -66,7 +68,9 @@ export default async function Page({
         <TeacherFirstSteps state={steps} />
       ) : (
         <p className="my-5 rounded-xl bg-muted p-4 text-sm">
-          Новые группы и изменения публикуются после проверки модератором.
+          {t(
+            "Новые группы и изменения публикуются после проверки модератором.",
+          )}
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
@@ -81,61 +85,76 @@ export default async function Page({
                     : "neutral"
               }
             >
-              {stateText[g.status]}
+              {t(stateText[g.status] ?? g.status)}
             </StatusBadge>
             <h2 className="text-xl font-semibold">
               <Link href={lp(`/teacher/groups/${g.id}`)}>
-                {g.revisions[0]?.title || "Группа без редакции"}
+                {g.revisions[0]?.title || t("Группа без редакции")}
               </Link>
             </h2>
             <p className="mt-3 text-sm">
-              Последняя редакция: {stateText[g.revisions[0]?.status || "DRAFT"]}
+              {t("Последняя редакция: {state}", {
+                state: t(stateText[g.revisions[0]?.status || "DRAFT"] ?? ""),
+              })}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Вместимость: {g.capacity} · Внешние места:{" "}
-              {g.externallyOccupiedSeats}
-              {" · Участников платформы: "}
-              {g._count.relationships}
+              {t(
+                "Вместимость: {capacity} · Внешние места: {external} · Участников платформы: {platform}",
+                {
+                  capacity: g.capacity,
+                  external: g.externallyOccupiedSeats,
+                  platform: g._count.relationships,
+                },
+              )}
             </p>
             <Link
               href={lp(`/teacher/groups/${g.id}`)}
               className="mt-4 inline-block text-primary-ink underline"
             >
-              Открыть группу →
+              {t("Открыть группу →")}
             </Link>
           </article>
         ))}
       </div>
       {!groups.length && (
         <section className="rounded-2xl border border-dashed bg-card p-8 text-center sm:p-12">
-          <h2 className="text-2xl font-semibold">У вас пока нет групп</h2>
+          <h2 className="text-2xl font-semibold">
+            {t("У вас пока нет групп")}
+          </h2>
           <p className="mx-auto my-4 max-w-md text-muted-foreground">
-            Создайте объявление: расскажите о занятиях, выберите предмет и
-            расписание, чтобы начать набор.
+            {t(
+              "Создайте объявление: расскажите о занятиях, выберите предмет и расписание, чтобы начать набор.",
+            )}
           </p>
           <Button asChild>
-            <Link href={lp("/teacher/groups/new")}>Создать первую группу</Link>
+            <Link href={lp("/teacher/groups/new")}>
+              {t("Создать первую группу")}
+            </Link>
           </Button>
         </section>
       )}
       {total > 20 && (
-        <nav className="mt-6 flex gap-5" aria-label="Страницы моих групп">
+        <nav className="mt-6 flex gap-5" aria-label={t("Страницы моих групп")}>
           {page > 1 && (
-            <Link href={lp(`/teacher?page=${page - 1}`)}>← Назад</Link>
+            <Link href={lp(`/teacher?page=${page - 1}`)}>{t("← Назад")}</Link>
           )}
-          <span>Страница {page}</span>
+          <span>{t("Страница {page}", { page })}</span>
           {page * 20 < total && (
-            <Link href={lp(`/teacher?page=${page + 1}`)}>Далее →</Link>
+            <Link href={lp(`/teacher?page=${page + 1}`)}>{t("Далее →")}</Link>
           )}
         </nav>
       )}
       <div className="mt-8 text-sm">
-        Публичный профиль:{" "}
-        {revision ? stateText[revision.status] : "ещё не заполнен"}
+        {t("Публичный профиль: {state}", {
+          state: revision
+            ? t(stateText[revision.status] ?? revision.status)
+            : t("ещё не заполнен"),
+        })}
         {!!revision?.contactFlags.length && (
           <p className="mt-2 text-sun-ink">
-            Нужна ручная проверка:{" "}
-            {revision.contactFlags.map((f) => flagText[f] || f).join(", ")}.
+            {t("Нужна ручная проверка: {flags}.", {
+              flags: flags(revision.contactFlags),
+            })}
           </p>
         )}
       </div>

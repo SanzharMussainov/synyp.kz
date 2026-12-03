@@ -2,11 +2,19 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as contributionPost } from "@/app/api/contributions/route";
 import { api } from "@/i18n/kk/api";
+import { teacher } from "@/i18n/kk/teacher";
+import { teacherClient } from "@/i18n/kk/teacher.client";
 import { LANG_HINT, requestLocale } from "@/i18n/locale";
 import { handleGuestApplication } from "@/modules/applications/guest-http";
 import { handleApplications } from "@/modules/applications/http";
 import { describeError, originError } from "@/modules/auth/error-help";
 import { handleAuth } from "@/modules/auth/http";
+import { handleTeaching } from "@/modules/teaching/http";
+import { handleFinance } from "@/modules/finance/http";
+import { groupFieldErrors } from "@/modules/teaching/validation";
+import { queueToken } from "@/modules/notifications/outbox";
+import { i18n } from "@/i18n/locale";
+import { createDecipheriv } from "node:crypto";
 
 // Сообщения API на языке формы (docs/I18N.md, п. 9). База данных не нужна: проверяются
 // только ветки, которые отвечают до первого запроса к ней (метод, Origin, тип и размер
@@ -29,6 +37,13 @@ beforeEach(() => {
 afterEach(() => {
   process.env = { ...saved };
 });
+
+/** Казахский перевод из словаря кабинета преподавателя (этап 2). */
+function teacherKk(text: string) {
+  const value = teacher[text] ?? teacherClient[text];
+  if (!value) throw new Error(`Нет казахского перевода: ${text}`);
+  return value;
+}
 
 /** Казахский перевод из словаря API; нет перевода — тест падает. */
 function kk(text: string, vars: Record<string, string> = {}) {
@@ -160,13 +175,16 @@ describe("i18n API: describeError и originError", () => {
   });
 
   it("I18N-API: сообщение без перевода остаётся русским, совет переводится", () => {
-    // Текст кабинета преподавателя: в словаре его нет.
-    expect(describeError(409, "Сначала сохраните черновик группы.", "kk")).toBe(
-      "Сначала сохраните черновик группы.",
-    );
-    expect(describeError(500, "Сначала сохраните черновик группы.", "kk")).toBe(
-      join("Сначала сохраните черновик группы.", kk(ru.help)),
-    );
+    // Решение администратора по финансам: в словаре его нет (только по-русски).
+    const admin = "Укажите основание решения.";
+    expect(describeError(400, admin, "kk")).toBe(admin);
+    expect(describeError(500, admin, "kk")).toBe(join(admin, kk(ru.help)));
+  });
+
+  it("I18N-API: ошибки кабинета преподавателя переводятся (этап 2)", () => {
+    const message = "Сначала сохраните черновик группы.";
+    expect(describeError(409, message)).toBe(message);
+    expect(describeError(409, message, "kk")).toBe(teacherKk(message));
   });
 
   it("I18N-API: ошибка адреса — 403 с основным адресом на обоих языках", () => {
@@ -354,5 +372,137 @@ describe("i18n API: ответы обработчиков без базы", () =
         status: 403,
         message: lang ? kk(originKey, { origin }) : ru.origin,
       });
+  });
+});
+
+describe("i18n API: кабинет преподавателя и платежи Synyp (этап 2)", () => {
+  it("I18N-API: группы и профиль — метод и адрес", async () => {
+    for (const lang of [undefined, "kk"]) {
+      const t = (text: string) => (lang ? kk(text) : text);
+      expect(
+        await answer(
+          await handleTeaching(
+            request("/api/teaching", { method: "GET", lang }),
+          ),
+        ),
+      ).toEqual({ status: 405, message: t(ru.method) });
+      expect(
+        await answer(
+          await handleTeaching(
+            request("/api/teaching", {
+              lang,
+              origin: "http://localhost:3001",
+              body: "{}",
+            }),
+          ),
+        ),
+      ).toEqual({
+        status: 403,
+        message: lang ? kk(originKey, { origin }) : ru.origin,
+      });
+    }
+  });
+
+  it("I18N-API: платежи Synyp — метод и адрес", async () => {
+    for (const lang of [undefined, "kk"]) {
+      const t = (text: string) => (lang ? kk(text) : text);
+      expect(
+        await answer(
+          await handleFinance(request("/api/finance", { method: "PUT", lang })),
+        ),
+      ).toEqual({ status: 405, message: t(ru.method) });
+      expect(
+        await answer(
+          await handleFinance(
+            request("/api/finance", {
+              lang,
+              origin: "https://evil.example",
+              body: "{}",
+            }),
+          ),
+        ),
+      ).toEqual({
+        status: 403,
+        message: lang ? kk(originKey, { origin }) : ru.origin,
+      });
+    }
+  });
+
+  it("I18N-API: поля формы группы — русский текст прежний, казахский из словаря", () => {
+    const issues = [{ path: ["data", "title"] }, { path: ["schedule"] }];
+    expect(groupFieldErrors(issues)).toBe(
+      "Проверьте поля: название (5–120 символов); расписание: время окончания позже начала, без пересечений.",
+    );
+    expect(groupFieldErrors(issues, i18n("kk").t)).toBe(
+      teacherKk("Проверьте поля: {fields}.").replace(
+        "{fields}",
+        [
+          teacherKk("название (5–120 символов)"),
+          teacherKk(
+            "расписание: время окончания позже начала, без пересечений",
+          ),
+        ].join("; "),
+      ),
+    );
+  });
+});
+
+describe("i18n: письмо со ссылкой на языке формы", () => {
+  // Синтетический ключ очереди только для этого теста.
+  const key = "11".repeat(32);
+  function open(payload: string) {
+    const [iv, tag, data] = payload
+      .split(".")
+      .map((part) => Buffer.from(part, "base64"));
+    const cipher = createDecipheriv(
+      "aes-256-gcm",
+      Buffer.from(key, "hex"),
+      iv!,
+    );
+    cipher.setAuthTag(tag!);
+    return JSON.parse(
+      Buffer.concat([cipher.update(data!), cipher.final()]).toString("utf8"),
+    ) as { to: string; subject: string; text: string };
+  }
+  async function letter(
+    purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
+    locale?: "ru" | "kk",
+  ) {
+    process.env.MAIL_ENCRYPTION_KEY = key;
+    let payload = "";
+    const tx = {
+      outboxMessage: {
+        create: async ({ data }: { data: { encryptedPayload: string } }) => {
+          payload = data.encryptedPayload;
+        },
+      },
+    } as unknown as Parameters<typeof queueToken>[0];
+    await queueToken(
+      tx,
+      randomUUID(),
+      "user@example.test",
+      "abc123",
+      purpose,
+      new Date(Date.now() + 60000),
+      locale,
+    );
+    return open(payload);
+  }
+
+  it("I18N-MAIL: без языка — прежнее русское письмо и адрес без префикса", async () => {
+    const mail = await letter("VERIFY_EMAIL");
+    expect(mail.subject).toBe("synyp.kz: Подтвердите email");
+    expect(mail.text).toContain(`${origin}/verify-email#token=abc123`);
+    expect(mail.text).toContain("Если вы не запрашивали это письмо");
+  });
+
+  it("I18N-MAIL: казахская форма — письмо и ссылка на /kk", async () => {
+    const verify = await letter("VERIFY_EMAIL", "kk");
+    expect(verify.subject).toBe("synyp.kz: " + teacherKk("Подтвердите email"));
+    expect(verify.text).toContain(`${origin}/kk/verify-email#token=abc123`);
+    expect(verify.text).not.toMatch(/Если вы не запрашивали/);
+    const reset = await letter("RESET_PASSWORD", "kk");
+    expect(reset.text).toContain(`${origin}/kk/reset-password#token=abc123`);
+    expect(reset.subject).not.toContain("Восстановление пароля");
   });
 });

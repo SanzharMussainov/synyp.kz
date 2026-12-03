@@ -2499,3 +2499,97 @@ test("KK01 казахская версия: язык, адреса, hreflang, п
     });
   }
 });
+
+test("KK02 казахский кабинет преподавателя: письмо, первые шаги, форма группы и платежи", async ({
+  page,
+}) => {
+  const T = (ru: string) => {
+    if (!/[А-Яа-яЁё]/.test(ru)) return ru;
+    const text = kk[ru] ?? kkClient[ru];
+    if (!text) throw new Error(`Нет казахского перевода: ${ru}`);
+    return text;
+  };
+  const email = "qa-kk-teacher@example.test";
+  await page.context().clearCookies();
+  // Регистрация из казахской версии: письмо приходит по-казахски, ссылка — на /kk.
+  await page.goto("/kk/register");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel(T("Пароль")).fill(password);
+  await page.getByLabel(T("Тип аккаунта")).selectOption("TEACHER");
+  await page.getByLabel(T("Публичное имя")).fill("Синтетический QA мұғалім");
+  await page.locator('[name="consent"]').check();
+  const registered = page.waitForResponse((r) =>
+    r.url().endsWith("/api/auth/register"),
+  );
+  await page.getByRole("button", { name: T("Создать аккаунт") }).click();
+  expect((await registered).status()).toBe(200);
+  await sendPendingMail();
+  const list = (await (
+    await fetch(
+      `http://127.0.0.1:8025/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    )
+  ).json()) as { messages: { ID: string }[] };
+  expect(list.messages.length).toBeGreaterThan(0);
+  const mail = (await (
+    await fetch(`http://127.0.0.1:8025/api/v1/message/${list.messages[0]!.ID}`)
+  ).json()) as { Subject: string; Text: string };
+  expect(mail.Subject).toContain(T("Подтвердите email"));
+  expect(mail.Text).not.toContain("Если вы не запрашивали");
+  const link = mail.Text.match(
+    /http:\/\/127\.0\.0\.1:3003\/kk\/verify-email#token=[a-f0-9]+/,
+  )?.[0];
+  if (!link) throw new Error("В письме нет казахской ссылки подтверждения.");
+  await page.goto(link);
+  await page.getByRole("button", { name: T("Подтвердить email") }).click();
+  await expect(page.getByRole("status")).toContainText(
+    T("Email подтверждён. Теперь можно войти."),
+  );
+
+  // Вход из казахской версии ведёт в казахский кабинет: «Первые шаги».
+  await page.goto("/kk/login");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel(T("Пароль"), { exact: true }).fill(password);
+  await page.getByRole("button", { name: T("Войти"), exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/kk/teacher`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: T("Мои группы") }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: T("Первые шаги") }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText(T("Добавьте телефон"));
+
+  // Форма группы: подписи и проверка полей в браузере — по-казахски.
+  await page.goto("/kk/teacher/groups/new");
+  await expect(
+    page.getByRole("heading", { name: T("Новая группа") }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      T("Для публикации группы добавьте свой контактный телефон."),
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel(T("Описание программы"))).toBeVisible();
+  await page
+    .getByRole("button", { name: T("Сохранить черновик"), exact: true })
+    .click();
+  // Сообщение формы, а не объявление маршрута Next (у него тоже role="alert").
+  const notice = page
+    .getByRole("alert")
+    .filter({ hasText: T("название (5–120 символов)") });
+  await expect(notice).toContainText(
+    T("Проверьте поля: {fields}.").split("{fields}")[0]!.trim(),
+  );
+
+  // Платежи Synyp.
+  await page.goto("/kk/teacher/finance");
+  await expect(page.locator("h1")).toContainText(T("Мои платежи Synyp"));
+  await expect(
+    page.getByRole("heading", { name: T("Ведомости и банковские переводы") }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText(
+    T(
+      "Ведомостей пока нет. Подтверждённая комиссия появится после проверки оплат и выпуска ведомости.",
+    ),
+  );
+});
