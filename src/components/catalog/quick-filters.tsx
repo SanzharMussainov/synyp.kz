@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { filterUrl, type CatalogFilters } from "@/modules/catalog/filters";
+import {
+  filterUrl,
+  tiyn,
+  type CatalogFilters,
+} from "@/modules/catalog/filters";
+import { priceText } from "@/modules/catalog/presentation";
 
 type Chip = {
   label: string;
@@ -43,10 +48,11 @@ const chips: Chip[] = [
     }),
   },
   ...(["10000", "20000"] as const).map((max) => ({
-    label: `До ${Number(max).toLocaleString("ru-RU")} ₸`,
+    label: `До ${priceText(tiyn(max)!)}`,
     active: (f: CatalogFilters) => f.maxPrice === max && !f.minPrice,
+    // Снимает цену, только когда кнопка выделена; иначе ставит свой предел.
     toggle: (f: CatalogFilters) => ({
-      maxPrice: f.maxPrice === max ? "" : max,
+      maxPrice: f.maxPrice === max && !f.minPrice ? "" : max,
       minPrice: "",
     }),
   })),

@@ -44,12 +44,21 @@ export async function queueTeacherReminders(now = new Date()) {
   const earlyFirst = hoursAgo(now, EARLY_FIRST_HOURS);
   return db.$transaction(
     async (tx) => {
-      // Teachers with a due application and no reminder letter in the last 3 hours.
+      // One run at a time: an overlapping run (the timer and a manual mail:send) would
+      // otherwise see no letter of this run yet and remind the same teacher twice.
+      const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtextextended('teacher-reminders', 0)) AS locked`;
+      if (!lock?.locked) return 0;
+      // Teachers with a due application and no reminder letter in the last 3 hours. Only
+      // teachers who can receive the letter (as in queueTeacherReminder): applications of
+      // a suspended or unverified teacher keep their reminders for later.
       const teachers = await tx.$queryRaw<{ teacherId: string }[]>`
         SELECT g."teacherId"
         FROM "Application" a
         JOIN "ParentGroupRelationship" r ON r."id" = a."relationshipId"
         JOIN "Group" g ON g."id" = r."groupId"
+        JOIN "User" t ON t."id" = g."teacherId"
+          AND t."role" = 'TEACHER' AND t."emailVerified" AND NOT t."suspended"
         WHERE a."status" = 'PENDING'
           AND ((a."teacherReminders" = 0 AND a."createdAt" <= ${first})
             OR (a."teacherReminders" = 1 AND a."createdAt" <= ${second}

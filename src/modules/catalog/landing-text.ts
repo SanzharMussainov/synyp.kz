@@ -113,6 +113,8 @@ export function landingIntro(n: LandingNames, f: LandingFacts) {
 }
 
 /** Вопросы и ответы страницы; те же тексты идут в разметку FAQPage. */
+/** Одинаковый на всех страницах вопрос: в разметку FAQPage он не входит. */
+export const ENROLL_QUESTION = "Как записаться в группу?";
 export function landingFaq(n: LandingNames, f: LandingFacts) {
   const faq: { question: string; answer: string }[] = [
     {
@@ -144,7 +146,7 @@ export function landingFaq(n: LandingNames, f: LandingFacts) {
       answer: `Язык указан в каждой группе. Сейчас: ${list(f.languages.map(language), 10)}.`,
     });
   faq.push({
-    question: "Как записаться в группу?",
+    question: ENROLL_QUESTION,
     answer:
       "Выберите группу и оставьте заявку: из аккаунта родителя — тогда статус виден в кабинете, или без регистрации, указав имя и телефон с WhatsApp. Место закрепляется, когда преподаватель одобрит заявку.",
   });

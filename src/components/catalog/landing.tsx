@@ -9,9 +9,14 @@ import {
   seoTaxonomies,
   type LandingFacts,
 } from "@/modules/catalog/service";
-import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
+import {
+  parseFilters,
+  withoutTracking,
+  type SearchParams,
+} from "@/modules/catalog/filters";
 import { publicMetadata } from "@/modules/catalog/seo";
 import {
+  ENROLL_QUESTION,
   landingFaq,
   landingIntro,
   landingTitle,
@@ -28,7 +33,7 @@ export type ComboProps = {
 };
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 async function page(props: { searchParams: Promise<SearchParams> }) {
-  const query = await props.searchParams;
+  const query = withoutTracking(await props.searchParams);
   const f = parseFilters(query);
   if (f.invalid || Object.keys(query).some((k) => k !== "page")) notFound();
   return f.page;
@@ -127,8 +132,20 @@ function Facts({
     </section>
   );
 }
-function Faq({ names, facts }: { names: LandingNames; facts: LandingFacts }) {
+function Faq({
+  names,
+  facts,
+  page,
+}: {
+  names: LandingNames;
+  facts: LandingFacts;
+  page: number;
+}) {
   const faq = landingFaq(names, facts);
+  // Разметка FAQPage — один раз: только на первой странице и без вопроса, общего для
+  // всех страниц (правило Google для повторяющихся вопросов).
+  const marked =
+    page === 1 ? faq.filter((q) => q.question !== ENROLL_QUESTION) : [];
   return (
     <section aria-labelledby="faq" className="mt-12 max-w-3xl">
       <h2 id="faq" className="text-2xl font-black">
@@ -144,17 +161,19 @@ function Faq({ names, facts }: { names: LandingNames; facts: LandingFacts }) {
           </div>
         ))}
       </dl>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: faq.map((q) => ({
-            "@type": "Question",
-            name: q.question,
-            acceptedAnswer: { "@type": "Answer", text: q.answer },
-          })),
-        }}
-      />
+      {marked.length > 0 && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: marked.map((q) => ({
+              "@type": "Question",
+              name: q.question,
+              acceptedAnswer: { "@type": "Answer", text: q.answer },
+            })),
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -199,7 +218,7 @@ export async function Landing({
         pages={item.pages}
         href={(page) => path + (page > 1 ? `?page=${page}` : "")}
       />
-      <Faq names={names} facts={facts} />
+      <Faq names={names} facts={facts} page={item.page} />
     </Marketplace>
   );
 }
@@ -235,7 +254,7 @@ export async function ComboLanding({ props }: { props: ComboProps }) {
         pages={item.pages}
         href={(page) => path + (page > 1 ? `?page=${page}` : "")}
       />
-      <Faq names={names} facts={facts} />
+      <Faq names={names} facts={facts} page={item.page} />
     </Marketplace>
   );
 }

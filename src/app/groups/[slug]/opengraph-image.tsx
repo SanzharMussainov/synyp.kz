@@ -2,7 +2,11 @@ import { ImageResponse } from "next/og";
 import { OgCard, ogSize } from "@/components/brand/og-card";
 import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
-import { scheduleText, timezoneText } from "@/modules/catalog/presentation";
+import {
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
 import { cachedPng, pngResponse } from "@/components/brand/og-cache";
 
 // Превью ссылки на группу: преподаватель отправляет её в родительский чат, а WhatsApp
@@ -29,8 +33,8 @@ export default async function Image({
       `${scheduleText(g.schedule)} · ${timezoneText(g.timezone)}`,
       `Преподаватель: ${g.teacherName}`,
     ],
-    // В шрифте превью нет знака ₸.
-    price: `${(g.monthlyPriceTiyn / 100n).toLocaleString("ru-RU")} тг / месяц`,
+    // Как на странице группы, с тиынами; в шрифте превью нет знака ₸.
+    price: `${priceText(g.monthlyPriceTiyn).replace("₸", "тг")} / месяц`,
     badge: g.trialLesson ? "Первое занятие бесплатно" : undefined,
     footer:
       g.availableSeats > 0

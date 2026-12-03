@@ -228,6 +228,28 @@ it("GROWTH-02 напоминания: одно письмо преподават
   expect(await queueTeacherReminders(noon)).toBe(0);
 });
 
+it("GROWTH-05 напоминания: у заблокированного преподавателя не расходуются, параллельный запуск не дублирует письмо", async () => {
+  const id = await apply("demo-lesson-2");
+  await db.application.update({
+    where: { id },
+    data: { createdAt: new Date(noon.getTime() - 4 * hour) },
+  });
+  const before = await outbox();
+  await db.user.update({ where: { id: teacherId }, data: { suspended: true } });
+  expect(await queueTeacherReminders(noon)).toBe(0);
+  const app = await db.application.findUniqueOrThrow({ where: { id } });
+  expect(app.teacherReminders).toBe(0); // напоминание ждёт разблокировки
+  await db.user.update({
+    where: { id: teacherId },
+    data: { suspended: false },
+  });
+  const runs = await Promise.all([
+    queueTeacherReminders(noon),
+    queueTeacherReminders(noon),
+  ]);
+  expect(runs.sort()).toEqual([0, 1]);
+  expect(await outbox()).toBe(before + 1);
+});
 it("GROWTH-03 статистика: регистрации, заявки, одобрения; только администратор", async () => {
   const id = await apply("demo-lesson-2");
   await applicationCommand(teacher, { action: "approve", id, version: 0 });

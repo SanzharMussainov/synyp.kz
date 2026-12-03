@@ -398,7 +398,7 @@ export async function landingFacts(scope: {
           min("monthlyPriceTiyn") AS "minPrice", max("monthlyPriceTiyn") AS "maxPrice",
           array_agg(DISTINCT "teachingLanguage") AS languages,
           array_agg(DISTINCT "levelName") FILTER (WHERE "levelName" IS NOT NULL) AS levels,
-          min("startDate") FILTER (WHERE "startDate" >= current_date) AS "nextStart"
+          min("startDate") FILTER (WHERE "startDate" >= ((now() AT TIME ZONE 'UTC') + interval '5 hours')::date) AS "nextStart"
         FROM public_groups WHERE ${where}`,
       ),
       scope.subject && !scope.city
