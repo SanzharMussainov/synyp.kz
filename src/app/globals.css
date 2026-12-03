@@ -544,20 +544,6 @@
     animation-duration: 22s;
     animation-delay: -11s;
   }
-  /*
-   * Подпись кнопки «перекатывается»: текст уходит вверх, снизу встаёт его копия —
-   * тень текста. Копия не попадает ни в текст страницы, ни в имя кнопки.
-   */
-  .motion-roll {
-    overflow: hidden;
-  }
-  .motion-roll-label {
-    text-shadow: 0 2.5em currentColor;
-    transition: translate 0.45s cubic-bezier(0.7, 0, 0.2, 1);
-  }
-  .motion-roll:hover .motion-roll-label {
-    translate: 0 -2.5em;
-  }
   /* Ответ раскрывается по высоте, а не появляется рывком. */
   :root {
     interpolate-size: allow-keywords;

@@ -19,45 +19,21 @@ const buttonVariants = cva(
   },
 );
 
-// Подпись из одного текста «перекатывается» при наведении (.motion-roll в globals.css).
-// Кнопки со значками не трогаются: у значка нет копии-тени.
-const label = (text: string) => (
-  <span className="motion-roll-label">{text}</span>
-);
-
 function Button({
   className,
   variant,
   size,
   asChild = false,
-  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot : "button";
-  let content = children;
-  if (!asChild && typeof children === "string") content = label(children);
-  else if (
-    asChild &&
-    React.isValidElement<{ children?: React.ReactNode }>(children) &&
-    typeof children.props.children === "string"
-  )
-    content = React.cloneElement(
-      children,
-      undefined,
-      label(children.props.children),
-    );
   return (
     <Comp
       data-slot="button"
-      className={cn(
-        buttonVariants({ variant, size, className }),
-        content !== children && "motion-roll",
-      )}
+      className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    >
-      {content}
-    </Comp>
+    />
   );
 }
 
