@@ -310,6 +310,14 @@ export async function popularCategories() {
   );
   return rows.map((r) => ({ ...r, name: publicText(r.name) }));
 }
+/**
+ * Подборки — страницы предмета, города и «предмет в городе» — идут в поиск и sitemap
+ * только от стольких опубликованных групп (решение владельца от 3 декабря 2026 года).
+ * Подборка из одной-двух групп повторяет их страницы, а её текст собран по шаблону:
+ * поисковики могут счесть такие страницы тонкими или дорвеями. Ниже порога страница
+ * открывается как обычно, но с noindex и без адреса в sitemap.
+ */
+export const MIN_INDEX_GROUPS = 3;
 export async function seoTaxonomies(realOnly = false) {
   const rows = await db.$queryRaw<
     {
@@ -317,9 +325,10 @@ export async function seoTaxonomies(realOnly = false) {
       slug: string;
       name: string;
       description: string;
+      total: number;
     }[]
   >(
-    Prisma.sql`${publicCte(realOnly)} SELECT 'subject' AS kind, s.slug, s.name, s.description FROM "Subject" s WHERE EXISTS (SELECT 1 FROM public_groups WHERE "subjectSlug"=s.slug) UNION ALL SELECT 'city' AS kind, c.slug, c.name, c.description FROM "City" c WHERE EXISTS (SELECT 1 FROM public_groups WHERE "citySlug"=c.slug)`,
+    Prisma.sql`${publicCte(realOnly)} SELECT 'subject' AS kind, s.slug, s.name, s.description, (SELECT count(*)::int FROM public_groups WHERE "subjectSlug"=s.slug) AS total FROM "Subject" s WHERE EXISTS (SELECT 1 FROM public_groups WHERE "subjectSlug"=s.slug) UNION ALL SELECT 'city' AS kind, c.slug, c.name, c.description, (SELECT count(*)::int FROM public_groups WHERE "citySlug"=c.slug) AS total FROM "City" c WHERE EXISTS (SELECT 1 FROM public_groups WHERE "citySlug"=c.slug)`,
   );
   const clean = rows.map((r) => ({
     ...r,
@@ -340,6 +349,12 @@ export async function seoTaxonomies(realOnly = false) {
         frequencies.get(normalized(r.description)) === 1,
     )
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+}
+/** Страницы предметов и городов для sitemap: от MIN_INDEX_GROUPS настоящих групп. */
+export async function indexableTaxonomies() {
+  return (await seoTaxonomies(true)).filter(
+    (item) => item.total >= MIN_INDEX_GROUPS,
+  );
 }
 export async function indexableGroups() {
   const rows = await db.$queryRaw<PublicGroup[]>(
@@ -450,9 +465,9 @@ export async function comboLanding(subject: string, city: string, page = 1) {
     ...result,
   };
 }
-/** Subject-in-city pairs with real groups, for the sitemap. */
+/** Пары «предмет в городе» для sitemap: от MIN_INDEX_GROUPS настоящих групп. */
 export async function indexableCombos() {
   return db.$queryRaw<{ subject: string; city: string }[]>(
-    Prisma.sql`${publicCte(true)} SELECT DISTINCT "subjectSlug" AS subject, "citySlug" AS city FROM public_groups WHERE "citySlug" IS NOT NULL ORDER BY 1, 2 LIMIT 5000`,
+    Prisma.sql`${publicCte(true)} SELECT "subjectSlug" AS subject, "citySlug" AS city FROM public_groups WHERE "citySlug" IS NOT NULL GROUP BY 1, 2 HAVING count(*) >= ${MIN_INDEX_GROUPS}::int ORDER BY 1, 2 LIMIT 5000`,
   );
 }

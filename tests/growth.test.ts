@@ -13,14 +13,18 @@ import { applicationCommand } from "@/modules/applications/service";
 import { queueTeacherReminders } from "@/modules/applications/reminders";
 import { adminStats } from "@/modules/admin/stats";
 import { adminStatsData } from "@/modules/admin/service";
+import sitemap from "@/app/sitemap";
+import { comboMetadata, landingMetadata } from "@/components/catalog/landing";
 import {
   catalog,
   comboLanding,
   indexableCombos,
+  indexableTaxonomies,
   landingFacts,
+  MIN_INDEX_GROUPS,
   publicGroup,
 } from "@/modules/catalog/service";
-import { parseFilters } from "@/modules/catalog/filters";
+import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
 
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -290,4 +294,75 @@ it("GROWTH-04 факты страниц предметов, городов и «
   expect(combo!.city.name).toBe(offline.publishedRevision!.city!.name);
   expect(await comboLanding(subject, "no-such-city")).toBeNull();
   expect(await indexableCombos()).toContainEqual({ subject, city });
+});
+it("GROWTH-06 подборки идут в поиск и sitemap только от трёх групп", async () => {
+  // Фикстура: у направления demo-lesson-2 три очные группы в городе, у demo-lesson-4 —
+  // две (двенадцатая группа — черновик), в самом городе — пять.
+  const revision = async (slug: string) =>
+    (
+      await db.group.findUniqueOrThrow({
+        where: { slug },
+        include: {
+          publishedRevision: { include: { subject: true, city: true } },
+        },
+      })
+    ).publishedRevision!;
+  const three = (await revision("demo-lesson-2")).subject.slug;
+  const two = (await revision("demo-lesson-4")).subject.slug;
+  const city = (await revision("demo-lesson-2")).city!.slug;
+  const props = <T>(params: T) => ({
+    params: Promise.resolve(params),
+    searchParams: Promise.resolve<SearchParams>({}),
+  });
+  const robots = async (meta: Promise<{ robots?: unknown }>) =>
+    (await meta).robots;
+  const listed = async () =>
+    (await sitemap()).map((s) => new URL(s.url).pathname);
+  const open = { index: true, follow: true };
+  const hidden = { index: false, follow: true };
+
+  expect(MIN_INDEX_GROUPS).toBe(3);
+  expect(await robots(comboMetadata(props({ slug: three, city })))).toEqual(
+    open,
+  );
+  expect(
+    await robots(landingMetadata("subject", props({ slug: three }))),
+  ).toEqual(open);
+  expect(await robots(landingMetadata("city", props({ slug: city })))).toEqual(
+    open,
+  );
+  // Две группы: страница открывается для посетителей, но не для поиска.
+  expect(await comboLanding(two, city)).not.toBeNull();
+  expect(await robots(comboMetadata(props({ slug: two, city })))).toEqual(
+    hidden,
+  );
+  expect(
+    await robots(landingMetadata("subject", props({ slug: two }))),
+  ).toEqual(hidden);
+  let paths = await listed();
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      `/subjects/${three}/${city}`,
+      `/subjects/${three}`,
+      `/cities/${city}`,
+    ]),
+  );
+  expect(paths).not.toContain(`/subjects/${two}/${city}`);
+  expect(paths).not.toContain(`/subjects/${two}`);
+  expect(await indexableCombos()).not.toContainEqual({ subject: two, city });
+  expect((await indexableTaxonomies()).map((t) => t.slug)).not.toContain(two);
+
+  // Группу сняли с публикации: подборка стала тонкой и ушла из поиска,
+  // страницы самих групп остались.
+  await db.group.update({
+    where: { slug: "demo-lesson-6" },
+    data: { status: "ARCHIVED" },
+  });
+  expect(await robots(comboMetadata(props({ slug: three, city })))).toEqual(
+    hidden,
+  );
+  paths = await listed();
+  expect(paths).not.toContain(`/subjects/${three}/${city}`);
+  expect(paths).not.toContain(`/subjects/${three}`);
+  expect(paths).toContain("/groups/demo-lesson-2");
 });

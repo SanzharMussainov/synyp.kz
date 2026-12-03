@@ -3,14 +3,15 @@ import {
   demoAllowed,
   indexableCombos,
   indexableGroups,
-  seoTaxonomies,
+  indexableTaxonomies,
 } from "@/modules/catalog/service";
 import { siteOrigin } from "@/modules/catalog/seo";
 export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (demoAllowed()) return [];
   const groups = await indexableGroups();
-  const taxonomy = await seoTaxonomies(true);
+  // Подборки (предмет, город, «предмет в городе») — от MIN_INDEX_GROUPS групп.
+  const taxonomy = await indexableTaxonomies();
   const combos = await indexableCombos();
   const paths = [
     "/",

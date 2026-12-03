@@ -6,6 +6,7 @@ import {
   comboLanding,
   landing,
   landingFacts,
+  MIN_INDEX_GROUPS,
   seoTaxonomies,
   type LandingFacts,
 } from "@/modules/catalog/service";
@@ -63,13 +64,16 @@ function metadata(
   names: LandingNames,
   facts: LandingFacts,
   path: string,
-  current: number,
+  item: { page: number; total: number },
 ) {
+  const current = item.page;
   const suffix = current > 1 ? ` — страница ${current}` : "";
   return publicMetadata(
     landingTitle(names, facts) + suffix,
     snippet(landingIntro(names, facts)) + suffix,
     path + (current > 1 ? `?page=${current}` : ""),
+    // Подборка из одной-двух групп повторяет их страницы: в поиск — от трёх.
+    item.total >= MIN_INDEX_GROUPS,
   );
 }
 export async function landingMetadata(
@@ -81,7 +85,7 @@ export async function landingMetadata(
     names,
     facts,
     `/${kind === "subject" ? "subjects" : "cities"}/${item.slug}`,
-    item.page,
+    item,
   );
 }
 export async function comboMetadata(props: ComboProps) {
@@ -90,7 +94,7 @@ export async function comboMetadata(props: ComboProps) {
     names,
     facts,
     `/subjects/${item.subject.slug}/${item.city.slug}`,
-    item.page,
+    item,
   );
 }
 
