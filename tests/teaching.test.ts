@@ -8,6 +8,7 @@ import { handleTeaching } from "@/modules/teaching/http";
 import { publicGroup, publicTeacher } from "@/modules/catalog/service";
 import { groupSchema } from "@/modules/teaching/validation";
 import { contactFlags } from "@/modules/teaching/contacts";
+import { seedTaxonomies } from "@/modules/admin/taxonomy-seed";
 if (
   process.env.RUN_DB_TESTS !== "1" ||
   !process.env.DATABASE_URL?.endsWith("/synyp_test")
@@ -356,7 +357,6 @@ it("не публикует группу без контактного теле�
 });
 
 it("exam components: explicit many-to-many, server validation and legacy compatibility", async () => {
-  const { seedTaxonomies } = await import("@/modules/admin/taxonomy-seed");
   await db.$transaction(seedTaxonomies);
   const sat = await db.examType.findUniqueOrThrow({ where: { slug: "sat" } });
   const ielts = await db.examType.findUniqueOrThrow({

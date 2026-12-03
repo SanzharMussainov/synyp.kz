@@ -8,6 +8,7 @@ import { adminCommand, adminData } from "@/modules/admin/service";
 import { handleAdmin } from "@/modules/admin/http";
 import { teachingCommand } from "@/modules/teaching/service";
 import { publicGroup } from "@/modules/catalog/service";
+import { createCatalogFixture } from "../scripts/catalog-fixture";
 if (
   process.env.RUN_DB_TESTS !== "1" ||
   new URL(process.env.DATABASE_URL!).pathname !== "/synyp_test" ||
@@ -495,7 +496,6 @@ it("каталог покрывает обязательные направле�
   ).toBe("Математика — уточнённое название");
 });
 it("демо-генератор сохраняет расширенный справочник без дублей", async () => {
-  const { createCatalogFixture } = await import("../scripts/catalog-fixture");
   const before = await db.subject.count();
   const levels = await db.educationLevel.count();
   const exams = await db.examType.count();

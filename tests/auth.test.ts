@@ -9,6 +9,7 @@ import { verifyPassword } from "@/modules/auth/password";
 import { limit } from "@/modules/auth/rate-limit";
 import { bootstrapAdmin } from "@/modules/auth/bootstrap";
 import { sendPendingMail } from "@/modules/notifications/outbox";
+import { totp } from "@/modules/auth/totp";
 
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -504,7 +505,6 @@ it("MFA-SESSION: новый вход требует второго фактор�
 });
 
 it("MFA-RFC: совместимость с 30-секундным TOTP SHA-1 аутентификатора", async () => {
-  const { totp } = await import("@/modules/auth/totp");
   const key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
   expect(totp(key, 1)).toBe("287082");
   expect(totp(key, Math.floor(1111111109 / 30))).toBe("081804");
