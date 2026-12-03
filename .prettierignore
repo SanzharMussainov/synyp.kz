@@ -6,3 +6,5 @@ next-env.d.ts
 .env*
 .docker-local
 src/generated
+coverage
+test-results
