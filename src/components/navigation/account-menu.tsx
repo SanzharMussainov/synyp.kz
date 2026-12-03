@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Avatar } from "@/components/reviews/avatar";
+import { Avatar, initials } from "@/components/reviews/avatar";
 import { cabinetPath, roleLabel, type NavigationRole } from "./links";
 export function AccountMenu({
   name,
@@ -20,6 +20,7 @@ export function AccountMenu({
     trigger = useRef<HTMLButtonElement>(null);
   const id = useId(),
     router = useRouter();
+  const short = initials(name);
   useEffect(() => {
     function outside(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
@@ -83,7 +84,7 @@ export function AccountMenu({
         ref={trigger}
         id={id}
         type="button"
-        aria-label="Меню аккаунта"
+        aria-label={short ? `${short} — меню аккаунта` : "Меню аккаунта"}
         aria-haspopup="menu"
         aria-expanded={open}
         className="rounded-full border-2 border-transparent p-0.5 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"
