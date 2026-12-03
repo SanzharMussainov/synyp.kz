@@ -303,4 +303,15 @@ describe("Публичный каталог — PostgreSQL", () => {
       (await catalog()).total,
     );
   });
+  it("CAT-INDEX свободные места считаются по индексу ParentGroupRelationship(groupId)", async () => {
+    // Без него каждый запрос каталога читает все связи для каждой группы: при 3000 групп
+    // главная отвечала 500 (npm run test:load, миграция 202612040001).
+    const rows = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'ParentGroupRelationship'`;
+    expect(
+      rows.some((r) => /\("groupId"\)$/.test(r.indexdef)),
+      rows.map((r) => r.indexdef).join("; "),
+    ).toBe(true);
+  });
 });
