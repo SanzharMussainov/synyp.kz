@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { phoneSchema, formatPhone } from "@/modules/auth/phone";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT } from "@/i18n/core";
+import { rich } from "@/i18n/rich";
 export function AccountForm({
   user,
 }: {
@@ -15,6 +18,7 @@ export function AccountForm({
     deletionRequest: { status: string } | null;
   };
 }) {
+  const { t, lp, locale } = useI18n();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -23,16 +27,17 @@ export function AccountForm({
     try {
       const response = await fetch(`/api/auth/${action}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Язык страницы: сообщение ответа придёт на нём.
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify(body),
       });
       setMessage((await response.json()).message);
       if (response.ok) {
-        if (action === "logout") router.push("/login");
+        if (action === "logout") router.push(lp("/login"));
         router.refresh();
       }
     } catch {
-      setMessage("Не удалось связаться с сервером.");
+      setMessage(t("Не удалось связаться с сервером."));
     } finally {
       setBusy(false);
     }
@@ -42,7 +47,8 @@ export function AccountForm({
     const data = new FormData(event.currentTarget);
     const phone = phoneSchema.safeParse(data.get("phone"));
     if (!phone.success) {
-      setMessage(phone.error.issues[0]!.message);
+      // Текст phoneSchema (src/modules/auth/phone.ts) — ключ клиентского словаря.
+      setMessage(t(phone.error.issues[0]!.message));
       return;
     }
     void post("profile", {
@@ -56,24 +62,31 @@ export function AccountForm({
       <form onSubmit={save} className="space-y-4">
         {user.role === "TEACHER" && (
           <div>
-            <p>Публичное имя</p>
+            <p>{t("Публичное имя")}</p>
             <p className="mt-2 rounded-xl bg-muted p-3 font-semibold break-words">
               {user.name}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Имя меняется в{" "}
-              <Link
-                className="font-semibold text-primary-ink underline"
-                href="/teacher#public-profile"
-              >
-                публичном профиле
-              </Link>{" "}
-              и после проверки обновляется везде.
+              {rich(
+                t(
+                  "Имя меняется в {profile} и после проверки обновляется везде.",
+                ),
+                {
+                  profile: (
+                    <Link
+                      className="font-semibold text-primary-ink underline"
+                      href={lp("/teacher#public-profile")}
+                    >
+                      {t("публичном профиле")}
+                    </Link>
+                  ),
+                },
+              )}
             </p>
           </div>
         )}
         <label className="block">
-          Контактный телефон / WhatsApp
+          {t("Контактный телефон / WhatsApp")}
           <input
             className={input}
             name="phone"
@@ -84,7 +97,7 @@ export function AccountForm({
             onBlur={(e) => {
               const parsed = phoneSchema.safeParse(e.currentTarget.value);
               e.currentTarget.setCustomValidity(
-                parsed.success ? "" : parsed.error.issues[0]!.message,
+                parsed.success ? "" : t(parsed.error.issues[0]!.message),
               );
               if (parsed.success)
                 e.currentTarget.value = formatPhone(parsed.data);
@@ -93,7 +106,7 @@ export function AccountForm({
           />
         </label>
         <label className="block">
-          Город — необязательно
+          {t("Город — необязательно")}
           <input
             className={input}
             name="city"
@@ -101,19 +114,20 @@ export function AccountForm({
             maxLength={80}
           />
         </label>
-        <Button disabled={busy}>Сохранить профиль</Button>
+        <Button disabled={busy}>{t("Сохранить профиль")}</Button>
       </form>
       <p role="status" aria-live="polite">
         {message}
       </p>
       <section className="border-t pt-6">
-        <h2 className="text-lg font-semibold">Удаление аккаунта</h2>
+        <h2 className="text-lg font-semibold">{t("Удаление аккаунта")}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Запрос рассматривается отдельно. Финансовые и обязательные записи не
-          удаляются автоматически. Данные детей не указывайте.
+          {t(
+            "Запрос рассматривается отдельно. Финансовые и обязательные записи не удаляются автоматически. Данные детей не указывайте.",
+          )}
         </p>
         {user.deletionRequest ? (
-          <p className="mt-3">Запрос удаления зарегистрирован.</p>
+          <p className="mt-3">{t("Запрос удаления зарегистрирован.")}</p>
         ) : (
           <form
             className="mt-4 space-y-4"
@@ -124,10 +138,10 @@ export function AccountForm({
           >
             <label className="flex gap-2">
               <input type="checkbox" required />
-              Подтверждаю запрос удаления своего аккаунта
+              {t("Подтверждаю запрос удаления своего аккаунта")}
             </label>
             <Button variant="outline" disabled={busy}>
-              Запросить удаление
+              {t("Запросить удаление")}
             </Button>
           </form>
         )}
@@ -137,7 +151,7 @@ export function AccountForm({
         disabled={busy}
         onClick={() => void post("logout", {})}
       >
-        Выйти из аккаунта
+        {t("Выйти из аккаунта")}
       </Button>
     </div>
   );

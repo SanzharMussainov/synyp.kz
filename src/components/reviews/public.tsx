@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { currentUser } from "@/modules/auth/service";
+import { getI18n } from "@/i18n/server";
 import { ContributionForm } from "./form";
 import { Reason } from "./dashboard";
 export async function PublicReviews({
@@ -41,34 +42,37 @@ export async function PublicReviews({
     select: { id: true, body: true, parentId: true },
   });
   const actor = await currentUser(await headers());
+  const { t, lp, locale } = await getI18n();
   const flag = (id: string) =>
     actor &&
     actor.role !== "ADMIN" && (
       <details className="mt-3 text-sm">
-        <summary>Пожаловаться</summary>
-        <ContributionForm id={id} action="complain" label="Подать жалобу">
+        <summary>{t("Пожаловаться")}</summary>
+        <ContributionForm id={id} action="complain" label={t("Подать жалобу")}>
           <Reason />
         </ContributionForm>
       </details>
     );
   return (
-    <section className="mt-8" aria-label="Отзывы родителей">
-      <h2 className="text-xl font-semibold">Отзывы родителей</h2>
+    <section className="mt-8" aria-label={t("Отзывы родителей")}>
+      <h2 className="text-xl font-semibold">{t("Отзывы родителей")}</h2>
       {!reviews.length && (
-        <p className="my-4 text-muted-foreground">Пока нет отзывов</p>
+        <p className="my-4 text-muted-foreground">{t("Пока нет отзывов")}</p>
       )}
       {shown.map((review) => {
         const reply = replies.find((row) => row.parentId === review.parentId);
         return (
           <article key={review.id} className="my-4 rounded-xl bg-card p-5">
             <h3 className="font-semibold">
-              {review.author || "Родитель Synyp"} · {review.stars} / 5
+              {review.author || t("Родитель Synyp")} · {review.stars} / 5
             </h3>
             <time
               className="text-xs text-muted-foreground"
               dateTime={review.decidedAt?.toISOString()}
             >
-              {review.decidedAt?.toLocaleDateString("ru-RU")}
+              {review.decidedAt?.toLocaleDateString(
+                locale === "kk" ? "kk-KZ" : "ru-RU",
+              )}
             </time>
             <p className="mt-3 whitespace-pre-wrap break-words">
               {review.body}
@@ -76,7 +80,7 @@ export async function PublicReviews({
             {flag(review.id)}
             {reply && (
               <blockquote className="mt-4 border-l-2 border-primary pl-4">
-                <strong>Ответ преподавателя</strong>
+                <strong>{t("Ответ преподавателя")}</strong>
                 <p className="whitespace-pre-wrap break-words">{reply.body}</p>
                 {flag(reply.id)}
               </blockquote>
@@ -84,15 +88,15 @@ export async function PublicReviews({
           </article>
         );
       })}
-      <nav className="flex gap-4" aria-label="Страницы публичных отзывов">
+      <nav className="flex gap-4" aria-label={t("Страницы публичных отзывов")}>
         {page > 1 && (
-          <Link href={"/teachers/" + slug + "?reviewsPage=" + (page - 1)}>
-            Предыдущие отзывы
+          <Link href={lp("/teachers/" + slug + "?reviewsPage=" + (page - 1))}>
+            {t("Предыдущие отзывы")}
           </Link>
         )}
         {reviews.length > 20 && (
-          <Link href={"/teachers/" + slug + "?reviewsPage=" + (page + 1)}>
-            Следующие отзывы
+          <Link href={lp("/teachers/" + slug + "?reviewsPage=" + (page + 1))}>
+            {t("Следующие отзывы")}
           </Link>
         )}
       </nav>

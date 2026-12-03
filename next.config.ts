@@ -7,6 +7,24 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: { authInterrupts: true },
+  // Казахская версия: /kk/... — тот же маршрут без префикса (docs/I18N.md). Язык ставит
+  // src/proxy.ts по исходному адресу: proxy работает раньше этих правил. API, файлы
+  // Next и двойной префикс не переписываются и отвечают 404: иначе /kk/api/internal/...
+  // обошёл бы закрытие /api/internal в ops/Caddyfile. Правила проверяет
+  // tests/i18n.test.ts.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/kk", destination: "/" },
+        {
+          source: "/kk/:path((?!api(?:/|$)|_next(?:/|$)|kk(?:/|$)).+)",
+          destination: "/:path",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {

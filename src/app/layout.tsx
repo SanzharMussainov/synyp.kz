@@ -1,37 +1,42 @@
 import { SiteHeader } from "@/components/navigation/site-header";
 import type { Metadata } from "next";
 import { appConfig } from "@/lib/config";
-import { ru } from "@/i18n/ru";
 import { siteOrigin } from "@/modules/catalog/seo";
+import { getI18n } from "@/i18n/server";
+import { I18nProvider } from "@/i18n/client";
 import "./globals.css";
 
 // Read at request time: the site address comes from the runtime environment.
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
   return {
     metadataBase: new URL(siteOrigin()),
     title: {
       default: appConfig.brandName,
       template: `%s · ${appConfig.brandName}`,
     },
-    description: ru.description,
+    description: t("Групповые занятия с преподавателями в Казахстане."),
     robots: { index: false, follow: false },
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const { locale, t } = await getI18n();
   return (
-    <html lang={appConfig.locale}>
+    <html lang={locale}>
       <body>
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-4"
-        >
-          {ru.skip}
-        </a>
-        <SiteHeader />
-        {children}
+        <I18nProvider locale={locale}>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-4"
+          >
+            {t("Перейти к содержимому")}
+          </a>
+          <SiteHeader />
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

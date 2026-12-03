@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { appConfig } from "@/lib/config";
-export default function AuthLayout({
+import { getI18n } from "@/i18n/server";
+export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { t, lp } = await getI18n();
   return (
     <main id="main" className="mx-auto max-w-lg px-5 py-10">
       <Link
-        href="/"
+        href={lp("/")}
         className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-primary-hover hover:underline"
       >
         <span aria-hidden>←</span> {appConfig.brandName}
@@ -16,15 +18,25 @@ export default function AuthLayout({
       <div className="rounded-[2rem] bg-card p-6 shadow-md sm:p-9">
         {children}
       </div>
-      <p className="mt-5 text-sm text-muted-foreground">
-        Локальная разработка. Используйте только синтетические данные.
-      </p>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Появилась ошибка?{" "}
-        <Link href="/help" className="font-semibold text-primary-ink underline">
-          Что делать
-        </Link>
-      </p>
+      <div className="mt-5 space-y-2 text-sm text-muted-foreground">
+        {/* Пометка для локальной разработки; на рабочем сайте её нет. */}
+        {process.env.DEPLOYMENT_ENV !== "production" && (
+          <p>
+            {t(
+              "Локальная разработка. Используйте только синтетические данные.",
+            )}
+          </p>
+        )}
+        <p>
+          {t("Появилась ошибка?")}{" "}
+          <Link
+            href={lp("/help")}
+            className="font-semibold text-primary-ink underline"
+          >
+            {t("Что делать")}
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }

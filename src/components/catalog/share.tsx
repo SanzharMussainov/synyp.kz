@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n/client";
 
 /**
  * «Поделиться группой»: ссылка в WhatsApp с готовым текстом, копирование ссылки и
@@ -17,14 +18,17 @@ export function ShareGroup({
   text: string;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
   const [message, setMessage] = useState("");
   const full = `${text}\n${url}`;
   async function copy() {
     try {
       await navigator.clipboard.writeText(full);
-      setMessage("Текст со ссылкой скопирован — вставьте его в чат.");
+      setMessage(t("Текст со ссылкой скопирован — вставьте его в чат."));
     } catch {
-      setMessage("Не удалось скопировать. Выделите ссылку вручную: " + url);
+      setMessage(
+        t("Не удалось скопировать. Выделите ссылку вручную: {url}", { url }),
+      );
     }
   }
   // Системное меню «Поделиться» есть не везде; без него кнопка копирует ссылку.
@@ -45,14 +49,14 @@ export function ShareGroup({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Поделиться в WhatsApp
+            {t("Поделиться в WhatsApp")}
           </a>
         </Button>
         <Button type="button" variant="outline" onClick={copy}>
-          Скопировать ссылку
+          {t("Скопировать ссылку")}
         </Button>
         <Button type="button" variant="outline" onClick={native}>
-          Ещё…
+          {t("Ещё…")}
         </Button>
       </div>
       <p role="status" className="mt-2 text-xs text-muted-foreground">

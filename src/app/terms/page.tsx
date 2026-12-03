@@ -1,5 +1,6 @@
-import Link from "next/link";
+import { LocalLink } from "@/components/navigation/local-link";
 import { Marketplace } from "@/components/catalog/marketplace";
+import { RussianOnly } from "@/components/legal/russian-only";
 import { publicMetadata } from "@/modules/catalog/seo";
 import { POLICY_DATE, POLICY_VERSION } from "@/modules/auth/policy";
 
@@ -58,7 +59,7 @@ const sections: [string, React.ReactNode[]][] = [
       "Ведомость и её выгрузка — внутренние расчётные документы Synyp, а не кассовый чек и не счёт-фактура.",
       <>
         Подробно об условиях — на странице{" "}
-        <Link href="/for-teachers">«Преподавателям»</Link>.
+        <LocalLink href="/for-teachers">«Преподавателям»</LocalLink>.
       </>,
     ],
   ],
@@ -85,7 +86,7 @@ const sections: [string, React.ReactNode[]][] = [
     [
       <>
         Как обрабатываются персональные данные, описано в{" "}
-        <Link href="/privacy">политике приватности</Link>.
+        <LocalLink href="/privacy">политике приватности</LocalLink>.
       </>,
       "Удаление аккаунта можно запросить в профиле. Записи, которые нужно хранить по закону, в том числе финансовые, сохраняются.",
     ],
@@ -95,8 +96,8 @@ const sections: [string, React.ReactNode[]][] = [
     [
       "Новая редакция условий публикуется на этой странице с датой. Закреплённые условия комиссии уже сложившихся пар родитель–группа новой редакцией не меняются.",
       <>
-        Вопросы — на странице <Link href="/help">«Помощь»</Link>, там же адрес
-        поддержки.
+        Вопросы — на странице <LocalLink href="/help">«Помощь»</LocalLink>, там
+        же адрес поддержки.
       </>,
     ],
   ],
@@ -105,10 +106,12 @@ const sections: [string, React.ReactNode[]][] = [
 export default function Terms() {
   return (
     <Marketplace>
-      <div className="mx-auto max-w-3xl pt-6 sm:pt-10">
+      {/* Текст документа пока только на русском, в том числе на /kk. */}
+      <div lang="ru" className="mx-auto max-w-3xl pt-6 sm:pt-10">
         <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
           Условия использования
         </h1>
+        <RussianOnly />
         <p className="mt-4 text-muted-foreground">
           Редакция от {POLICY_DATE}, версия {POLICY_VERSION}.
         </p>

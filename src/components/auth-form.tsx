@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { safeReturnPath } from "@/lib/return-path";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT, msg } from "@/i18n/core";
+import { rich } from "@/i18n/rich";
 
 type Mode =
   | "register"
@@ -13,12 +16,12 @@ type Mode =
   | "verify-email"
   | "reset-password";
 const titles: Record<Mode, string> = {
-  register: "Создать аккаунт",
-  login: "Войти",
-  "forgot-password": "Восстановить пароль",
-  "resend-verification": "Повторить письмо подтверждения",
-  "verify-email": "Подтвердить email",
-  "reset-password": "Установить новый пароль",
+  register: msg("Создать аккаунт"),
+  login: msg("Войти"),
+  "forgot-password": msg("Восстановить пароль"),
+  "resend-verification": msg("Повторить письмо подтверждения"),
+  "verify-email": msg("Подтвердить email"),
+  "reset-password": msg("Установить новый пароль"),
 };
 const fieldClass =
   "mt-2 block w-full rounded-xl border border-input bg-card px-3 py-3 text-base focus:outline-2 focus:outline-primary";
@@ -29,6 +32,7 @@ export function AuthForm({
   mode: Mode;
   initialRole?: "PARENT" | "TEACHER";
 }) {
+  const { t, lp, locale } = useI18n();
   const [role, setRole] = useState<string>(initialRole);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,18 +62,18 @@ export function AuthForm({
     try {
       const response = await fetch(`/api/auth/${mode}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Язык страницы: сообщение ответа придёт на нём.
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify(body),
       });
       const result = await response.json();
       setMessage(result.message);
       if (response.ok && mode === "login") {
+        // Адрес из ?next= уже на языке страницы, кабинет — без языка.
         router.push(
           safeReturnPath(
             new URLSearchParams(window.location.search).get("next"),
-          ) ||
-            result.cabinet ||
-            "/account",
+          ) || lp(result.cabinet || "/account"),
         );
         router.refresh();
       }
@@ -77,7 +81,9 @@ export function AuthForm({
         window.history.replaceState(null, "", window.location.pathname);
     } catch {
       setMessage(
-        "Нет связи с сервером. Проверьте интернет и повторите попытку. Если сайт не открывается совсем, попробуйте позже.",
+        t(
+          "Нет связи с сервером. Проверьте интернет и повторите попытку. Если сайт не открывается совсем, попробуйте позже.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -85,7 +91,7 @@ export function AuthForm({
   }
   return (
     <form onSubmit={submit} className="space-y-5">
-      <h1 className="text-3xl font-black">{titles[mode]}</h1>
+      <h1 className="text-3xl font-black">{t(titles[mode])}</h1>
       {["register", "login", "forgot-password", "resend-verification"].includes(
         mode,
       ) && (
@@ -103,7 +109,7 @@ export function AuthForm({
       )}
       {["register", "login", "reset-password"].includes(mode) && (
         <label className="block">
-          Пароль
+          {t("Пароль")}
           <input
             className={fieldClass}
             name="password"
@@ -117,7 +123,7 @@ export function AuthForm({
           />
           {mode !== "login" && (
             <span className="text-sm text-muted-foreground">
-              От 12 до 128 символов.
+              {t("От 12 до 128 символов.")}
             </span>
           )}
         </label>
@@ -125,21 +131,21 @@ export function AuthForm({
       {mode === "register" && (
         <>
           <label className="block">
-            Тип аккаунта
+            {t("Тип аккаунта")}
             <select
               className={fieldClass}
               value={role}
               onChange={(event) => setRole(event.target.value)}
             >
-              <option value="PARENT">Родитель</option>
-              <option value="TEACHER">Преподаватель</option>
+              <option value="PARENT">{t("Родитель")}</option>
+              <option value="TEACHER">{t("Преподаватель")}</option>
             </select>
           </label>
           {
             <label className="block">
               {role === "TEACHER"
-                ? "Публичное имя"
-                : "Ваше имя — необязательно"}
+                ? t("Публичное имя")
+                : t("Ваше имя — необязательно")}
               <input
                 className={fieldClass}
                 name="displayName"
@@ -149,8 +155,9 @@ export function AuthForm({
                 required={role === "TEACHER"}
               />
               <span className="text-sm text-muted-foreground">
-                Можно использовать русские и казахские буквы: Александр,
-                Айгерім, Әлихан. Укажите имя взрослого.
+                {t(
+                  "Можно использовать русские и казахские буквы: Александр, Айгерім, Әлихан. Укажите имя взрослого.",
+                )}
               </span>
             </label>
           }
@@ -162,39 +169,56 @@ export function AuthForm({
               className="mt-1 size-4 shrink-0"
             />
             <span>
-              Я согласен на обработку моих данных по{" "}
-              <Link className="underline" href="/privacy" target="_blank">
-                политике приватности
-              </Link>{" "}
-              и принимаю{" "}
-              <Link className="underline" href="/terms" target="_blank">
-                условия использования
-              </Link>
-              . Не указывайте данные детей.
+              {rich(
+                t(
+                  "Я согласен на обработку моих данных по {privacy} и принимаю {terms}. Не указывайте данные детей.",
+                ),
+                {
+                  privacy: (
+                    <Link
+                      className="underline"
+                      href={lp("/privacy")}
+                      target="_blank"
+                    >
+                      {t("политике приватности")}
+                    </Link>
+                  ),
+                  terms: (
+                    <Link
+                      className="underline"
+                      href={lp("/terms")}
+                      target="_blank"
+                    >
+                      {t("условия использования")}
+                    </Link>
+                  ),
+                },
+              )}
             </span>
           </label>
         </>
       )}
       {mode === "verify-email" && (
         <p>
-          Нажмите кнопку для подтверждения адреса. Ссылка из письма используется
-          один раз.
+          {t(
+            "Нажмите кнопку для подтверждения адреса. Ссылка из письма используется один раз.",
+          )}
         </p>
       )}
       <Button disabled={busy} size="lg" className="w-full" type="submit">
-        {busy ? "Подождите…" : titles[mode]}
+        {busy ? t("Подождите…") : t(titles[mode])}
       </Button>
       <p role="status" aria-live="polite" className="text-sm leading-relaxed">
         {message}
       </p>
       <nav
-        aria-label="Доступ к аккаунту"
+        aria-label={t("Доступ к аккаунту")}
         className="flex flex-wrap gap-4 text-sm font-semibold text-primary-hover underline"
       >
-        <Link href="/login">Вход</Link>
-        <Link href="/register">Регистрация</Link>
-        <Link href="/forgot-password">Забыли пароль?</Link>
-        <Link href="/resend-verification">Подтвердить почту</Link>
+        <Link href={lp("/login")}>{t("Вход")}</Link>
+        <Link href={lp("/register")}>{t("Регистрация")}</Link>
+        <Link href={lp("/forgot-password")}>{t("Забыли пароль?")}</Link>
+        <Link href={lp("/resend-verification")}>{t("Подтвердить почту")}</Link>
       </nav>
     </form>
   );

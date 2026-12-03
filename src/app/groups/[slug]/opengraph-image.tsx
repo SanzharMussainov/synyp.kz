@@ -4,11 +4,14 @@ import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
 import { scheduleText, timezoneText } from "@/modules/catalog/presentation";
 import { cachedPng, pngResponse } from "@/components/brand/og-cache";
+import { getI18n } from "@/i18n/server";
 
 // Превью ссылки на группу: преподаватель отправляет её в родительский чат, а WhatsApp
-// показывает карточку с названием, временем, ценой и пробным занятием.
+// показывает карточку с названием, временем, ценой и пробным занятием. На языке адреса:
+// /kk/groups/<slug>/opengraph-image — по-казахски.
 export const dynamic = "force-dynamic";
-export const alt = "Групповые занятия на synyp.kz";
+// Подпись файловой картинки; страница группы передаёт свою (название группы).
+export const alt = "Групповые занятия на synyp.kz"; // i18n-ignore
 export const size = ogSize;
 export const contentType = "image/png";
 
@@ -20,22 +23,28 @@ export default async function Image({
   const g = await publicGroup((await params).slug);
   // Нет такой опубликованной группы — нечего рисовать.
   if (!g) return new Response(null, { status: 404 });
+  const { t, locale } = await getI18n();
   const card = {
     tone: subjectStyle(`${g.subjectName} ${g.categoryName}`, g.subjectSlug)
       .tone,
-    chip: `${g.subjectName} · ${g.format === "ONLINE" ? "Онлайн" : g.cityName}`,
+    chip: `${t(g.subjectName)} · ${g.format === "ONLINE" ? t("Онлайн") : t(g.cityName ?? "")}`,
     title: g.title,
     lines: [
-      `${scheduleText(g.schedule)} · ${timezoneText(g.timezone)}`,
-      `Преподаватель: ${g.teacherName}`,
+      `${scheduleText(g.schedule, locale)} · ${timezoneText(g.timezone, locale)}`,
+      t("Преподаватель: {name}", { name: g.teacherName }),
     ],
     // В шрифте превью нет знака ₸.
-    price: `${(g.monthlyPriceTiyn / 100n).toLocaleString("ru-RU")} тг / месяц`,
-    badge: g.trialLesson ? "Первое занятие бесплатно" : undefined,
+    price: t("{price} тг / месяц", {
+      price: (g.monthlyPriceTiyn / 100n).toLocaleString("ru-RU"),
+    }),
+    badge: g.trialLesson ? t("Первое занятие бесплатно") : undefined,
     footer:
       g.availableSeats > 0
-        ? `Свободно мест: ${g.availableSeats} из ${g.capacity}`
-        : "Мест пока нет",
+        ? t("Свободно мест: {n} из {total}", {
+            n: g.availableSeats,
+            total: g.capacity,
+          })
+        : t("Мест пока нет"),
   };
   return pngResponse(
     await cachedPng(JSON.stringify(card), () =>

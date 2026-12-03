@@ -14,6 +14,7 @@ import {
   requireUser,
 } from "./service";
 import { requestDeletion, updateProfile } from "@/modules/users/service";
+import { requestLocale, translate } from "@/i18n/locale";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -21,17 +22,20 @@ const json = (body: unknown, status = 200) =>
     headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
   });
 export async function handleAuth(request: Request, action: string) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string) => translate(locale, text);
   try {
     if (request.method === "GET") {
       if (action !== "session")
-        return json({ message: "Страница не найдена." }, 404);
+        return json({ message: t("Страница не найдена.") }, 404);
       const user = await currentUser(request.headers);
       return json({ user });
     }
     if (request.method !== "POST")
-      return json({ message: "Метод не поддерживается." }, 405);
+      return json({ message: t("Метод не поддерживается.") }, 405);
     const origin = request.headers.get("origin");
-    if (origin !== settings().origin) throw originError();
+    if (origin !== settings().origin) throw originError(locale);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
     if (Number(request.headers.get("content-length") || 0) > 8192)
@@ -65,7 +69,7 @@ export async function handleAuth(request: Request, action: string) {
     if (action === "register") {
       const data = registerSchema.parse(body);
       await limit("register", data.email, 3);
-      return json({ message: await register(data) });
+      return json({ message: t(await register(data)) });
     }
     if (action === "login") {
       const data = loginSchema.parse(body);
@@ -96,7 +100,7 @@ export async function handleAuth(request: Request, action: string) {
         TEACHER: "/teacher",
         ADMIN: "/admin",
       }[user.role];
-      const result = json({ message: "Вход выполнен.", cabinet });
+      const result = json({ message: t("Вход выполнен."), cabinet });
       for (const cookie of response.headers.getSetCookie())
         result.headers.append("set-cookie", cookie);
       return result;
@@ -106,7 +110,7 @@ export async function handleAuth(request: Request, action: string) {
         headers: request.headers,
         asResponse: true,
       });
-      const result = json({ message: "Вы вышли из аккаунта." });
+      const result = json({ message: t("Вы вышли из аккаунта.") });
       for (const cookie of response.headers.getSetCookie())
         result.headers.append("set-cookie", cookie);
       return result;
@@ -115,9 +119,11 @@ export async function handleAuth(request: Request, action: string) {
       const { email } = emailRequestSchema.parse(body);
       await limit("mail", email, 3);
       return json({
-        message: await requestToken(
-          email,
-          action === "forgot-password" ? "RESET_PASSWORD" : "VERIFY_EMAIL",
+        message: t(
+          await requestToken(
+            email,
+            action === "forgot-password" ? "RESET_PASSWORD" : "VERIFY_EMAIL",
+          ),
         ),
       });
     }
@@ -128,17 +134,18 @@ export async function handleAuth(request: Request, action: string) {
         action === "verify-email" ? "VERIFY_EMAIL" : "RESET_PASSWORD",
       );
       return json({
-        message:
+        message: t(
           action === "verify-email"
             ? "Email подтверждён. Теперь можно войти."
             : "Пароль изменён. Войдите заново.",
+        ),
       });
     }
     if (action === "profile") {
       const user = await requireUser(request.headers);
       await limit("profile", user.id, 20);
       await updateProfile(request.headers, body);
-      return json({ message: "Профиль сохранён." });
+      return json({ message: t("Профиль сохранён.") });
     }
     if (action === "delete-request") {
       const user = await requireUser(request.headers);
@@ -147,11 +154,12 @@ export async function handleAuth(request: Request, action: string) {
         throw new DomainError(400, "Подтвердите запрос удаления.");
       await requestDeletion(request.headers);
       return json({
-        message:
+        message: t(
           "Запрос зарегистрирован. Данные не удаляются автоматически; применяются правила хранения и правовая проверка.",
+        ),
       });
     }
-    return json({ message: "Страница не найдена." }, 404);
+    return json({ message: t("Страница не найдена.") }, 404);
   } catch (error) {
     if (
       error instanceof ZodError &&
@@ -159,22 +167,24 @@ export async function handleAuth(request: Request, action: string) {
     )
       return json(
         {
-          message:
+          message: t(
             "Укажите полный телефон: +7 или 8 и ещё 10 цифр (например, +7 7XX XXX XX XX) либо международный номер с +.",
+          ),
         },
         400,
       );
     if (error instanceof ZodError)
       return json(
         {
-          message:
+          message: t(
             "Проверьте поля: корректный email, пароль от 12 до 128 символов, роль и явное согласие. Для преподавателя укажите имя от 2 до 80 символов.",
+          ),
         },
         400,
       );
     if (error instanceof DomainError) {
       const response = json(
-        { message: describeError(error.status, error.message) },
+        { message: describeError(error.status, error.message, locale) },
         error.status,
       );
       if (error.status === 429) response.headers.set("Retry-After", "900");
@@ -186,6 +196,7 @@ export async function handleAuth(request: Request, action: string) {
         message: describeError(
           500,
           "Операция временно недоступна. Повторите позже.",
+          locale,
         ),
       },
       503,

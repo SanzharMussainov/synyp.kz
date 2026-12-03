@@ -169,7 +169,9 @@ describe("Публичный каталог — PostgreSQL", () => {
   it("скрывает демо по умолчанию и в production; не индексирует демо", async () => {
     expect(await sitemap()).toHaveLength(0);
     expect(robots().rules).toEqual({ userAgent: "*", disallow: "/" });
-    expect(publicMetadata("title", "description", "/").robots).toMatchObject({
+    expect(
+      (await publicMetadata("title", "description", "/")).robots,
+    ).toMatchObject({
       index: false,
     });
     delete process.env.CATALOG_DEMO_MODE;

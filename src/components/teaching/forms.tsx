@@ -8,12 +8,14 @@ import type { GroupInput } from "@/modules/teaching/validation";
 import { groupSchema, groupFieldErrors } from "@/modules/teaching/validation";
 import { useTeachingNotice } from "./notifications";
 import { timezoneCities } from "@/modules/catalog/presentation";
+import { useI18n } from "@/i18n/client";
 const field =
   "mt-2 block w-full rounded-xl border bg-card px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
 function useCommand() {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const path = usePathname();
+  const { lp } = useI18n();
   const notify = useTeachingNotice();
   const sending = useRef(false);
   async function send(
@@ -50,7 +52,7 @@ function useCommand() {
         const submitted = await response.json();
         if (!response.ok) {
           // The draft already exists even when moderation submission is refused.
-          if (create) router.push(`/teacher/groups/${result.id}`);
+          if (create) router.push(lp(`/teacher/groups/${result.id}`));
           router.refresh();
         }
         result = {
@@ -61,12 +63,12 @@ function useCommand() {
         };
       }
       notify({
-        path: create && savedId ? `/teacher/groups/${savedId}` : path,
+        path: create && savedId ? lp(`/teacher/groups/${savedId}`) : path,
         message: result.message,
         error: !response.ok,
       });
       if (response.ok) {
-        if (create) router.push(`/teacher/groups/${result.id}`);
+        if (create) router.push(lp(`/teacher/groups/${result.id}`));
         router.refresh();
       }
     } catch {

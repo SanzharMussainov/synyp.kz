@@ -6,6 +6,7 @@ import { financeData } from "@/modules/finance/service";
 import { DomainError } from "@/modules/auth/errors";
 import { money } from "@/modules/finance/calculation";
 import { FinanceForm } from "./form";
+import { getI18n } from "@/i18n/server";
 import {
   paymentView,
   matchesPaymentFilter,
@@ -31,6 +32,7 @@ export async function FinancePage({
 }) {
   const user = await pageUser();
   if (user.role !== role) forbidden();
+  const { lp } = await getI18n();
   const d = await financeData(await headers(), teacherId).catch((e) => {
     if (e instanceof DomainError && e.status === 404) notFound();
     throw e;
@@ -44,7 +46,7 @@ export async function FinancePage({
             <li key={t.id}>
               <Link
                 className="text-primary-ink underline"
-                href={`/admin/finance?teacher=${t.id}`}
+                href={lp(`/admin/finance?teacher=${t.id}`)}
               >
                 {t.name} · {t.id.slice(0, 8)}
               </Link>
@@ -655,7 +657,9 @@ export async function FinancePage({
               key={value}
               aria-current={filter === value ? "page" : undefined}
               className="rounded-full bg-card shadow-sm font-bold px-4 py-2 text-sm text-foreground hover:bg-muted"
-              href={`${isAdmin ? `/admin/finance?teacher=${d.owner.id}&` : "/teacher/finance?"}status=${value}`}
+              href={lp(
+                `${isAdmin ? `/admin/finance?teacher=${d.owner.id}&` : "/teacher/finance?"}status=${value}`,
+              )}
             >
               {label}
             </Link>

@@ -5,13 +5,19 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { currentUser } from "@/modules/auth/service";
 import { cache } from "react";
-import { Marketplace, Breadcrumbs } from "@/components/catalog/marketplace";
+import {
+  Marketplace,
+  Breadcrumbs,
+  levelText,
+} from "@/components/catalog/marketplace";
 import { Button } from "@/components/ui/button";
 import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
 import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
 import { ShareGroup } from "@/components/catalog/share";
 import { JsonLd } from "@/components/seo/json-ld";
+import { getI18n } from "@/i18n/server";
+import type { I18n } from "@/i18n/core";
 import type { PublicGroup } from "@/modules/catalog/service";
 import {
   priceText,
@@ -26,9 +32,10 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props) {
   const g = await load((await params).slug);
   if (!g) notFound();
+  const { t } = await getI18n();
   return publicMetadata(
     g.title,
-    `${g.subjectName} · ${g.cityName || "Онлайн"} · ${g.teachingLanguage}. ${g.description.slice(0, 120)}`,
+    `${t(g.subjectName)} · ${g.cityName ? t(g.cityName) : t("Онлайн")} · ${t(g.teachingLanguage)}. ${g.description.slice(0, 120)}`,
     `/groups/${g.slug}`,
     !g.isDemo,
     `/groups/${g.slug}/opengraph-image`,
@@ -40,9 +47,9 @@ const languages: Record<string, string> = {
   Английский: "en",
 };
 // schema.org Course: name, price, format, city, start and rating in search results.
-function courseData(g: PublicGroup) {
+function courseData(g: PublicGroup, { t, lp }: I18n) {
   const origin = siteOrigin();
-  const url = new URL(`/groups/${g.slug}`, origin).href;
+  const url = new URL(lp(`/groups/${g.slug}`), origin).href;
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -75,10 +82,10 @@ function courseData(g: PublicGroup) {
             ? {
                 location: {
                   "@type": "Place",
-                  name: g.cityName,
+                  name: t(g.cityName),
                   address: {
                     "@type": "PostalAddress",
-                    addressLocality: g.cityName,
+                    addressLocality: t(g.cityName),
                     addressCountry: "KZ",
                   },
                 },
@@ -98,27 +105,30 @@ function courseData(g: PublicGroup) {
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          ["Главная", "/"],
-          ["Каталог", "/groups"],
+          [t("Главная"), "/"],
+          [t("Каталог"), "/groups"],
           [g.title, `/groups/${g.slug}`],
         ].map(([name, path = "/"], i) => ({
           "@type": "ListItem",
           position: i + 1,
           name,
-          item: new URL(path, origin).href,
+          item: new URL(lp(path), origin).href,
         })),
       },
     ],
   };
 }
 export default async function Group({ params }: Props) {
-  const [g, user] = await Promise.all([
+  const [g, user, i18n] = await Promise.all([
     load((await params).slug),
     currentUser(await headers()),
+    getI18n(),
   ]);
   if (!g) notFound();
+  const { t, lp, locale } = i18n;
   const canApply =
     !g.isDemo && g.availableSeats > 0 && (!user || user.role === "PARENT");
+  // Стиль ищется по исходному русскому названию (docs/I18N.md).
   const style = subjectStyle(
     `${g.subjectName} ${g.categoryName}`,
     g.subjectSlug,
@@ -126,7 +136,7 @@ export default async function Group({ params }: Props) {
   return (
     <Marketplace>
       <Breadcrumbs
-        items={[{ label: "Каталог", href: "/groups" }, { label: g.title }]}
+        items={[{ label: t("Каталог"), href: "/groups" }, { label: g.title }]}
       />
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_360px]">
         <article className="min-w-0">
@@ -140,18 +150,17 @@ export default async function Group({ params }: Props) {
               <style.Icon size={18} />
             </span>
             <span>
-              {g.subjectName} · {g.format === "ONLINE" ? "Онлайн" : g.cityName}
-              {g.isDemo ? " · Демо — синтетическая группа" : ""}
+              {t(g.subjectName)} ·{" "}
+              {g.format === "ONLINE"
+                ? t("Онлайн")
+                : g.cityName && t(g.cityName)}
+              {g.isDemo ? ` · ${t("Демо — синтетическая группа")}` : ""}
             </span>
           </p>
           <h1 className="mt-4 text-3xl leading-[1.08] font-black tracking-tight sm:text-5xl">
             {g.title}
           </h1>
-          <p className="mt-4 text-muted-foreground">
-            {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
-              .filter(Boolean)
-              .join(" · ") || "Открытый уровень"}
-          </p>
+          <p className="mt-4 text-muted-foreground">{levelText(g, t)}</p>
           {/* На телефоне цена и запись видны сразу, а не под всем описанием. */}
           <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl bg-card p-4 shadow-soft lg:hidden">
             <div>
@@ -159,45 +168,45 @@ export default async function Group({ params }: Props) {
                 {priceText(g.monthlyPriceTiyn)}
                 <span className="text-sm font-semibold text-muted-foreground">
                   {" "}
-                  / месяц
+                  {t("/ месяц")}
                 </span>
               </p>
               <p
                 className={`text-sm font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
               >
                 {g.availableSeats > 0
-                  ? `Свободно мест: ${g.availableSeats}`
-                  : "Мест пока нет"}
+                  ? t("Свободно мест: {n}", { n: g.availableSeats })
+                  : t("Мест пока нет")}
               </p>
             </div>
             {canApply && (
               <Button asChild>
-                <a href="#apply">Записаться</a>
+                <a href="#apply">{t("Записаться")}</a>
               </Button>
             )}
           </div>
           <section className="mt-8 rounded-2xl bg-card shadow-soft p-6">
-            <h2 className="text-xl font-black">О занятиях</h2>
+            <h2 className="text-xl font-black">{t("О занятиях")}</h2>
             <p className="mt-4 whitespace-pre-line leading-relaxed break-words">
               {g.description}
             </p>
           </section>
           <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
-            <h2 className="text-xl font-black">Расписание и формат</h2>
+            <h2 className="text-xl font-black">{t("Расписание и формат")}</h2>
             <dl className="mt-5 grid gap-5 sm:grid-cols-2">
               {[
-                ["Расписание", scheduleText(g.schedule)],
-                ["Время", timezoneText(g.timezone)],
-                ["Начало", dateText(g.startDate)],
+                [t("Расписание"), scheduleText(g.schedule, locale)],
+                [t("Время"), timezoneText(g.timezone, locale)],
+                [t("Начало"), dateText(g.startDate, locale)],
                 ...(g.trialLesson
-                  ? [["Пробное занятие", "Первое занятие бесплатно"]]
+                  ? [[t("Пробное занятие"), t("Первое занятие бесплатно")]]
                   : []),
-                ["Язык преподавания", g.teachingLanguage],
+                [t("Язык преподавания"), t(g.teachingLanguage)],
                 [
-                  "Место",
+                  t("Место"),
                   g.format === "ONLINE"
-                    ? "Онлайн"
-                    : `${g.cityName}${g.venue ? `, ${g.venue}` : ""}`,
+                    ? t("Онлайн")
+                    : `${g.cityName && t(g.cityName)}${g.venue ? `, ${g.venue}` : ""}`,
                 ],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -208,67 +217,80 @@ export default async function Group({ params }: Props) {
             </dl>
           </section>
           <section className="mt-6 rounded-2xl bg-warm p-6">
-            <h2 className="text-sm text-muted-foreground">Преподаватель</h2>
+            <h2 className="text-sm text-muted-foreground">
+              {t("Преподаватель")}
+            </h2>
             <Link
-              href={`/teachers/${g.teacherSlug}`}
+              href={lp(`/teachers/${g.teacherSlug}`)}
               className="mt-2 inline-block text-xl font-bold text-primary-hover underline underline-offset-4"
             >
               {g.teacherName} → <TeacherBadge group={g} />
             </Link>
             <p className="mt-3 text-sm">
-              Контактные данные не публикуются в открытом доступе.
+              {t("Контактные данные не публикуются в открытом доступе.")}
             </p>
           </section>
           {!g.isDemo && (
             <section className="mt-6 rounded-2xl bg-card p-6 shadow-soft">
-              <h2 className="text-xl font-black">Поделиться</h2>
+              <h2 className="text-xl font-black">{t("Поделиться")}</h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Отправьте группу другим родителям — в чате появится карточка с
-                временем и ценой.
+                {t(
+                  "Отправьте группу другим родителям — в чате появится карточка с временем и ценой.",
+                )}
               </p>
               <ShareGroup
-                url={new URL(`/groups/${g.slug}`, siteOrigin()).href}
-                text={shareText(g)}
+                url={new URL(lp(`/groups/${g.slug}`), siteOrigin()).href}
+                text={shareText(g, locale)}
               />
             </section>
           )}
         </article>
         <aside
           id="apply"
-          aria-label="Стоимость и запись"
+          aria-label={t("Стоимость и запись")}
           className="scroll-mt-6 rounded-[2rem] bg-card p-6 shadow-md lg:sticky lg:top-6"
         >
-          <p className="text-sm text-muted-foreground">Стоимость в месяц</p>
+          <p className="text-sm text-muted-foreground">
+            {t("Стоимость в месяц")}
+          </p>
           <p className="mt-1 text-4xl font-black">
             {priceText(g.monthlyPriceTiyn)}
           </p>
           {g.trialLesson && (
             <p className="mt-3 inline-block rounded-full bg-mint px-3 py-1 text-sm font-bold text-mint-ink">
-              Первое занятие бесплатно
+              {t("Первое занятие бесплатно")}
             </p>
           )}
           <p
             className={`mt-5 border-t-[1.5px] border-dashed pt-5 text-sm font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
           >
-            Свободно мест: {g.availableSeats} из {g.capacity}
+            {t("Свободно мест: {n} из {total}", {
+              n: g.availableSeats,
+              total: g.capacity,
+            })}
           </p>
           {canApply && user && (
             <Button asChild size="lg" className="mt-5 w-full">
-              <Link href={`/parent/apply/${g.slug}`}>Подать заявку</Link>
+              <Link href={lp(`/parent/apply/${g.slug}`)}>
+                {t("Подать заявку")}
+              </Link>
             </Button>
           )}
           {canApply && !user && (
             <div className="mt-5 grid gap-3">
               <Button asChild size="lg" className="w-full">
-                <Link href={`/groups/${g.slug}/apply`}>
-                  Оставить заявку без регистрации
+                <Link href={lp(`/groups/${g.slug}/apply`)}>
+                  {t("Оставить заявку без регистрации")}
                 </Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="w-full">
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/parent/apply/${g.slug}`)}`}
+                  // Возврат после входа — на той же языковой версии.
+                  href={lp(
+                    `/login?next=${encodeURIComponent(lp(`/parent/apply/${g.slug}`))}`,
+                  )}
                 >
-                  Войти и подать заявку
+                  {t("Войти и подать заявку")}
                 </Link>
               </Button>
             </div>
@@ -279,29 +301,32 @@ export default async function Group({ params }: Props) {
           >
             <p className="font-semibold">
               {g.isDemo
-                ? "Демо-группа: запись недоступна"
+                ? t("Демо-группа: запись недоступна")
                 : g.availableSeats < 1
-                  ? "Свободных мест пока нет"
-                  : "Заявка от родителя"}
+                  ? t("Свободных мест пока нет")
+                  : t("Заявка от родителя")}
             </p>
             <p className="mt-2">
-              Место выделяется после одобрения преподавателем. Контакты доступны
-              только участникам.
+              {t(
+                "Место выделяется после одобрения преподавателем. Контакты доступны только участникам.",
+              )}
               {user && user.role !== "PARENT"
-                ? " Заявку отправляет родитель."
+                ? ` ${t("Заявку отправляет родитель.")}`
                 : ""}
             </p>
             {!user && (
               <>
                 <p className="mt-2">
-                  Хотите следить за статусом заявки — зарегистрируйтесь. Без
-                  регистрации заявку тоже можно оставить, но вы не увидите,
-                  принял ли её преподаватель: если одобрит, он напишет вам в
-                  WhatsApp.
+                  {t(
+                    "Хотите следить за статусом заявки — зарегистрируйтесь. Без регистрации заявку тоже можно оставить, но вы не увидите, принял ли её преподаватель: если одобрит, он напишет вам в WhatsApp.",
+                  )}
                 </p>
                 <p className="mt-3">
-                  <Link href="/register" className="text-primary-ink underline">
-                    Создать аккаунт родителя
+                  <Link
+                    href={lp("/register")}
+                    className="text-primary-ink underline"
+                  >
+                    {t("Создать аккаунт родителя")}
                   </Link>
                 </p>
               </>
@@ -310,7 +335,7 @@ export default async function Group({ params }: Props) {
         </aside>
       </div>
       <PublicReviews slug={g.teacherSlug} />
-      {!g.isDemo && <JsonLd data={courseData(g)} />}
+      {!g.isDemo && <JsonLd data={courseData(g, i18n)} />}
     </Marketplace>
   );
 }

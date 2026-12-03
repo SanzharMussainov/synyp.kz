@@ -1,10 +1,20 @@
 import type { LandingFacts } from "./service";
+import type { Locale } from "@/i18n/paths";
 import { dateText, priceText } from "./presentation";
 
 // Тексты страниц предметов, городов и «предмет в городе» для поиска (решение владельца
 // от 3 декабря 2026 года). Всё собирается из фактов каталога (landingFacts), поэтому
 // текст всегда правдив и у каждой страницы свой. Названия не склоняются: предмет — в
 // кавычках («по направлению «Английский язык»»), город — «в городе Алматы».
+//
+// Казахский текст — свои шаблоны с тем же смыслом (docs/I18N.md): названия из базы
+// переводит словарь (t), город стоит в форме «Алматы қаласында», где окончание у слова
+// «қала», а не у названия, поэтому подходит любому городу. Существительное после числа
+// в казахском не меняется: «5 топ».
+
+/** Язык текста и перевод названий из базы; по умолчанию — русский без перевода. */
+export type LandingI18n = { locale: Locale; t: (text: string) => string };
+const russian: LandingI18n = { locale: "ru", t: (text) => text };
 
 /** Форма слова для числа: 1 группа, 2 группы, 5 групп, 11 групп, 21 группа. */
 export function form(n: number, forms: [string, string, string]) {
@@ -31,17 +41,38 @@ const school = /\d+\s*класс|школьник/i;
 // \w в JavaScript не совпадает с кириллицей — диапазон букв явный.
 const preschool = /подготовк[а-яё]* к школе|дошкол/i;
 const adult = /взросл|студент/i;
-/** «для школьников», «для дошкольников», «для детей», «для взрослых» — по уровням групп. */
-export function audience(levels: string[]) {
+type Audience = "all" | "children" | "pupils" | "little" | "grown" | "";
+/** Кто учится в группах — по исходным (русским) названиям уровней. */
+function audienceKind(levels: string[]): Audience {
   const pupils = levels.some((l) => school.test(l));
   const little = levels.some((l) => preschool.test(l));
   const grown = levels.some((l) => adult.test(l));
-  if ((pupils || little) && grown) return "для детей и взрослых";
-  if (pupils && little) return "для детей";
-  if (pupils) return "для школьников";
-  if (little) return "для дошкольников";
-  if (grown) return "для взрослых";
+  if ((pupils || little) && grown) return "all";
+  if (pupils && little) return "children";
+  if (pupils) return "pupils";
+  if (little) return "little";
+  if (grown) return "grown";
   return "";
+}
+const audienceRu: Record<Audience, string> = {
+  all: "для детей и взрослых",
+  children: "для детей",
+  pupils: "для школьников",
+  little: "для дошкольников",
+  grown: "для взрослых",
+  "": "",
+};
+const audienceKk: Record<Audience, string> = {
+  all: "балалар мен ересектерге арналған",
+  children: "балаларға арналған",
+  pupils: "мектеп оқушыларына арналған",
+  little: "мектеп жасына дейінгі балаларға арналған",
+  grown: "ересектерге арналған",
+  "": "",
+};
+/** «для школьников», «для дошкольников», «для детей», «для взрослых» — по уровням групп. */
+export function audience(levels: string[], locale: Locale = "ru") {
+  return (locale === "kk" ? audienceKk : audienceRu)[audienceKind(levels)];
 }
 
 export type LandingNames = { subject?: string; city?: string };
@@ -69,8 +100,122 @@ function language(name: string) {
     : name;
 }
 
+// ---- Казахский текст
+/** «Алматы қаласында «Ағылшын тілі» бағыты бойынша». */
+function whereKk(n: LandingNames, i: LandingI18n) {
+  return [
+    n.city ? `${i.t(n.city)} қаласында` : "",
+    n.subject ? `«${i.t(n.subject)}» бағыты бойынша` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+/** «айына 10 000 ₸» или «айына 10 000 ₸ – 25 000 ₸». */
+function priceRangeKk(f: LandingFacts) {
+  return f.minPrice === f.maxPrice
+    ? `айына ${priceText(f.minPrice)}`
+    : `айына ${priceText(f.minPrice)} – ${priceText(f.maxPrice)}`;
+}
+function listKk(items: string[], max = 6) {
+  const shown = items.slice(0, max);
+  return shown.join(", ") + (items.length > max ? " және басқалары" : "");
+}
+/** «Орыс тілі» → «орыс тілі» внутри предложения. */
+function languageKk(name: string, i: LandingI18n) {
+  const text = i.t(name);
+  return / тілі$/.test(text) ? text.toLocaleLowerCase("kk") : text;
+}
+function titleKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
+  const who = audience(f.levels, "kk");
+  const lessons = (who ? who + " " : "") + "топтық сабақтар";
+  if (n.subject && n.city)
+    return `${i.t(n.subject)}, ${i.t(n.city)} қаласы: ${lessons}`;
+  if (n.subject) return `${i.t(n.subject)}: ${lessons}`;
+  return `${i.t(n.city!)} қаласындағы топтық сабақтар`;
+}
+function introKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
+  const parts: string[] = [];
+  const one = f.total === 1;
+  const formats =
+    n.city && !n.subject
+      ? ""
+      : f.online && f.offline
+        ? `: ${f.online} онлайн және ${f.offline} бетпе-бет`
+        : f.online
+          ? one
+            ? " — онлайн, кез келген қаладан оқуға болады"
+            : ", барлығы онлайн — кез келген қаладан оқуға болады"
+          : one
+            ? " — бетпе-бет сабақтар"
+            : ", барлығы бетпе-бет";
+  parts.push(
+    `synyp.kz сайтында ${whereKk(n, i)} ${f.total} топ бар${formats}.`,
+  );
+  if (n.city && !n.subject && f.related.length)
+    parts.push(`Бағыттар: ${listKk(f.related.map((r) => i.t(r.name)))}.`);
+  if (n.subject && !n.city && f.related.length)
+    parts.push(
+      `Бетпе-бет сабақтар мына қалаларда бар: ${listKk(f.related.map((r) => i.t(r.name)))}.`,
+    );
+  parts.push(`Бағасы — ${priceRangeKk(f)}.`);
+  if (f.levels.length)
+    parts.push(`Деңгейлер: ${listKk(f.levels.map((l) => i.t(l)))}.`);
+  if (f.languages.length)
+    parts.push(
+      `Сабақ тілі: ${listKk(f.languages.map((l) => languageKk(l, i)))}.`,
+    );
+  if (f.trial) parts.push(`${f.trial} топта алғашқы сабақ тегін.`);
+  if (f.nextStart)
+    parts.push(`Ең жақын басталу күні — ${dateText(f.nextStart, "kk")}.`);
+  return parts.join(" ");
+}
+function faqKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
+  const subject = n.subject && i.t(n.subject);
+  const faq: { question: string; answer: string }[] = [
+    {
+      question: `${whereKk(n, i)} топтық сабақтар қанша тұрады?`,
+      answer: `Қазір ${priceRangeKk(f)}. Нақты баға әр топтың карточкасында көрсетілген. Төлем мұғалімге тікелей, сіз онымен келісетін шарттар бойынша жасалады.`,
+    },
+  ];
+  const online = f.onlineElsewhere;
+  faq.push({
+    question: "Онлайн оқуға бола ма?",
+    answer: online
+      ? subject
+        ? `Иә: «${subject}» бағыты бойынша ${online} топ онлайн өтеді — кез келген қаладан оқуға болады.`
+        : `Иә: ${online} топ онлайн өтеді — кез келген қаладан оқуға болады. Оларды каталогтан «Онлайн» батырмасы арқылы табуға болады.`
+      : subject
+        ? `Қазір «${subject}» бағыты бойынша онлайн топтар жоқ — тек бетпе-бет сабақтар.`
+        : "Қазір онлайн топтар жоқ — тек бетпе-бет сабақтар.",
+  });
+  if (f.trial)
+    faq.push({
+      question: "Тегін сынақ сабағы бар ма?",
+      answer: `Иә, ${f.trial} топта алғашқы сабақ тегін — мұндай топтар карточкада белгіленген, оларды «${i.t("Пробное бесплатно")}» батырмасы арқылы табуға болады.`,
+    });
+  if (f.languages.length)
+    faq.push({
+      question: "Сабақтар қай тілде өтеді?",
+      answer: `Тіл әр топта көрсетілген. Қазір: ${listKk(
+        f.languages.map((l) => languageKk(l, i)),
+        10,
+      )}.`,
+    });
+  faq.push({
+    question: "Топқа қалай жазылуға болады?",
+    answer:
+      "Топты таңдап, өтінім қалдырыңыз: ата-ана аккаунтынан — сонда өтінімнің мәртебесі кабинетте көрінеді, немесе тіркелусіз, атыңыз бен WhatsApp нөміріңізді көрсетіп. Мұғалім өтінімді мақұлдаған кезде орын бекітіледі.",
+  });
+  return faq;
+}
+
 /** Заголовок страницы для поиска. */
-export function landingTitle(n: LandingNames, f: LandingFacts) {
+export function landingTitle(
+  n: LandingNames,
+  f: LandingFacts,
+  i: LandingI18n = russian,
+) {
+  if (i.locale === "kk") return titleKk(n, f, i);
   const who = audience(f.levels);
   if (n.subject && n.city)
     return `${n.subject} в городе ${n.city}: групповые занятия${who ? " " + who : ""}`;
@@ -80,7 +225,12 @@ export function landingTitle(n: LandingNames, f: LandingFacts) {
 }
 
 /** Вступительный абзац: сколько групп, форматы, цены, языки, уровни, старт. */
-export function landingIntro(n: LandingNames, f: LandingFacts) {
+export function landingIntro(
+  n: LandingNames,
+  f: LandingFacts,
+  i: LandingI18n = russian,
+) {
+  if (i.locale === "kk") return introKk(n, f, i);
   const parts: string[] = [];
   const one = f.total === 1;
   // На странице города — только очные группы этого города, формат очевиден.
@@ -113,7 +263,12 @@ export function landingIntro(n: LandingNames, f: LandingFacts) {
 }
 
 /** Вопросы и ответы страницы; те же тексты идут в разметку FAQPage. */
-export function landingFaq(n: LandingNames, f: LandingFacts) {
+export function landingFaq(
+  n: LandingNames,
+  f: LandingFacts,
+  i: LandingI18n = russian,
+) {
+  if (i.locale === "kk") return faqKk(n, f, i);
   const faq: { question: string; answer: string }[] = [
     {
       question: `Сколько стоят групповые занятия ${where(n)}?`,

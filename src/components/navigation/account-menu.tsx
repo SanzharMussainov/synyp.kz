@@ -3,16 +3,20 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/reviews/avatar";
-import { cabinetPath, roleLabel, type NavigationRole } from "./links";
+import { useI18n } from "@/i18n/client";
+/** roleName и cabinet (адрес кабинета) SiteHeader передаёт на языке страницы. */
 export function AccountMenu({
   name,
-  role,
+  roleName,
+  cabinet,
   avatarId,
 }: {
   name: string;
-  role: NavigationRole;
+  roleName: string;
+  cabinet: string;
   avatarId: string | null;
 }) {
+  const { t, lp } = useI18n();
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -43,10 +47,10 @@ export function AccountMenu({
       });
       if (!result.ok) throw Error();
       setOpen(false);
-      router.push("/");
+      router.push(lp("/"));
       router.refresh();
     } catch {
-      setError("Не удалось выйти. Повторите попытку.");
+      setError(t("Не удалось выйти. Повторите попытку."));
     } finally {
       setBusy(false);
     }
@@ -83,7 +87,7 @@ export function AccountMenu({
         ref={trigger}
         id={id}
         type="button"
-        aria-label="Меню аккаунта"
+        aria-label={t("Меню аккаунта")}
         aria-haspopup="menu"
         aria-expanded={open}
         className="rounded-full border-2 border-transparent p-0.5 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"
@@ -105,12 +109,10 @@ export function AccountMenu({
           className="absolute right-0 z-50 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-3xl bg-card p-3 shadow-xl"
         >
           <p className="break-words px-3 pt-2 font-semibold">{name}</p>
-          <p className="px-3 pb-3 text-sm text-muted-foreground">
-            {roleLabel[role]}
-          </p>
+          <p className="px-3 pb-3 text-sm text-muted-foreground">{roleName}</p>
           {[
-            [cabinetPath[role], "Мой кабинет"],
-            ["/account", "Профиль и настройки"],
+            [cabinet, t("Мой кабинет")],
+            [lp("/account"), t("Профиль и настройки")],
           ].map(([href, label]) => (
             <Link
               key={label}
@@ -130,7 +132,7 @@ export function AccountMenu({
             onClick={logout}
             className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-muted focus:outline-none"
           >
-            {busy ? "Выходим…" : "Выйти"}
+            {busy ? t("Выходим…") : t("Выйти")}
           </button>
           {error && (
             <p role="alert" className="p-3 text-sm text-peach-ink">

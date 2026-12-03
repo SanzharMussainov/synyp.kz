@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
+import { useI18n } from "@/i18n/client";
+// Названия пунктов и подпись приходят от сервера уже переведёнными.
 type Item = { id: string; name: string; category?: { name: string } };
 export function CatalogSelect({
   name,
@@ -21,6 +23,7 @@ export function CatalogSelect({
   required?: boolean;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   const [local, setLocal] = useState(initial),
     [open, setOpen] = useState(false),
     [search, setSearch] = useState(""),
@@ -31,7 +34,7 @@ export function CatalogSelect({
     input = useRef<HTMLInputElement>(null);
   const id = useId();
   const filtered = (
-    required ? items : [{ id: "", name: "Не указано" }, ...items]
+    required ? items : [{ id: "", name: t("Не указано") }, ...items]
   ).filter((item) =>
     item.name
       .toLocaleLowerCase("ru")
@@ -126,7 +129,7 @@ export function CatalogSelect({
       >
         <span className="min-w-0 break-words">
           {items.find((item) => item.id === selected)?.name ||
-            (required ? "Выберите значение" : "Не указано")}
+            (required ? t("Выберите значение") : t("Не указано"))}
         </span>
         <ChevronDown aria-hidden size={18} className="shrink-0" />
       </button>
@@ -136,7 +139,7 @@ export function CatalogSelect({
             <input
               ref={input}
               type="search"
-              aria-label={`Поиск: ${label}`}
+              aria-label={t("Поиск: {label}", { label })}
               aria-controls={`${id}-list`}
               aria-activedescendant={
                 options[active] ? `${id}-${active}` : undefined
@@ -147,7 +150,7 @@ export function CatalogSelect({
                 setActive(0);
               }}
               className="w-full rounded-lg border p-3 text-base focus-visible:outline-primary"
-              placeholder="Начните вводить название"
+              placeholder={t("Начните вводить название")}
             />
           </div>
           <div
@@ -197,7 +200,7 @@ export function CatalogSelect({
             ))}
             {!options.length && (
               <p role="status" className="p-4 text-sm text-muted-foreground">
-                Ничего не найдено
+                {t("Ничего не найдено")}
               </p>
             )}
           </div>

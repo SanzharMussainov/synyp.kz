@@ -1,8 +1,10 @@
+import { msg } from "@/i18n/core";
+// Подписи — ключи перевода (docs/I18N.md): переводит тот, кто выводит, — t(label).
 export type NavigationRole = "PARENT" | "TEACHER" | "ADMIN";
 export const roleLabel = {
-  PARENT: "Родитель",
-  TEACHER: "Преподаватель",
-  ADMIN: "Администратор",
+  PARENT: msg("Родитель"),
+  TEACHER: msg("Преподаватель"),
+  ADMIN: msg("Администратор"),
 };
 export const cabinetPath = {
   PARENT: "/parent",
@@ -10,9 +12,9 @@ export const cabinetPath = {
   ADMIN: "/admin",
 };
 export const cabinetLabel = {
-  PARENT: "Кабинет родителя",
-  TEACHER: "Кабинет преподавателя",
-  ADMIN: "Кабинет администратора",
+  PARENT: msg("Кабинет родителя"),
+  TEACHER: msg("Кабинет преподавателя"),
+  ADMIN: msg("Кабинет администратора"),
 };
 // Шапка: только каталог и вход в кабинет. Разделы кабинета — во вкладках
 // внутри кабинета, профиль и выход — в меню аккаунта. Так одна и та же
@@ -20,15 +22,16 @@ export const cabinetLabel = {
 export function navigationLinks(role?: NavigationRole) {
   if (role)
     return [
-      ["/groups", "Каталог занятий"],
+      ["/groups", msg("Каталог занятий")],
       [cabinetPath[role], cabinetLabel[role]],
     ];
   return [
-    ["/groups", "Каталог занятий"],
-    ["/for-teachers", "Преподавателям"],
+    ["/groups", msg("Каталог занятий")],
+    ["/for-teachers", msg("Преподавателям")],
   ];
 }
 export type CabinetTab = {
+  /** Адрес без языка: CabinetNav сам добавляет /kk к ссылке. */
   href: string;
   label: string;
   // Вложенные страницы, на которых вкладка тоже считается открытой.
@@ -36,35 +39,40 @@ export type CabinetTab = {
 };
 export const cabinetTabs: Record<NavigationRole, CabinetTab[]> = {
   TEACHER: [
-    { href: "/teacher", label: "Мои группы", prefixes: ["/teacher/groups"] },
+    {
+      href: "/teacher",
+      label: msg("Мои группы"),
+      prefixes: ["/teacher/groups"],
+    },
     {
       href: "/teacher/applications",
-      label: "Заявки и ученики",
+      label: msg("Заявки и ученики"),
       prefixes: ["/teacher/applications"],
     },
-    { href: "/teacher/finance", label: "Платежи Synyp" },
-    { href: "/teacher/reviews", label: "Фото и отзывы" },
+    { href: "/teacher/finance", label: msg("Платежи Synyp") },
+    { href: "/teacher/reviews", label: msg("Фото и отзывы") },
   ],
   PARENT: [
     {
       href: "/parent",
-      label: "Мои заявки",
+      label: msg("Мои заявки"),
       prefixes: ["/parent/applications", "/parent/apply"],
     },
-    { href: "/parent/reviews", label: "Отзывы" },
+    { href: "/parent/reviews", label: msg("Отзывы") },
   ],
   ADMIN: [
-    { href: "/admin?section=groups", label: "Группы" },
-    { href: "/admin?section=profiles", label: "Профили" },
-    { href: "/admin?section=taxonomy", label: "Справочники" },
-    { href: "/admin?section=users", label: "Пользователи" },
-    { href: "/admin?section=deletions", label: "Удаление" },
-    { href: "/admin?section=audit", label: "Аудит" },
-    { href: "/admin?section=stats", label: "Статистика" },
-    { href: "/admin/reviews", label: "Фото и отзывы" },
-    { href: "/admin/finance", label: "Финансы" },
+    { href: "/admin?section=groups", label: msg("Группы") },
+    { href: "/admin?section=profiles", label: msg("Профили") },
+    { href: "/admin?section=taxonomy", label: msg("Справочники") },
+    { href: "/admin?section=users", label: msg("Пользователи") },
+    { href: "/admin?section=deletions", label: msg("Удаление") },
+    { href: "/admin?section=audit", label: msg("Аудит") },
+    { href: "/admin?section=stats", label: msg("Статистика") },
+    { href: "/admin/reviews", label: msg("Фото и отзывы") },
+    { href: "/admin/finance", label: msg("Финансы") },
   ],
 };
+/** pathname — адрес без языка (splitLocale(...).path). */
 export function isActiveTab(
   tab: CabinetTab,
   pathname: string,

@@ -11,6 +11,8 @@ import {
 } from "@/modules/catalog/service";
 import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
 import { publicMetadata } from "@/modules/catalog/seo";
+import { getI18n } from "@/i18n/server";
+import type { I18n } from "@/i18n/core";
 import {
   landingFaq,
   landingIntro,
@@ -18,6 +20,9 @@ import {
   snippet,
   type LandingNames,
 } from "@/modules/catalog/landing-text";
+// Тексты страниц — на языке запроса (src/modules/catalog/landing-text.ts); названия из
+// базы переводит словарь, описание раздела пишет администратор по-русски, поэтому в
+// казахской версии его заменяет казахское вступление.
 export type LandingProps = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<SearchParams>;
@@ -54,16 +59,17 @@ async function loadCombo(props: ComboProps) {
   };
   return { item, facts, names };
 }
-function metadata(
+async function metadata(
   names: LandingNames,
   facts: LandingFacts,
   path: string,
   current: number,
 ) {
-  const suffix = current > 1 ? ` — страница ${current}` : "";
+  const i18n = await getI18n();
+  const suffix = current > 1 ? i18n.t(" — страница {n}", { n: current }) : "";
   return publicMetadata(
-    landingTitle(names, facts) + suffix,
-    snippet(landingIntro(names, facts)) + suffix,
+    landingTitle(names, facts, i18n) + suffix,
+    snippet(landingIntro(names, facts, i18n)) + suffix,
     path + (current > 1 ? `?page=${current}` : ""),
   );
 }
@@ -94,17 +100,22 @@ function Facts({
   names,
   facts,
   related,
+  i18n,
 }: {
   names: LandingNames;
   facts: LandingFacts;
   related?: { href: (slug: string) => string; title: string };
+  i18n: I18n;
 }) {
+  const { t, lp } = i18n;
   return (
     <section
-      aria-label="Коротко"
+      aria-label={t("Коротко")}
       className="mb-8 rounded-[2rem] bg-card p-6 shadow-soft"
     >
-      <p className="max-w-3xl leading-relaxed">{landingIntro(names, facts)}</p>
+      <p className="max-w-3xl leading-relaxed">
+        {landingIntro(names, facts, i18n)}
+      </p>
       {related && !!facts.related.length && (
         <nav aria-label={related.title} className="mt-4">
           <h2 className="text-sm font-bold text-muted-foreground">
@@ -114,10 +125,10 @@ function Facts({
             {facts.related.map((r) => (
               <li key={r.slug}>
                 <Link
-                  href={related.href(r.slug)}
+                  href={lp(related.href(r.slug))}
                   className="inline-block rounded-full bg-muted px-4 py-2 text-sm font-bold hover:bg-warm"
                 >
-                  {r.name} · {r.total}
+                  {t(r.name)} · {r.total}
                 </Link>
               </li>
             ))}
@@ -127,12 +138,20 @@ function Facts({
     </section>
   );
 }
-function Faq({ names, facts }: { names: LandingNames; facts: LandingFacts }) {
-  const faq = landingFaq(names, facts);
+function Faq({
+  names,
+  facts,
+  i18n,
+}: {
+  names: LandingNames;
+  facts: LandingFacts;
+  i18n: I18n;
+}) {
+  const faq = landingFaq(names, facts, i18n);
   return (
     <section aria-labelledby="faq" className="mt-12 max-w-3xl">
       <h2 id="faq" className="text-2xl font-black">
-        Вопросы и ответы
+        {i18n.t("Вопросы и ответы")}
       </h2>
       <dl className="mt-5 space-y-4">
         {faq.map((q) => (
@@ -166,29 +185,39 @@ export async function Landing({
   props: LandingProps;
 }) {
   const { item, facts, names } = await load(kind, props);
+  const i18n = await getI18n();
+  const { t, lp, locale } = i18n;
   const path = `/${kind === "subject" ? "subjects" : "cities"}/${item.slug}`;
   return (
     <Marketplace>
       <Breadcrumbs
-        items={[{ label: "Каталог", href: "/groups" }, { label: item.name }]}
+        items={[
+          { label: t("Каталог"), href: lp("/groups") },
+          { label: t(item.name) },
+        ]}
       />
-      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
-        {landingTitle(names, facts)}
+      <h1
+        className={`${locale === "ru" ? "" : "mb-6 "}text-4xl font-black tracking-tight sm:text-5xl`}
+      >
+        {landingTitle(names, facts, i18n)}
       </h1>
-      <p className="mt-5 mb-6 max-w-3xl whitespace-pre-line leading-relaxed text-muted-foreground">
-        {item.description}
-      </p>
+      {locale === "ru" && (
+        <p className="mt-5 mb-6 max-w-3xl whitespace-pre-line leading-relaxed text-muted-foreground">
+          {item.description}
+        </p>
+      )}
       <Facts
         names={names}
         facts={facts}
+        i18n={i18n}
         related={
           kind === "subject"
             ? {
-                title: "Очно по городам",
+                title: t("Очно по городам"),
                 href: (city) => `/subjects/${item.slug}/${city}`,
               }
             : {
-                title: "По направлениям",
+                title: t("По направлениям"),
                 href: (subject) => `/subjects/${subject}/${item.slug}`,
               }
         }
@@ -197,15 +226,17 @@ export async function Landing({
       <Pagination
         page={item.page}
         pages={item.pages}
-        href={(page) => path + (page > 1 ? `?page=${page}` : "")}
+        href={(page) => lp(path + (page > 1 ? `?page=${page}` : ""))}
       />
-      <Faq names={names} facts={facts} />
+      <Faq names={names} facts={facts} i18n={i18n} />
     </Marketplace>
   );
 }
 /** «Предмет в городе», например /subjects/english/almaty. */
 export async function ComboLanding({ props }: { props: ComboProps }) {
   const { item, facts, names } = await loadCombo(props);
+  const i18n = await getI18n();
+  const { t, lp } = i18n;
   const path = `/subjects/${item.subject.slug}/${item.city.slug}`;
   // Страница предмета есть только у предметов с собственным описанием.
   const subjectPage = (await seoTaxonomies()).some(
@@ -215,27 +246,29 @@ export async function ComboLanding({ props }: { props: ComboProps }) {
     <Marketplace>
       <Breadcrumbs
         items={[
-          { label: "Каталог", href: "/groups" },
+          { label: t("Каталог"), href: lp("/groups") },
           {
-            label: item.subject.name,
-            href: subjectPage
-              ? `/subjects/${item.subject.slug}`
-              : `/groups?subject=${item.subject.slug}`,
+            label: t(item.subject.name),
+            href: lp(
+              subjectPage
+                ? `/subjects/${item.subject.slug}`
+                : `/groups?subject=${item.subject.slug}`,
+            ),
           },
-          { label: item.city.name },
+          { label: t(item.city.name) },
         ]}
       />
       <h1 className="mb-6 text-4xl font-black tracking-tight sm:text-5xl">
-        {landingTitle(names, facts)}
+        {landingTitle(names, facts, i18n)}
       </h1>
-      <Facts names={names} facts={facts} />
+      <Facts names={names} facts={facts} i18n={i18n} />
       <GroupGrid groups={item.groups} />
       <Pagination
         page={item.page}
         pages={item.pages}
-        href={(page) => path + (page > 1 ? `?page=${page}` : "")}
+        href={(page) => lp(path + (page > 1 ? `?page=${page}` : ""))}
       />
-      <Faq names={names} facts={facts} />
+      <Faq names={names} facts={facts} i18n={i18n} />
     </Marketplace>
   );
 }

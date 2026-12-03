@@ -1,16 +1,25 @@
+import { translate, type Locale } from "@/i18n/locale";
 import { supportEmail } from "@/lib/support";
 import { DomainError } from "./errors";
 import { settings } from "./settings";
+
+// Язык сообщений (docs/I18N.md, п. 9): обработчики ответов родителю передают язык
+// формы; без него — русский, как у кабинета преподавателя, администрирования и финансов.
+// Ключ словаря — русский текст, каждая часть переводится отдельно.
 
 /**
  * Запрос пришёл не со страницы основного адреса сайта (заголовок Origin).
  * Основной адрес публичный, поэтому его можно показать: человек чаще всего
  * открыл сайт по другому имени (например, localhost вместо 127.0.0.1).
  */
-export function originError() {
+export function originError(locale: Locale = "ru") {
   return new DomainError(
     403,
-    `Запрос отклонён: сайт открыт не по основному адресу. Откройте ${settings().origin} и повторите действие там.`,
+    translate(
+      locale,
+      "Запрос отклонён: сайт открыт не по основному адресу. Откройте {origin} и повторите действие там.",
+      { origin: settings().origin },
+    ),
   );
 }
 
@@ -36,18 +45,27 @@ const advice: Record<string, string> = {
   "Превышен размер запроса.": tooLarge,
 };
 
-function contact() {
+function contact(locale: Locale) {
   const email = supportEmail();
   return email
-    ? `Если ошибка повторяется, напишите на ${email}: что вы делали, адрес страницы и время ошибки.`
-    : "Если ошибка повторяется, откройте страницу «Помощь».";
+    ? translate(
+        locale,
+        "Если ошибка повторяется, напишите на {email}: что вы делали, адрес страницы и время ошибки.",
+        { email },
+      )
+    : translate(locale, "Если ошибка повторяется, откройте страницу «Помощь».");
 }
 
 /** Текст ошибки для человека: что произошло и что делать дальше. */
-export function describeError(status: number, message: string) {
-  const parts = [message];
+export function describeError(
+  status: number,
+  message: string,
+  locale: Locale = "ru",
+) {
   const known = advice[message];
-  if (known) parts.push(known);
-  if (status >= 500 || known === technical) parts.push(contact());
+  const parts = [message, ...(known ? [known] : [])].map((text) =>
+    translate(locale, text),
+  );
+  if (status >= 500 || known === technical) parts.push(contact(locale));
   return parts.join(" ");
 }

@@ -3,6 +3,14 @@ import { db } from "@/lib/db";
 import { settings } from "./settings";
 import { DomainError } from "./errors";
 
+// Текст ответа — ключ словаря (сообщения API переводятся по нему, docs/I18N.md), поэтому
+// сроки — из списка используемых окон, для прочих — «позже».
+const retryText: Record<number, string> = {
+  60: "Слишком много запросов. Повторите через минуту.",
+  900: "Слишком много запросов. Повторите через 15 минут.",
+  86400: "Слишком много запросов. Повторите через 24 ч.",
+};
+
 export async function limit(
   scope: string,
   value: string,
@@ -23,6 +31,6 @@ export async function limit(
   if ((rows[0]?.count ?? max + 1) > max)
     throw new DomainError(
       429,
-      `Слишком много запросов. Повторите через ${seconds >= 3600 ? `${Math.round(seconds / 3600)} ч` : `${Math.round(seconds / 60)} минут`}.`,
+      retryText[seconds] ?? "Слишком много запросов. Повторите позже.",
     );
 }

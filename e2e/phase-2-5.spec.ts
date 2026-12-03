@@ -1,6 +1,8 @@
 import { totp } from "../src/modules/auth/totp";
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { db } from "../src/lib/db";
+import { kk } from "../src/i18n/kk";
+import { kkClient } from "../src/i18n/kk/client";
 import { sendPendingMail } from "../src/modules/notifications/outbox";
 import { startServer, stopServer } from "./server";
 import { restoreAvatarRuntime } from "./avatar-volume";
@@ -2276,6 +2278,162 @@ test("GROW01 быстрые фильтры, превью ссылки, «пре�
     });
     await db.teacherProfile.update({
       where: { userId: fixture.teacherId },
+      data: { isDemo: true },
+    });
+  }
+});
+
+test("KK01 казахская версия: язык, адреса, hreflang, переключатель, заявка и вход", async ({
+  page,
+  request,
+}) => {
+  // Казахский текст по русскому ключу; без перевода тест падает (строки без кириллицы
+  // не переводятся).
+  const T = (ru: string) => {
+    if (!/[А-Яа-яЁё]/.test(ru)) return ru;
+    const text = kk[ru] ?? kkClient[ru];
+    if (!text) throw new Error(`Нет казахского перевода: ${ru}`);
+    return text;
+  };
+  // Как в GUEST01: группа 3 и её преподаватель на время теста — обычные.
+  const g = await db.group.findUniqueOrThrow({
+    where: { slug: "demo-lesson-3" },
+    include: { publishedRevision: { include: { subject: true } } },
+  });
+  await db.group.update({ where: { id: g.id }, data: { isDemo: false } });
+  await db.teacherProfile.update({
+    where: { userId: g.teacherId },
+    data: { isDemo: false },
+  });
+  try {
+    // Главная: язык документа, канонический адрес и hreflang обеих версий.
+    await page.goto("/kk");
+    await expect(page.locator("html")).toHaveAttribute("lang", "kk");
+    const head = await page.evaluate(() => ({
+      canonical: document
+        .querySelector('link[rel="canonical"]')
+        ?.getAttribute("href"),
+      alternates: Object.fromEntries(
+        [...document.querySelectorAll('link[rel="alternate"][hreflang]')].map(
+          (l) => [l.getAttribute("hreflang"), l.getAttribute("href")],
+        ),
+      ),
+    }));
+    expect(head.canonical).toBe(`${origin}/kk`);
+    expect(head.alternates).toEqual({
+      ru: expect.stringMatching(/^http:\/\/127\.0\.0\.1:3003\/?$/),
+      kk: `${origin}/kk`,
+      "x-default": expect.stringMatching(/^http:\/\/127\.0\.0\.1:3003\/?$/),
+    });
+    // Внутренние ссылки шапки остаются в казахской версии (кроме переключателя).
+    const links = await page
+      .locator("header a[href^='/']:not([hreflang])")
+      .evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((h) => h !== "/kk" && !h.startsWith("/kk/"))).toEqual(
+      [],
+    );
+    // Переключатель: та же страница на другом языке, в том числе после перехода
+    // внутри приложения (шапка при нём не перерисовывается), с полной загрузкой:
+    // меняются и шапка, и язык документа.
+    await page.locator("header a[href='/kk/groups']").first().click();
+    await expect(page).toHaveURL(`${origin}/kk/groups`);
+    await page
+      .getByRole("link", { name: "Переключить на русский язык" })
+      .click();
+    await expect(page).toHaveURL(`${origin}/groups`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(
+      page.locator("header a[href='/groups']").first(),
+    ).toBeVisible();
+    await page.goto("/groups/demo-lesson-3");
+    await page.getByRole("link", { name: "Қазақ тіліне ауысу" }).click();
+    await expect(page).toHaveURL(`${origin}/kk/groups/demo-lesson-3`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "kk");
+
+    // Страница группы: время и предмет по-казахски, превью и «Поделиться» — /kk.
+    await expect(page.getByText("Алматы уақытымен").first()).toBeVisible();
+    await expect(
+      page.getByText(T(g.publishedRevision!.subject.name)).first(),
+    ).toBeVisible();
+    expect(
+      await page
+        .locator('meta[property="og:image"]')
+        .first()
+        .getAttribute("content"),
+    ).toBe(`${origin}/kk/groups/demo-lesson-3/opengraph-image`);
+    const png = await request.get("/kk/groups/demo-lesson-3/opengraph-image");
+    expect(png.status()).toBe(200);
+    expect(png.headers()["content-type"]).toContain("image/png");
+    const share = decodeURIComponent(
+      (await page
+        .getByRole("link", { name: T("Поделиться в WhatsApp") })
+        .getAttribute("href"))!,
+    );
+    expect(share).toContain("/kk/groups/demo-lesson-3");
+    expect(share).toContain("айына");
+
+    // Заявка без регистрации: форма и ответы сервера по-казахски.
+    await page
+      .getByRole("link", { name: T("Оставить заявку без регистрации") })
+      .click();
+    await expect(page).toHaveURL(/\/kk\/groups\/demo-lesson-3\/apply$/);
+    await page.getByLabel(T("Ваше имя")).fill("Айгерим 1");
+    await page.getByLabel(T("Телефон с WhatsApp")).fill("8 701 000 00 96");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: T("Отправить заявку") }).click();
+    await expect(
+      page.getByText(
+        T(
+          "Имя: только буквы кириллицы или латиницы, пробел, дефис и апостроф — от 2 до 60 символов.",
+        ),
+      ),
+    ).toBeVisible();
+    await page.getByLabel(T("Ваше имя")).fill("Айгерим");
+    await page.getByRole("button", { name: T("Отправить заявку") }).click();
+    await expect(
+      page.getByText(
+        T(
+          "Заявка отправлена. Если преподаватель её одобрит, он напишет вам в WhatsApp.",
+        ),
+      ),
+    ).toBeVisible();
+
+    // Вход из казахской версии возвращает в казахский кабинет.
+    await page.context().clearCookies();
+    await page.goto("/kk/parent");
+    await expect(page).toHaveURL(/\/kk\/login\?next=%2Fkk%2Fparent$/);
+    await page.getByLabel(T("Email"), { exact: true }).fill(parent);
+    await page.getByLabel(T("Пароль"), { exact: true }).fill(password);
+    await page.getByRole("button", { name: T("Войти"), exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/kk/parent`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "kk");
+
+    // Несуществующая страница — 404 по-казахски. API и файлы Next под /kk не
+    // открываются: закрытие /api/internal в ops/Caddyfile не обходится через /kk.
+    for (const path of [
+      "/kk/api/health",
+      "/kk/api/internal/mail",
+      "/kk/_next/x",
+    ])
+      expect((await request.get(path)).status(), path).toBe(404);
+    expect((await page.goto("/kk/no-such-page"))?.status()).toBe(404);
+    await expect(
+      page.getByRole("heading", { name: T("Страница не найдена") }),
+    ).toBeVisible();
+
+    // Карта сайта — обе версии с hreflang; robots закрывает и казахские кабинеты.
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    expect(sitemap).toContain(`<loc>${origin}/kk/groups/demo-lesson-3</loc>`);
+    expect(sitemap).toContain(
+      `hreflang="kk" href="${origin}/kk/groups/demo-lesson-3"`,
+    );
+    const robots = await (await request.get("/robots.txt")).text();
+    expect(robots).toContain("Disallow: /kk/parent");
+  } finally {
+    await db.group.update({ where: { id: g.id }, data: { isDemo: true } });
+    await db.teacherProfile.update({
+      where: { userId: g.teacherId },
       data: { isDemo: true },
     });
   }

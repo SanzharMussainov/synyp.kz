@@ -3,9 +3,12 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { reasonText } from "@/modules/applications/presentation";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT } from "@/i18n/core";
+import { rich } from "@/i18n/rich";
 const field = "mt-2 block w-full rounded-xl border bg-card p-3 text-base";
 function useCommand() {
+  const { t, lp, locale } = useI18n();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const router = useRouter();
@@ -15,18 +18,21 @@ function useCommand() {
     try {
       const res = await fetch("/api/applications", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Язык страницы: сообщение ответа придёт на нём.
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify(body),
       });
       const result = await res.json();
       setMessage(result.message);
       if (res.ok) {
-        if (go) router.push(`/parent/applications/${result.id}`);
+        if (go) router.push(lp(`/parent/applications/${result.id}`));
         router.refresh();
       }
     } catch {
       setMessage(
-        "Не удалось связаться с сервером. Повторите запрос: одинаковый запрос не создаст дубль.",
+        t(
+          "Не удалось связаться с сервером. Повторите запрос: одинаковый запрос не создаст дубль.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -43,11 +49,13 @@ export function ApplicationForm({
 }: {
   groupId: string;
   revisionId: string;
+  /** Names already translated by the server page. */
   levels: { id: string; name: string }[];
   /** No contact phone in the profile yet: ask for it here, not after a failed submit. */
   needsPhone?: boolean;
   city?: string;
 }) {
+  const { t, locale } = useI18n();
   const { busy, message, send } = useCommand();
   const [phoneMessage, setPhoneMessage] = useState("");
   const [phoneSaved, setPhoneSaved] = useState(false);
@@ -61,7 +69,10 @@ export function ApplicationForm({
       try {
         const res = await fetch("/api/auth/profile", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [LANG_HINT]: locale,
+          },
           body: JSON.stringify({ phone: String(f.get("phone") ?? ""), city }),
         });
         if (!res.ok) {
@@ -70,7 +81,7 @@ export function ApplicationForm({
         }
         setPhoneSaved(true);
       } catch {
-        setPhoneMessage("Не удалось сохранить телефон. Повторите попытку.");
+        setPhoneMessage(t("Не удалось сохранить телефон. Повторите попытку."));
         return;
       }
     }
@@ -93,7 +104,7 @@ export function ApplicationForm({
     >
       {needsPhone && !phoneSaved && (
         <label className="block text-sm">
-          Ваш телефон с WhatsApp
+          {t("Ваш телефон с WhatsApp")}
           <input
             name="phone"
             type="tel"
@@ -104,15 +115,16 @@ export function ApplicationForm({
             className={field}
           />
           <span className="mt-1 block text-muted-foreground">
-            Сохранится в профиле. Преподаватель увидит его только после
-            одобрения.
+            {t(
+              "Сохранится в профиле. Преподаватель увидит его только после одобрения.",
+            )}
           </span>
         </label>
       )}
       <label className="block text-sm">
-        Класс или уровень ребёнка (необязательно)
+        {t("Класс или уровень ребёнка (необязательно)")}
         <select name="level" className={field}>
-          <option value="">Не указывать</option>
+          <option value="">{t("Не указывать")}</option>
           {levels.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
@@ -121,9 +133,9 @@ export function ApplicationForm({
         </select>
       </label>
       <p className="text-sm text-muted-foreground">
-        Одна заявка — одно место. Имя, возраст и другие персональные данные
-        ребёнка не нужны. Заявка не резервирует место: оно выделяется при
-        одобрении преподавателем.
+        {t(
+          "Одна заявка — одно место. Имя, возраст и другие персональные данные ребёнка не нужны. Заявка не резервирует место: оно выделяется при одобрении преподавателем.",
+        )}
       </p>
       <label className="flex items-start gap-3 text-sm leading-relaxed">
         <input
@@ -132,13 +144,12 @@ export function ApplicationForm({
           required
           className="mt-1 size-5 shrink-0 accent-primary"
         />
-        Я согласен: после одобрения преподаватель увидит мой подтверждённый
-        email и телефон, если он указан в профиле. Мне откроются его контакты.
-        Доступ сохраняется во время участия, включая ожидание отмены, и
-        закрывается после завершения.
+        {t(
+          "Я согласен: после одобрения преподаватель увидит мой подтверждённый email и телефон, если он указан в профиле. Мне откроются его контакты. Доступ сохраняется во время участия, включая ожидание отмены, и закрывается после завершения.",
+        )}
       </label>
       <Button type="submit" disabled={busy}>
-        {busy ? "Отправляем…" : "Отправить заявку"}
+        {busy ? t("Отправляем…") : t("Отправить заявку")}
       </Button>
       <p role="status" className="text-sm">
         {phoneMessage || message}
@@ -154,8 +165,10 @@ export function GuestApplicationForm({
 }: {
   groupId: string;
   revisionId: string;
+  /** Names already translated by the server page. */
   levels: { id: string; name: string }[];
 }) {
+  const { t, lp, locale } = useI18n();
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [sent, setSent] = useState(false);
@@ -169,7 +182,7 @@ export function GuestApplicationForm({
     try {
       const res = await fetch("/api/guest-applications", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify({
           groupId,
           revisionId,
@@ -186,7 +199,9 @@ export function GuestApplicationForm({
       if (res.ok) setSent(true);
     } catch {
       setMessage(
-        "Не удалось связаться с сервером. Повторите: одинаковый запрос не создаст вторую заявку.",
+        t(
+          "Не удалось связаться с сервером. Повторите: одинаковый запрос не создаст вторую заявку.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -200,15 +215,16 @@ export function GuestApplicationForm({
       >
         <p className="text-lg font-bold">{message}</p>
         <p className="mt-3 text-sm">
-          Статус этой заявки на сайте не виден. Чтобы следить за заявками,
-          зарегистрируйтесь — следующие заявки будут в вашем кабинете.
+          {t(
+            "Статус этой заявки на сайте не виден. Чтобы следить за заявками, зарегистрируйтесь — следующие заявки будут в вашем кабинете.",
+          )}
         </p>
         <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-          <Link href="/groups" className="underline">
-            Посмотреть другие группы
+          <Link href={lp("/groups")} className="underline">
+            {t("Посмотреть другие группы")}
           </Link>
-          <Link href="/register" className="underline">
-            Зарегистрироваться
+          <Link href={lp("/register")} className="underline">
+            {t("Зарегистрироваться")}
           </Link>
         </p>
       </div>
@@ -219,7 +235,7 @@ export function GuestApplicationForm({
       className="mt-6 space-y-5 rounded-2xl bg-card p-6 shadow-soft"
     >
       <label className="block text-sm">
-        Ваше имя
+        {t("Ваше имя")}
         <input
           name="name"
           required
@@ -230,7 +246,7 @@ export function GuestApplicationForm({
         />
       </label>
       <label className="block text-sm">
-        Телефон с WhatsApp
+        {t("Телефон с WhatsApp")}
         <input
           name="phone"
           type="tel"
@@ -242,9 +258,9 @@ export function GuestApplicationForm({
         />
       </label>
       <label className="block text-sm">
-        Класс или уровень ребёнка (необязательно)
+        {t("Класс или уровень ребёнка (необязательно)")}
         <select name="level" className={field}>
-          <option value="">Не указывать</option>
+          <option value="">{t("Не указывать")}</option>
           {levels.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
@@ -255,13 +271,14 @@ export function GuestApplicationForm({
       {/* Ловушка для ботов: человек это поле не видит. */}
       <div aria-hidden className="hidden">
         <label>
-          Сайт
+          {t("Сайт")}
           <input name="hp_extra" tabIndex={-1} autoComplete="off" />
         </label>
       </div>
       <p className="text-sm text-muted-foreground">
-        Одна заявка — одно место. Имя, возраст и другие данные ребёнка не нужны.
-        Место выделяется, когда преподаватель одобрит заявку.
+        {t(
+          "Одна заявка — одно место. Имя, возраст и другие данные ребёнка не нужны. Место выделяется, когда преподаватель одобрит заявку.",
+        )}
       </p>
       <label className="flex items-start gap-3 text-sm leading-relaxed">
         <input
@@ -271,26 +288,33 @@ export function GuestApplicationForm({
           className="mt-1 size-5 shrink-0 accent-primary"
         />
         <span>
-          Я согласен: преподаватель видит моё имя сразу, а телефон — только если
-          одобрит заявку, чтобы написать мне в WhatsApp. Я принимаю{" "}
-          <Link
-            href="/terms"
-            className="font-semibold text-primary-ink underline"
-          >
-            условия
-          </Link>
-          ; данные обрабатываются по{" "}
-          <Link
-            href="/privacy"
-            className="font-semibold text-primary-ink underline"
-          >
-            политике приватности
-          </Link>
-          .
+          {rich(
+            t(
+              "Я согласен: преподаватель видит моё имя сразу, а телефон — только если одобрит заявку, чтобы написать мне в WhatsApp. Я принимаю {terms}; данные обрабатываются по {privacy}.",
+            ),
+            {
+              terms: (
+                <Link
+                  href={lp("/terms")}
+                  className="font-semibold text-primary-ink underline"
+                >
+                  {t("условия")}
+                </Link>
+              ),
+              privacy: (
+                <Link
+                  href={lp("/privacy")}
+                  className="font-semibold text-primary-ink underline"
+                >
+                  {t("политике приватности")}
+                </Link>
+              ),
+            },
+          )}
         </span>
       </label>
       <Button type="submit" disabled={busy}>
-        {busy ? "Отправляем…" : "Отправить заявку"}
+        {busy ? t("Отправляем…") : t("Отправить заявку")}
       </Button>
       <p role="status" className="text-sm">
         {message}
@@ -307,6 +331,7 @@ export function PlannedLessonForm({
   version: number;
   date?: string;
 }) {
+  const { t } = useI18n();
   const { busy, message, send } = useCommand();
   return (
     <form
@@ -322,7 +347,7 @@ export function PlannedLessonForm({
       }}
     >
       <label className="block font-medium">
-        Запланированное первое занятие
+        {t("Запланированное первое занятие")}
         <input
           className={field}
           type="date"
@@ -332,11 +357,12 @@ export function PlannedLessonForm({
         />
       </label>
       <p className="my-3 text-sm text-muted-foreground">
-        Это план занятий. Комиссия появится только по фактически проведённым и
-        подтверждённым оплаченным занятиям.
+        {t(
+          "Это план занятий. Комиссия появится только по фактически проведённым и подтверждённым оплаченным занятиям.",
+        )}
       </p>
       <Button disabled={busy}>
-        {busy ? "Сохраняем…" : "Сохранить дату занятия"}
+        {busy ? t("Сохраняем…") : t("Сохранить дату занятия")}
       </Button>
       {message && (
         <p role="status" className="mt-3 text-sm">
@@ -352,13 +378,17 @@ export function ApplicationActions({
   status,
   enrollment,
   role,
+  reasons,
 }: {
   id: string;
   version: number;
   status: string;
   enrollment: string | null;
   role: "PARENT" | "TEACHER";
+  /** Причины по коду, уже на языке страницы (их переводит сервер). */
+  reasons: Record<string, string>;
 }) {
+  const { t } = useI18n();
   const { busy, message, send } = useCommand();
   const [reason, setReason] = useState(""),
     [confirm, setConfirm] = useState<string | null>(null);
@@ -367,17 +397,17 @@ export function ApplicationActions({
     if (role === "PARENT")
       actions.push({
         action: "cancel-pending",
-        label: "Отменить заявку",
+        label: t("Отменить заявку"),
         reason: false,
       });
     else
       actions.push(
         {
           action: "approve",
-          label: "Одобрить и выделить место",
+          label: t("Одобрить и выделить место"),
           reason: false,
         },
-        { action: "reject", label: "Отклонить заявку", reason: true },
+        { action: "reject", label: t("Отклонить заявку"), reason: true },
       );
   }
   if (status === "APPROVED" && enrollment === "ACTIVE")
@@ -385,32 +415,32 @@ export function ApplicationActions({
       role === "PARENT"
         ? {
             action: "request-cancellation",
-            label: "Запросить отмену участия",
+            label: t("Запросить отмену участия"),
             reason: true,
           }
-        : { action: "complete", label: "Завершить участие", reason: true },
+        : { action: "complete", label: t("Завершить участие"), reason: true },
     );
   if (role === "TEACHER" && enrollment === "CANCELLATION_REQUESTED")
     actions.push({
       action: "confirm-cancellation",
-      label: "Подтвердить отмену и освободить место",
+      label: t("Подтвердить отмену и освободить место"),
       reason: true,
     });
   return (
     <section className="mt-6 rounded-2xl bg-card shadow-soft p-6">
-      <h2 className="text-xl font-semibold">Действия</h2>
+      <h2 className="text-xl font-semibold">{t("Действия")}</h2>
       {actions.some((a) => a.reason) && (
         <label className="mt-4 block text-sm">
-          Причина для отмены, отклонения или завершения
+          {t("Причина для отмены, отклонения или завершения")}
           <select
             className={field}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           >
-            <option value="">Выберите причину</option>
-            {Object.entries(reasonText).map(([v, t]) => (
-              <option key={v} value={v}>
-                {t}
+            <option value="">{t("Выберите причину")}</option>
+            {Object.entries(reasons).map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
               </option>
             ))}
           </select>
@@ -432,10 +462,14 @@ export function ApplicationActions({
         <div className="mt-4 rounded-xl bg-muted p-4">
           <p className="mb-4 text-sm">
             {confirm === "approve"
-              ? "При одобрении будет выделено одно место и откроются контакты. Сверьте условия и уровень заявки."
+              ? t(
+                  "При одобрении будет выделено одно место и откроются контакты. Сверьте условия и уровень заявки.",
+                )
               : confirm === "request-cancellation"
-                ? "Место останется занятым до подтверждения преподавателем."
-                : "Подтвердите действие. При завершении или подтверждении отмены контакты закроются, история участия сохранится."}
+                ? t("Место останется занятым до подтверждения преподавателем.")
+                : t(
+                    "Подтвердите действие. При завершении или подтверждении отмены контакты закроются, история участия сохранится.",
+                  )}
           </p>
           <Button
             disabled={busy}
@@ -450,7 +484,7 @@ export function ApplicationActions({
                 });
             }}
           >
-            Подтвердить
+            {t("Подтвердить")}
           </Button>
           <Button
             className="ml-3"
@@ -458,13 +492,13 @@ export function ApplicationActions({
             disabled={busy}
             onClick={() => setConfirm(null)}
           >
-            Назад
+            {t("Назад")}
           </Button>
         </div>
       )}
       {!actions.length && (
         <p className="mt-3 text-sm text-muted-foreground">
-          Сейчас нет доступных действий. История заявки сохранена.
+          {t("Сейчас нет доступных действий. История заявки сохранена.")}
         </p>
       )}
       <p role="status" className="mt-3 text-sm">

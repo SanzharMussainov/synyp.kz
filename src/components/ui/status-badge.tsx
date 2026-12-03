@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { msg } from "@/i18n/core";
 const colors = {
   success: "border-mint-line bg-mint text-mint-ink",
   pending: "border-sun-line bg-sun text-sun-ink",
@@ -21,14 +22,20 @@ export function StatusBadge({
     </span>
   );
 }
+/**
+ * Кнопка закрытия есть только у уведомлений клиентских компонентов (onClose):
+ * подпись на языке страницы передаёт вызывающий — closeLabel={t("Закрыть сообщение")}.
+ */
 export function StatusNotice({
   children,
   tone = "info",
   onClose,
+  closeLabel = msg("Закрыть сообщение"),
 }: {
   children: ReactNode;
   tone?: keyof typeof colors;
   onClose?: () => void;
+  closeLabel?: string;
 }) {
   return (
     <div
@@ -40,7 +47,7 @@ export function StatusNotice({
       {onClose && (
         <button
           type="button"
-          aria-label="Закрыть сообщение"
+          aria-label={closeLabel}
           className="shrink-0 rounded-full px-2 font-semibold focus-visible:outline-2"
           onClick={onClose}
         >

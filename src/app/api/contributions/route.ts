@@ -4,6 +4,7 @@ import { settings } from "@/modules/auth/settings";
 import { contribute } from "@/modules/reviews/service";
 import { DomainError } from "@/modules/auth/errors";
 import { describeError, originError } from "@/modules/auth/error-help";
+import { requestLocale, translate } from "@/i18n/locale";
 let activeRequests = 0;
 const responseHeaders = {
   "Cache-Control": "no-store",
@@ -11,15 +12,18 @@ const responseHeaders = {
   "X-Robots-Tag": "noindex",
 };
 export async function POST(request: Request) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string) => translate(locale, text);
   if (activeRequests >= 4)
     return Response.json(
-      { message: "Повторите запрос позже." },
+      { message: t("Повторите запрос позже.") },
       { status: 429, headers: responseHeaders },
     );
   activeRequests++;
   try {
     if (request.headers.get("origin") !== settings().origin)
-      throw originError();
+      throw originError(locale);
     const user = await requireUser(request.headers);
     await limit("contribution-http", user.id, 100, 900);
     const reader = request.body?.getReader();
@@ -52,7 +56,7 @@ export async function POST(request: Request) {
     }).formData();
     await contribute(request.headers, form);
     return Response.json(
-      { message: "Сохранено." },
+      { message: t("Сохранено.") },
       { headers: responseHeaders },
     );
   } catch (error) {
@@ -60,8 +64,8 @@ export async function POST(request: Request) {
       {
         message:
           error instanceof DomainError
-            ? describeError(error.status, error.message)
-            : "Проверьте введённые данные или формат фотографии.",
+            ? describeError(error.status, error.message, locale)
+            : t("Проверьте введённые данные или формат фотографии."),
       },
       {
         status: error instanceof DomainError ? error.status : 400,

@@ -1,18 +1,23 @@
 import type { Schedule } from "./service";
+import type { Locale } from "@/i18n/paths";
 export const weekdays = ["", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+// Сокращения дней недели по-казахски: дүйсенбі … жексенбі.
+const weekdaysKk = ["", "Дс", "Сс", "Ср", "Бс", "Жм", "Сб", "Жс"];
 export function clockTime(minutes: number) {
   return `${Math.floor(minutes / 60)
     .toString()
     .padStart(2, "0")}:${(minutes % 60).toString().padStart(2, "0")}`;
 }
-export function scheduleText(schedule: Schedule[]) {
+export function scheduleText(schedule: Schedule[], locale: Locale = "ru") {
+  const days = locale === "kk" ? weekdaysKk : weekdays;
   return (
     schedule
       .map(
         (slot) =>
-          `${weekdays[slot.weekday]} ${clockTime(slot.startMinute)}–${clockTime(slot.endMinute)}`,
+          `${days[slot.weekday]} ${clockTime(slot.startMinute)}–${clockTime(slot.endMinute)}`,
       )
-      .join(" · ") || "Расписание уточняется"
+      .join(" · ") ||
+    (locale === "kk" ? "Кесте нақтыланады" : "Расписание уточняется")
   );
 }
 // Часовые пояса групп (src/modules/teaching/validation.ts) — по городам, а не
@@ -26,8 +31,21 @@ export const timezoneCities: Record<string, string> = {
   "Asia/Oral": "Уральск",
   "Asia/Qostanay": "Костанай",
 };
-/** «по времени Алматы» вместо Asia/Almaty. */
-export function timezoneText(timezone: string) {
+const timezoneCitiesKk: Record<string, string> = {
+  "Asia/Almaty": "Алматы",
+  "Asia/Qyzylorda": "Қызылорда",
+  "Asia/Aqtobe": "Ақтөбе",
+  "Asia/Aqtau": "Ақтау",
+  "Asia/Atyrau": "Атырау",
+  "Asia/Oral": "Орал",
+  "Asia/Qostanay": "Қостанай",
+};
+/** «по времени Алматы» (казахский: «Алматы уақытымен») вместо Asia/Almaty. */
+export function timezoneText(timezone: string, locale: Locale = "ru") {
+  if (locale === "kk") {
+    const city = timezoneCitiesKk[timezone];
+    return city ? `${city} уақытымен` : timezone;
+  }
   const city = timezoneCities[timezone];
   return city ? `по времени ${city}` : timezone;
 }
@@ -48,8 +66,8 @@ export function priceText(amount: bigint) {
   const cents = amount % 100n;
   return `${(amount / 100n).toLocaleString("ru-RU")}${cents ? `,${cents.toString().padStart(2, "0")}` : ""} ₸`;
 }
-export function dateText(date: Date) {
-  return new Intl.DateTimeFormat("ru-RU", {
+export function dateText(date: Date, locale: Locale = "ru") {
+  return new Intl.DateTimeFormat(locale === "kk" ? "kk-KZ" : "ru-RU", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -57,12 +75,17 @@ export function dateText(date: Date) {
   }).format(date);
 }
 /** Текст для чата при «Поделиться»: название, время, цена и пробное занятие. */
-export function shareText(g: {
-  title: string;
-  schedule: Schedule[];
-  timezone: string;
-  monthlyPriceTiyn: bigint;
-  trialLesson: boolean;
-}) {
+export function shareText(
+  g: {
+    title: string;
+    schedule: Schedule[];
+    timezone: string;
+    monthlyPriceTiyn: bigint;
+    trialLesson: boolean;
+  },
+  locale: Locale = "ru",
+) {
+  if (locale === "kk")
+    return `${g.title} — ${scheduleText(g.schedule, "kk")} (${timezoneText(g.timezone, "kk")}), айына ${priceText(g.monthlyPriceTiyn)}.${g.trialLesson ? " Алғашқы сабақ тегін." : ""} Толық ақпарат пен жазылу — synyp.kz сайтында:`;
   return `${g.title} — ${scheduleText(g.schedule)} (${timezoneText(g.timezone)}), ${priceText(g.monthlyPriceTiyn)} в месяц.${g.trialLesson ? " Первое занятие бесплатно." : ""} Подробности и запись на synyp.kz:`;
 }

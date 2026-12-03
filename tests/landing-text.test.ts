@@ -8,6 +8,7 @@ import {
   snippet,
 } from "@/modules/catalog/landing-text";
 import { quietHours } from "@/modules/applications/reminders";
+import { i18n } from "@/i18n/locale";
 import type { LandingFacts } from "@/modules/catalog/service";
 
 const facts: LandingFacts = {
@@ -104,6 +105,58 @@ describe("тексты страниц для поиска", () => {
     expect(cut.length).toBeLessThanOrEqual(155);
     expect(cut.endsWith("слово…")).toBe(true);
     expect(snippet("коротко")).toBe("коротко");
+  });
+});
+
+describe("казахские тексты страниц для поиска", () => {
+  const kk = i18n("kk");
+  it("заголовки: названия из словаря, город — «қаласы»", () => {
+    expect(landingTitle({ subject: "Английский язык" }, facts, kk)).toBe(
+      "Ағылшын тілі: балалар мен ересектерге арналған топтық сабақтар",
+    );
+    expect(
+      landingTitle({ subject: "Английский язык", city: "Алматы" }, facts, kk),
+    ).toBe(
+      "Ағылшын тілі, Алматы қаласы: балалар мен ересектерге арналған топтық сабақтар",
+    );
+    expect(landingTitle({ city: "Уральск" }, facts, kk)).toBe(
+      "Орал қаласындағы топтық сабақтар",
+    );
+    expect(audience(["9 класс"], "kk")).toBe("мектеп оқушыларына арналған");
+  });
+  it("вступление: число без склонения, цены, языки, старт", () => {
+    const intro = plain(
+      landingIntro({ subject: "Английский язык" }, facts, kk),
+    );
+    expect(intro).toContain(
+      "synyp.kz сайтында «Ағылшын тілі» бағыты бойынша 5 топ бар: 3 онлайн және 2 бетпе-бет.",
+    );
+    expect(intro).toContain("Бетпе-бет сабақтар мына қалаларда бар: Алматы.");
+    expect(intro).toContain("Бағасы — айына 10 000 ₸ – 25 000 ₸.");
+    expect(intro).toContain("Деңгейлер: 5-сынып, Ересектер.");
+    expect(intro).toContain("Сабақ тілі: қазақ тілі, орыс тілі, English.");
+    expect(intro).toContain("1 топта алғашқы сабақ тегін.");
+    expect(intro).toContain("Ең жақын басталу күні — 2027 ж. 15 қаңтар.");
+    // Ни одного русского слова-связки.
+    expect(intro).not.toMatch(/ (в|на|и|для|от|до) |групп/);
+  });
+  it("вопросы-ответы на казахском", () => {
+    const faq = landingFaq(
+      { subject: "Шахматы", city: "Алматы" },
+      { ...facts, total: 1, online: 0, offline: 1, onlineElsewhere: 0 },
+      kk,
+    );
+    expect(faq[0]!.question).toBe(
+      "Алматы қаласында «Шахмат» бағыты бойынша топтық сабақтар қанша тұрады?",
+    );
+    expect(faq[1]).toEqual({
+      question: "Онлайн оқуға бола ма?",
+      answer:
+        "Қазір «Шахмат» бағыты бойынша онлайн топтар жоқ — тек бетпе-бет сабақтар.",
+    });
+    expect(faq.map((q) => q.question + q.answer).join(" ")).not.toMatch(
+      / (в|на|и|для|от|до) |групп/,
+    );
   });
 });
 

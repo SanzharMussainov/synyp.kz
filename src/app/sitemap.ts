@@ -6,6 +6,7 @@ import {
   seoTaxonomies,
 } from "@/modules/catalog/service";
 import { siteOrigin } from "@/modules/catalog/seo";
+import { withLocale } from "@/i18n/paths";
 export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (demoAllowed()) return [];
@@ -30,8 +31,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const changed = new Map(
     groups.map((g) => [`/groups/${g.slug}`, new Date(g.updatedAt)]),
   );
-  return [...new Set(paths)].slice(0, 50000).map((path) => ({
-    url: new URL(path, siteOrigin()).href,
-    ...(changed.has(path) ? { lastModified: changed.get(path) } : {}),
-  }));
+  // Каждая страница — на русском и казахском (/kk/...), с взаимными hreflang.
+  const absolute = (p: string) => new URL(p, siteOrigin()).href;
+  return [...new Set(paths)].slice(0, 25000).flatMap((path) =>
+    (["ru", "kk"] as const).map((locale) => ({
+      url: absolute(withLocale(path, locale)),
+      alternates: {
+        languages: {
+          ru: absolute(path),
+          kk: absolute(withLocale(path, "kk")),
+        },
+      },
+      ...(changed.has(path) ? { lastModified: changed.get(path) } : {}),
+    })),
+  );
 }

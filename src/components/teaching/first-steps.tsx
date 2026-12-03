@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getI18n } from "@/i18n/server";
 
 export type FirstStepsState = {
   phone: boolean;
@@ -22,13 +23,14 @@ type Step = {
  * «Первые шаги» нового преподавателя: что сделать, чтобы группа появилась в каталоге.
  * Показывается, пока профиль не одобрен или нет опубликованной группы.
  */
-export function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
+export async function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
+  const { lp } = await getI18n();
   const steps: Step[] = [
     {
       title: "Добавьте телефон",
       text: "Он нужен для публикации и закрыт для всех. Родитель увидит его только после того, как вы одобрите его заявку.",
       done: state.phone,
-      href: "/account",
+      href: lp("/account"),
       action: "Добавить телефон",
     },
     {
@@ -45,7 +47,7 @@ export function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
       title: "Создайте группу",
       text: "Предмет, уровень, расписание, цена и число мест. Сначала можно сохранить черновик.",
       done: state.groupCreated,
-      href: "/teacher/groups/new",
+      href: lp("/teacher/groups/new"),
       action: "Создать группу",
     },
     {
@@ -56,7 +58,7 @@ export function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
           : "Кнопка «Отправить на проверку» внизу формы группы. Модератор проверит описание и опубликует группу.",
       done: state.group !== "todo",
       href: state.firstGroupId
-        ? `/teacher/groups/${state.firstGroupId}`
+        ? lp(`/teacher/groups/${state.firstGroupId}`)
         : undefined,
       action: "Открыть группу",
     },

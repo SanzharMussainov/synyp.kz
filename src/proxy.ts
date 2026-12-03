@@ -5,6 +5,7 @@
 // ('strict-dynamic'); no inline event handlers, no foreign origins, no plugins, no
 // framing. Styles allow inline attributes (one avatar component positions an image).
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCALE_HEADER, splitLocale } from "@/i18n/paths";
 
 export function contentSecurityPolicy(nonce: string, development: boolean) {
   return [
@@ -29,12 +30,16 @@ export function proxy(request: NextRequest) {
   );
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy);
-  // Путь страницы для возврата после входа (pageUser). Заголовок задаёт только
-  // proxy: присланное клиентом значение перезаписывается.
+  // Путь страницы для возврата после входа (pageUser) и язык. Оба заголовка задаёт
+  // только proxy: присланные клиентом значения перезаписываются, поэтому proxy
+  // работает и для prefetch-запросов.
   headers.set(
     "x-synyp-path",
     request.nextUrl.pathname + request.nextUrl.search,
   );
+  // /kk/... — казахская версия. Адрес на обычный маршрут переписывает next.config.ts:
+  // правила оттуда выполняются после proxy, поэтому здесь адрес ещё исходный.
+  headers.set(LOCALE_HEADER, splitLocale(request.nextUrl.pathname).locale);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
   return response;
@@ -45,10 +50,6 @@ export const config = {
     {
       // API responses are JSON, CSV and images; static assets carry no markup.
       source: "/((?!api/|_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
     },
   ],
 };

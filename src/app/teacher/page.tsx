@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { notFound } from "next/navigation";
 import { TeacherFirstSteps } from "@/components/teaching/first-steps";
+import { getI18n } from "@/i18n/server";
 export default async function Page({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
   const user = await teachingPageUser();
+  const { lp } = await getI18n();
   const query = await searchParams;
   const page = Number(query.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
@@ -56,7 +58,7 @@ export default async function Page({
         </div>
         {!!groups.length && (
           <Button asChild>
-            <Link href="/teacher/groups/new">Создать группу</Link>
+            <Link href={lp("/teacher/groups/new")}>Создать группу</Link>
           </Button>
         )}
       </div>
@@ -82,7 +84,7 @@ export default async function Page({
               {stateText[g.status]}
             </StatusBadge>
             <h2 className="text-xl font-semibold">
-              <Link href={`/teacher/groups/${g.id}`}>
+              <Link href={lp(`/teacher/groups/${g.id}`)}>
                 {g.revisions[0]?.title || "Группа без редакции"}
               </Link>
             </h2>
@@ -96,7 +98,7 @@ export default async function Page({
               {g._count.relationships}
             </p>
             <Link
-              href={`/teacher/groups/${g.id}`}
+              href={lp(`/teacher/groups/${g.id}`)}
               className="mt-4 inline-block text-primary-ink underline"
             >
               Открыть группу →
@@ -112,16 +114,18 @@ export default async function Page({
             расписание, чтобы начать набор.
           </p>
           <Button asChild>
-            <Link href="/teacher/groups/new">Создать первую группу</Link>
+            <Link href={lp("/teacher/groups/new")}>Создать первую группу</Link>
           </Button>
         </section>
       )}
       {total > 20 && (
         <nav className="mt-6 flex gap-5" aria-label="Страницы моих групп">
-          {page > 1 && <Link href={`/teacher?page=${page - 1}`}>← Назад</Link>}
+          {page > 1 && (
+            <Link href={lp(`/teacher?page=${page - 1}`)}>← Назад</Link>
+          )}
           <span>Страница {page}</span>
           {page * 20 < total && (
-            <Link href={`/teacher?page=${page + 1}`}>Далее →</Link>
+            <Link href={lp(`/teacher?page=${page + 1}`)}>Далее →</Link>
           )}
         </nav>
       )}

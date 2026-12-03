@@ -1,5 +1,6 @@
-import Link from "next/link";
+import { LocalLink } from "@/components/navigation/local-link";
 import { Marketplace } from "@/components/catalog/marketplace";
+import { RussianOnly } from "@/components/legal/russian-only";
 import { publicMetadata } from "@/modules/catalog/seo";
 import { POLICY_DATE, POLICY_VERSION } from "@/modules/auth/policy";
 
@@ -21,8 +22,8 @@ const sections: [string, React.ReactNode[]][] = [
     [
       "Данные обрабатывает владелец площадки Synyp (synyp.kz). Реквизиты оператора будут указаны здесь после юридической проверки.",
       <>
-        Вопросы о данных — на странице <Link href="/help">«Помощь»</Link>, там
-        же адрес поддержки.
+        Вопросы о данных — на странице{" "}
+        <LocalLink href="/help">«Помощь»</LocalLink>, там же адрес поддержки.
       </>,
     ],
   ],
@@ -80,9 +81,9 @@ const sections: [string, React.ReactNode[]][] = [
     "Ваши права",
     [
       <>
-        Телефон и город можно изменить в <Link href="/account">профиле</Link>,
-        публичное имя и биографию преподавателя — в публичном профиле (после
-        проверки).
+        Телефон и город можно изменить в{" "}
+        <LocalLink href="/account">профиле</LocalLink>, публичное имя и
+        биографию преподавателя — в публичном профиле (после проверки).
       </>,
       "Удалить данные заявки без регистрации можно через поддержку: укажите телефон, с которого её отправили.",
       "Удаление аккаунта можно запросить в профиле. Данные удаляются или обезличиваются, кроме записей, которые нужно хранить по закону, в том числе финансовых. Запрос рассматривается вручную.",
@@ -101,7 +102,7 @@ const sections: [string, React.ReactNode[]][] = [
       "Новая редакция публикуется на этой странице с датой и версией. При регистрации сохраняется версия, с которой вы согласились.",
       <>
         Правила пользования площадкой — в{" "}
-        <Link href="/terms">условиях использования</Link>.
+        <LocalLink href="/terms">условиях использования</LocalLink>.
       </>,
     ],
   ],
@@ -110,10 +111,12 @@ const sections: [string, React.ReactNode[]][] = [
 export default function Privacy() {
   return (
     <Marketplace>
-      <div className="mx-auto max-w-3xl pt-6 sm:pt-10">
+      {/* Текст документа пока только на русском, в том числе на /kk. */}
+      <div lang="ru" className="mx-auto max-w-3xl pt-6 sm:pt-10">
         <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
           Политика приватности
         </h1>
+        <RussianOnly />
         <p className="mt-4 text-muted-foreground">
           Редакция от {POLICY_DATE}, версия {POLICY_VERSION}.
         </p>

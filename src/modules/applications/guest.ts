@@ -69,7 +69,7 @@ export const GUEST_PENDING_DAYS = 14;
 /** Most guest applications to one group per day. */
 export const GUEST_GROUP_DAILY_LIMIT = 30;
 /** Shown wherever the guest user's own name would appear (finance, admin). */
-export const GUEST_USER_NAME = "Родитель без регистрации";
+export const GUEST_USER_NAME = "Родитель без регистрации"; // i18n-ignore: stored in the database
 const GUEST_DOMAIN = "guest.synyp.invalid";
 
 export async function guestApply(input: unknown): Promise<{ accepted: true }> {

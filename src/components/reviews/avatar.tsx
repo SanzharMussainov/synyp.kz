@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
+import { useI18n } from "@/i18n/client";
 export function Avatar({
   id,
   name,
@@ -10,11 +11,12 @@ export function Avatar({
   name: string;
   size?: number;
 }) {
+  const { t } = useI18n();
   const [failed, setFailed] = useState<string | null>(null);
   if (!id || failed === id)
     return (
       <span
-        aria-label={"Аватар: " + name}
+        aria-label={t("Аватар: {name}", { name })}
         style={{ width: size, height: size }}
         className="inline-grid shrink-0 place-items-center rounded-full bg-peach font-bold text-peach-ink"
       >
@@ -32,7 +34,7 @@ export function Avatar({
       src={"/api/avatars/" + id}
       width={size}
       height={size}
-      alt={"Фото: " + name}
+      alt={t("Фото: {name}", { name })}
       className="shrink-0 rounded-full"
       onError={() => setFailed(id)}
     />

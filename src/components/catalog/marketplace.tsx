@@ -4,22 +4,26 @@ import { subjectStyle } from "@/components/ui/tone";
 import { BookOpen, MapPin, Clock3, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { appConfig } from "@/lib/config";
+import { getI18n } from "@/i18n/server";
+import type { I18n } from "@/i18n/core";
 import { demoAllowed, type PublicGroup } from "@/modules/catalog/service";
 import {
   priceText,
   scheduleText,
   timezoneText,
 } from "@/modules/catalog/presentation";
-export function Marketplace({ children }: { children: React.ReactNode }) {
+export async function Marketplace({ children }: { children: React.ReactNode }) {
+  const { t, lp } = await getI18n();
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-8">
       {demoAllowed() && (
         <aside
-          aria-label="Демонстрационный режим"
+          aria-label={t("Демонстрационный режим")}
           className="mt-2 rounded-2xl border border-sun-line bg-sun px-5 py-3 text-sm text-sun-ink"
         >
-          Демонстрационный режим. Карточки с отметкой «Демо» — синтетические
-          примеры, запись недоступна.
+          {t(
+            "Демонстрационный режим. Карточки с отметкой «Демо» — синтетические примеры, запись недоступна.",
+          )}
         </aside>
       )}
       <main id="main" className="min-h-[65vh]">
@@ -28,26 +32,27 @@ export function Marketplace({ children }: { children: React.ReactNode }) {
       <footer className="mt-20 flex flex-wrap justify-between gap-5 pt-2 pb-10 text-sm text-muted-foreground">
         <div>
           <p className="font-bold text-foreground">{appConfig.brandName}</p>
-          <p className="mt-1">Групповые занятия в Казахстане</p>
+          <p className="mt-1">{t("Групповые занятия в Казахстане")}</p>
         </div>
         <nav
-          aria-label="Дополнительные ссылки"
+          aria-label={t("Дополнительные ссылки")}
           className="flex flex-wrap gap-5 font-semibold [&_a]:text-primary-hover [&_a:hover]:underline"
         >
-          <Link href="/groups">Найти занятия</Link>
-          <Link href="/for-teachers">Преподавателям</Link>
-          <Link href="/help">Помощь</Link>
-          <Link href="/privacy">Конфиденциальность</Link>
-          <Link href="/terms">Условия</Link>
+          <Link href={lp("/groups")}>{t("Найти занятия")}</Link>
+          <Link href={lp("/for-teachers")}>{t("Преподавателям")}</Link>
+          <Link href={lp("/help")}>{t("Помощь")}</Link>
+          <Link href={lp("/privacy")}>{t("Конфиденциальность")}</Link>
+          <Link href={lp("/terms")}>{t("Условия")}</Link>
         </nav>
       </footer>
     </div>
   );
 }
-export function SearchForm() {
+export async function SearchForm() {
+  const { t, lp } = await getI18n();
   return (
     <form
-      action="/groups"
+      action={lp("/groups")}
       method="get"
       role="search"
       className="flex w-full flex-col gap-2 rounded-[2rem] bg-card p-2 shadow-glow sm:flex-row sm:rounded-full"
@@ -58,21 +63,38 @@ export function SearchForm() {
           className="shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="sr-only">Предмет или название занятия</span>
+        <span className="sr-only">{t("Предмет или название занятия")}</span>
         <input
           name="q"
           maxLength={120}
-          placeholder="Предмет или навык…"
+          placeholder={t("Предмет или навык…")}
           className="min-w-0 flex-1 rounded-full border-0 bg-transparent py-3 text-base outline-none focus-visible:outline-none sm:text-lg"
         />
       </label>
       <Button size="lg" type="submit">
-        Найти занятия
+        {t("Найти занятия")}
       </Button>
     </form>
   );
 }
-export function GroupCard({ group: g }: { group: PublicGroup }) {
+/** Класс или уровень, экзамен и его раздел (справочники) — или «Открытый уровень». */
+export function levelText(
+  g: Pick<
+    PublicGroup,
+    "levelName" | "examName" | "examComponentName" | "examSpecification"
+  >,
+  t: I18n["t"],
+) {
+  return (
+    [g.levelName, g.examName, g.examComponentName, g.examSpecification]
+      .filter((name): name is string => !!name)
+      .map((name) => t(name))
+      .join(" · ") || t("Открытый уровень")
+  );
+}
+export async function GroupCard({ group: g }: { group: PublicGroup }) {
+  const { t, lp, locale } = await getI18n();
+  // Стиль ищется по исходному русскому названию (docs/I18N.md).
   const style = subjectStyle(
     `${g.subjectName} ${g.categoryName}`,
     g.subjectSlug,
@@ -91,16 +113,16 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
         <div className="flex flex-wrap justify-end gap-2 text-sm font-bold">
           {g.isDemo && (
             <span className="rounded-full bg-card px-3.5 py-1.5 text-sun-ink">
-              Демо
+              {t("Демо")}
             </span>
           )}
           {g.trialLesson && (
             <span className="rounded-full bg-card px-3.5 py-1.5 text-mint-ink">
-              Пробное бесплатно
+              {t("Пробное бесплатно")}
             </span>
           )}
           <span className="rounded-full bg-card px-3.5 py-1.5">
-            {g.format === "ONLINE" ? "Онлайн" : "Офлайн"}
+            {g.format === "ONLINE" ? t("Онлайн") : t("Офлайн")}
           </span>
         </div>
         <span
@@ -112,23 +134,21 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
       </div>
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <p className={`text-sm font-bold ${style.ink}`}>
-          <span>{g.subjectName}</span>
+          <span>{t(g.subjectName)}</span>
           <span>
             {" · "}
-            {[g.levelName, g.examName, g.examComponentName, g.examSpecification]
-              .filter(Boolean)
-              .join(" · ") || "Открытый уровень"}
+            {levelText(g, t)}
           </span>
         </p>
         <h3 className="mt-2 text-[22px] leading-tight font-black">
-          <Link className="hover:text-primary" href={`/groups/${g.slug}`}>
+          <Link className="hover:text-primary" href={lp(`/groups/${g.slug}`)}>
             {g.title}
           </Link>
         </h3>
         <p className="mt-3 text-sm text-muted-foreground">
-          Преподаватель:{" "}
+          {t("Преподаватель:")}{" "}
           <Link
-            href={`/teachers/${g.teacherSlug}`}
+            href={lp(`/teachers/${g.teacherSlug}`)}
             className="font-semibold text-foreground underline underline-offset-4"
           >
             {g.teacherName}
@@ -142,9 +162,10 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
               className={`mt-0.5 shrink-0 ${style.ink}`}
               aria-hidden
             />
-            <dt className="sr-only">Место и язык</dt>
+            <dt className="sr-only">{t("Место и язык")}</dt>
             <dd>
-              {g.cityName || "Из любого города"} · {g.teachingLanguage}
+              {g.cityName ? t(g.cityName) : t("Из любого города")} ·{" "}
+              {t(g.teachingLanguage)}
             </dd>
           </div>
           <div className="flex gap-2.5">
@@ -153,20 +174,21 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
               className={`mt-0.5 shrink-0 ${style.ink}`}
               aria-hidden
             />
-            <dt className="sr-only">Расписание</dt>
+            <dt className="sr-only">{t("Расписание")}</dt>
             <dd>
-              {scheduleText(g.schedule)}
+              {scheduleText(g.schedule, locale)}
               <span className="block text-xs">
-                Занятий в неделю: {g.schedule.length} · длительность:{" "}
-                {[
-                  ...new Set(
-                    g.schedule.map((s) => s.endMinute - s.startMinute),
-                  ),
-                ].join(" / ")}{" "}
-                мин.
+                {t("Занятий в неделю: {count} · длительность: {minutes} мин.", {
+                  count: g.schedule.length,
+                  minutes: [
+                    ...new Set(
+                      g.schedule.map((s) => s.endMinute - s.startMinute),
+                    ),
+                  ].join(" / "),
+                })}
               </span>
               <span className="block text-xs text-muted-foreground">
-                {timezoneText(g.timezone)}
+                {timezoneText(g.timezone, locale)}
               </span>
             </dd>
           </div>
@@ -176,13 +198,16 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
               className={`mt-0.5 shrink-0 ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
               aria-hidden
             />
-            <dt className="sr-only">Свободные места</dt>
+            <dt className="sr-only">{t("Свободные места")}</dt>
             <dd
               className={`font-bold ${g.availableSeats > 0 ? "text-mint-ink" : "text-peach-ink"}`}
             >
               {g.availableSeats > 0
-                ? `Свободно ${g.availableSeats} из ${g.capacity} мест`
-                : "Свободных мест пока нет"}
+                ? t("Свободно {n} из {total} мест", {
+                    n: g.availableSeats,
+                    total: g.capacity,
+                  })
+                : t("Свободных мест пока нет")}
             </dd>
           </div>
         </dl>
@@ -191,16 +216,18 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
             <p className="text-[23px] leading-tight font-black">
               {g.lessonPriceTiyn && (
                 <span className="block text-sm font-bold">
-                  {priceText(g.lessonPriceTiyn)} за занятие
+                  {t("{price} за занятие", {
+                    price: priceText(g.lessonPriceTiyn),
+                  })}
                 </span>
               )}
               {priceText(g.monthlyPriceTiyn)}
               <span className="ml-1 text-sm font-normal text-muted-foreground">
-                / месяц
+                {t("/ месяц")}
               </span>
             </p>
             <Button asChild variant="dark">
-              <Link href={`/groups/${g.slug}`}>Подробнее</Link>
+              <Link href={lp(`/groups/${g.slug}`)}>{t("Подробнее")}</Link>
             </Button>
           </div>
         </div>
@@ -208,7 +235,8 @@ export function GroupCard({ group: g }: { group: PublicGroup }) {
     </article>
   );
 }
-export function GroupGrid({ groups }: { groups: PublicGroup[] }) {
+export async function GroupGrid({ groups }: { groups: PublicGroup[] }) {
+  const { t, lp } = await getI18n();
   if (!groups.length)
     return (
       <div className="rounded-[2rem] border-2 border-dashed bg-card p-10 text-center">
@@ -218,16 +246,19 @@ export function GroupGrid({ groups }: { groups: PublicGroup[] }) {
         >
           <BookOpen size={30} />
         </span>
-        <h2 className="text-xl font-black">Пока нет подходящих занятий</h2>
+        <h2 className="text-xl font-black">
+          {t("Пока нет подходящих занятий")}
+        </h2>
         <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-          Попробуйте изменить условия поиска. Здесь появятся группы после
-          публикации и проверки.
+          {t(
+            "Попробуйте изменить условия поиска. Здесь появятся группы после публикации и проверки.",
+          )}
         </p>
         <Link
-          href="/groups"
+          href={lp("/groups")}
           className="mt-5 inline-block font-bold text-primary-ink underline"
         >
-          Сбросить фильтры
+          {t("Сбросить фильтры")}
         </Link>
       </div>
     );
@@ -239,7 +270,8 @@ export function GroupGrid({ groups }: { groups: PublicGroup[] }) {
     </div>
   );
 }
-export function Pagination({
+/** href(page) — адрес без языка: ссылку на языке страницы строит lp(). */
+export async function Pagination({
   page,
   pages,
   href,
@@ -249,44 +281,50 @@ export function Pagination({
   href: (page: number) => string;
 }) {
   if (pages <= 1) return null;
+  const { t, lp } = await getI18n();
   return (
     <nav
-      aria-label="Страницы каталога"
+      aria-label={t("Страницы каталога")}
       className="mt-8 flex flex-wrap items-center justify-center gap-4"
     >
       {page > 1 && (
         <Button asChild variant="outline">
-          <Link href={href(page - 1)} rel="prev">
-            ← Назад
+          <Link href={lp(href(page - 1))} rel="prev">
+            {t("← Назад")}
           </Link>
         </Button>
       )}
       <span className="text-sm" aria-current="page">
-        Страница {page} из {pages}
+        {t("Страница {page} из {pages}", { page, pages })}
       </span>
       {page < pages && (
         <Button asChild variant="outline">
-          <Link href={href(page + 1)} rel="next">
-            Далее →
+          <Link href={lp(href(page + 1))} rel="next">
+            {t("Далее →")}
           </Link>
         </Button>
       )}
     </nav>
   );
 }
-export function Breadcrumbs({
+/**
+ * Подписи — уже переведённые. Адреса — без языка или уже с ним: lp() добавляет /kk
+ * один раз.
+ */
+export async function Breadcrumbs({
   items,
 }: {
   items: { label: string; href?: string }[];
 }) {
+  const { t, lp } = await getI18n();
   return (
     <nav
-      aria-label="Хлебные крошки"
+      aria-label={t("Хлебные крошки")}
       className="py-5 text-sm font-semibold text-muted-foreground [&_a:hover]:text-primary"
     >
       <ol className="flex flex-wrap gap-2">
         <li>
-          <Link href="/">Главная</Link>
+          <Link href={lp("/")}>{t("Главная")}</Link>
         </li>
         {items.map((item, i) => (
           <li key={i}>
@@ -294,7 +332,7 @@ export function Breadcrumbs({
               /
             </span>
             {item.href ? (
-              <Link href={item.href}>{item.label}</Link>
+              <Link href={lp(item.href)}>{item.label}</Link>
             ) : (
               <span aria-current="page">{item.label}</span>
             )}

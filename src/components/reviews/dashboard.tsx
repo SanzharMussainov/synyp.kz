@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/modules/auth/service";
 import { eligibleEnrollments } from "@/modules/reviews/eligibility";
 import { reasons, states, kinds } from "@/modules/reviews/presentation";
+import { getI18n } from "@/i18n/server";
 import { ContributionForm as Form } from "./form";
 import type {
   Role,
@@ -15,13 +16,20 @@ import type {
   ContributionKind,
 } from "@/generated/prisma/client";
 
-export function Reason() {
+/**
+ * Причина решения. Значение остаётся русским (его сверяет сервис), подпись — на
+ * языке страницы; компонент показывают и на публичной странице преподавателя.
+ */
+export async function Reason() {
+  const { t } = await getI18n();
   return (
     <label>
-      Причина
+      {t("Причина")}
       <select name="reason">
         {reasons.map((reason) => (
-          <option key={reason}>{reason}</option>
+          <option key={reason} value={reason}>
+            {t(reason)}
+          </option>
         ))}
       </select>
     </label>
@@ -37,6 +45,10 @@ export async function Contributions({
   if (role === "ADMIN") await adminPageUser();
   else if ((await pageUser()).role !== role) forbidden();
   const actor = await requireUser(await headers(), [role]);
+  const { t, locale } = await getI18n();
+  // Короткая дата (дд.мм.гггг), как и раньше, но с форматом языка страницы.
+  const shortDate = (date: Date) =>
+    date.toLocaleDateString(locale === "kk" ? "kk-KZ" : "ru-RU");
   const admin = role === "ADMIN",
     teacher = role === "TEACHER";
   const page = Math.floor(
@@ -142,62 +154,67 @@ export async function Contributions({
     <main id="main" className="min-w-0">
       <h1 className="text-3xl font-bold">
         {teacher
-          ? "Фотография и отзывы"
+          ? t("Фотография и отзывы")
           : admin
-            ? "Модерация фотографий и отзывов"
-            : "Отзывы о преподавателях"}
+            ? t("Модерация фотографий и отзывов")
+            : t("Отзывы о преподавателях")}
       </h1>
       <p className="my-4 text-sm text-muted-foreground">
-        Публикация и изменения проходят проверку. Отрицательная оценка сама по
-        себе допустима.
+        {t(
+          "Публикация и изменения проходят проверку. Отрицательная оценка сама по себе допустима.",
+        )}
       </p>
       {teacher && (
         <>
-          <Form action="upload" label="Отправить фото на проверку" />
+          <Form action="upload" label={t("Отправить фото на проверку")} />
           {avatar && (
-            <Form action="remove" id={avatar.id} label="Удалить фотографию" />
+            <Form
+              action="remove"
+              id={avatar.id}
+              label={t("Удалить фотографию")}
+            />
           )}
         </>
       )}
       {admin && (
         <form className="my-6 flex flex-wrap items-end gap-3">
           <label>
-            Тип
+            {t("Тип")}
             <select
               name="kind"
               defaultValue={kind || ""}
               className="ml-2 border p-2"
             >
-              <option value="">Все</option>
+              <option value="">{t("Все")}</option>
               {Object.entries(kinds).map(([value, text]) => (
                 <option value={value} key={value}>
-                  {text}
+                  {t(text)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Статус
+            {t("Статус")}
             <select
               name="status"
               defaultValue={status || ""}
               className="ml-2 border p-2"
             >
-              <option value="">Все</option>
+              <option value="">{t("Все")}</option>
               {Object.entries(states).map(([value, text]) => (
                 <option value={value} key={value}>
-                  {text}
+                  {t(text)}
                 </option>
               ))}
             </select>
           </label>
           <button className="rounded-full bg-muted px-4 py-2 text-sm font-bold hover:bg-border">
-            Показать
+            {t("Показать")}
           </button>
         </form>
       )}
       {role === "PARENT" && !choices.length && (
-        <p>Оставить отзыв можно после подтверждённого зачисления.</p>
+        <p>{t("Оставить отзыв можно после подтверждённого зачисления.")}</p>
       )}
       {choices.map((enrollment) => {
         const previous = reviewDrafts.find(
@@ -208,13 +225,17 @@ export async function Contributions({
             <h2 className="text-xl font-semibold">{enrollment.name}</h2>
             {enrollment.opens > new Date() ? (
               <p>
-                Отзыв доступен с {enrollment.opens.toLocaleDateString("ru-RU")}
+                {t("Отзыв доступен с {date}", {
+                  date: shortDate(enrollment.opens),
+                })}
               </p>
             ) : (
               <Form
                 key={previous?.id || enrollment.id}
                 action="review"
-                label={previous ? "Отправить редакцию" : "Отправить отзыв"}
+                label={
+                  previous ? t("Отправить редакцию") : t("Отправить отзыв")
+                }
               >
                 <input
                   type="hidden"
@@ -222,7 +243,7 @@ export async function Contributions({
                   value={enrollment.id}
                 />
                 <label>
-                  Оценка
+                  {t("Оценка")}
                   <select name="stars" defaultValue={previous?.stars || 5}>
                     {[5, 4, 3, 2, 1].map((value) => (
                       <option key={value}>{value}</option>
@@ -230,7 +251,7 @@ export async function Contributions({
                   </select>
                 </label>
                 <label>
-                  Публичное имя (по желанию)
+                  {t("Публичное имя (по желанию)")}
                   <input
                     name="author"
                     maxLength={50}
@@ -238,7 +259,7 @@ export async function Contributions({
                   />
                 </label>
                 <label>
-                  Текст отзыва
+                  {t("Текст отзыва")}
                   <textarea
                     name="text"
                     minLength={20}
@@ -249,24 +270,26 @@ export async function Contributions({
                 </label>
                 <label>
                   <input type="checkbox" required name="lessonConfirmed" />
-                  Хотя бы одно занятие состоялось
+                  {t("Хотя бы одно занятие состоялось")}
                 </label>
                 <p className="text-sm text-muted-foreground">
-                  Одному преподавателю соответствует одна оценка. Редактирование
-                  заменит её после проверки.
+                  {t(
+                    "Одному преподавателю соответствует одна оценка. Редактирование заменит её после проверки.",
+                  )}
                 </p>
               </Form>
             )}
             <details className="my-3">
-              <summary>Занятие не состоялось</summary>
+              <summary>{t("Занятие не состоялось")}</summary>
               <Form
                 action="lesson-concern"
                 id={enrollment.id}
-                label="Сообщить администратору"
+                label={t("Сообщить администратору")}
               >
                 <p>
-                  Администратор рассмотрит сообщение о несостоявшемся занятии.
-                  Оценка преподавателю не выставляется.
+                  {t(
+                    "Администратор рассмотрит сообщение о несостоявшемся занятии. Оценка преподавателю не выставляется.",
+                  )}
                 </p>
               </Form>
             </details>
@@ -281,7 +304,7 @@ export async function Contributions({
             className="min-w-0 rounded-2xl bg-card shadow-soft p-5"
           >
             <h2 className="font-semibold">
-              {kinds[row.kind]} · {states[row.status]}
+              {t(kinds[row.kind])} · {t(states[row.status])}
             </h2>
             {admin && (
               <p className="mt-2 text-sm">
@@ -292,17 +315,19 @@ export async function Contributions({
               </p>
             )}
             {row.kind === "REVIEW" && (
-              <p className="mt-2 text-sm">{row.author || "Родитель Synyp"}</p>
+              <p className="mt-2 text-sm">
+                {row.author || t("Родитель Synyp")}
+              </p>
             )}
             <p className="my-2 text-xs text-muted-foreground">
-              {row.createdAt.toLocaleDateString("ru-RU")}
+              {shortDate(row.createdAt)}
             </p>
             {row.kind === "AVATAR" &&
               ["APPROVED", "PENDING"].includes(row.status) && (
                 <Image
                   unoptimized
                   src={"/api/avatars/" + row.id}
-                  alt="Фотография преподавателя"
+                  alt={t("Фотография преподавателя")}
                   width={96}
                   height={96}
                   className="rounded-full"
@@ -311,25 +336,27 @@ export async function Contributions({
             {row.stars && <p>{row.stars} / 5</p>}
             <p className="whitespace-pre-wrap break-words">{row.body}</p>
             {row.reason && (
-              <p className="mt-3 text-sm">Причина решения — {row.reason}</p>
+              <p className="mt-3 text-sm">
+                {t("Причина решения — {reason}", { reason: t(row.reason) })}
+              </p>
             )}
             {admin && row.status === "PENDING" && (
               <>
-                <Form action="approve" id={row.id} label="Одобрить" />
-                <Form action="reject" id={row.id} label="Отклонить">
+                <Form action="approve" id={row.id} label={t("Одобрить")} />
+                <Form action="reject" id={row.id} label={t("Отклонить")}>
                   <Reason />
                 </Form>
               </>
             )}
             {admin && row.status === "APPROVED" && (
-              <Form action="hide" id={row.id} label="Скрыть">
+              <Form action="hide" id={row.id} label={t("Скрыть")}>
                 <Reason />
               </Form>
             )}
             {teacher && row.kind === "REVIEW" && (
-              <Form action="reply" id={row.id} label="Отправить ответ">
+              <Form action="reply" id={row.id} label={t("Отправить ответ")}>
                 <label>
-                  Ответ преподавателя
+                  {t("Ответ преподавателя")}
                   <textarea
                     name="text"
                     required
@@ -348,38 +375,40 @@ export async function Contributions({
           </article>
         ))}
       </div>
-      <nav className="my-6 flex gap-5" aria-label="Страницы отзывов">
-        {page > 1 && <Link href={pager(page - 1)}>Назад</Link>}
-        {rows.length > 30 && <Link href={pager(page + 1)}>Далее</Link>}
+      <nav className="my-6 flex gap-5" aria-label={t("Страницы отзывов")}>
+        {page > 1 && <Link href={pager(page - 1)}>{t("Назад")}</Link>}
+        {rows.length > 30 && <Link href={pager(page + 1)}>{t("Далее")}</Link>}
       </nav>
       {complaints.map((complaint) => (
         <section key={complaint.id} className="my-4 rounded-xl border p-5">
-          <h2 className="font-semibold">Жалоба — {complaint.reason}</h2>
+          <h2 className="font-semibold">
+            {t("Жалоба — {reason}", { reason: t(complaint.reason) })}
+          </h2>
           <p className="break-words">
             {reported.find((row) => row.id === complaint.contributionId)?.body}
           </p>
           <Form
             action="hide"
             id={complaint.contributionId}
-            label="Скрыть публикацию"
+            label={t("Скрыть публикацию")}
           >
             <Reason />
           </Form>
           <Form
             action="resolve"
             id={complaint.id}
-            label="Завершить рассмотрение"
+            label={t("Завершить рассмотрение")}
           />
         </section>
       ))}
       {concerns.map((concern) => (
         <section key={concern.id} className="my-4 rounded-xl border p-5">
-          <h2>Сообщение о несостоявшемся занятии</h2>
-          <p>Зачисление — {concern.enrollmentId}</p>
+          <h2>{t("Сообщение о несостоявшемся занятии")}</h2>
+          <p>{t("Зачисление — {id}", { id: concern.enrollmentId })}</p>
           <Form
             action="resolve-lesson-concern"
             id={concern.id}
-            label="Завершить рассмотрение занятия"
+            label={t("Завершить рассмотрение занятия")}
           />
         </section>
       ))}

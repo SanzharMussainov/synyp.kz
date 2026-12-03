@@ -4,6 +4,7 @@ import { describeError, originError } from "@/modules/auth/error-help";
 import { settings } from "@/modules/auth/settings";
 import { requireUser } from "@/modules/auth/service";
 import { limit } from "@/modules/auth/rate-limit";
+import { requestLocale, translate } from "@/i18n/locale";
 import { applicationCommand } from "./service";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -15,11 +16,14 @@ const json = (body: unknown, status = 200) =>
     },
   });
 export async function handleApplications(request: Request) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string) => translate(locale, text);
   try {
     if (request.method !== "POST")
-      return json({ message: "Метод не поддерживается." }, 405);
+      return json({ message: t("Метод не поддерживается.") }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw originError();
+      throw originError(locale);
     const user = await requireUser(request.headers, ["PARENT", "TEACHER"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -48,19 +52,20 @@ export async function handleApplications(request: Request) {
     }
     return json({
       ...(await applicationCommand(request.headers, input)),
-      message: "Действие выполнено.",
+      message: t("Действие выполнено."),
     });
   } catch (error) {
     if (error instanceof DomainError)
       return json(
-        { message: describeError(error.status, error.message) },
+        { message: describeError(error.status, error.message, locale) },
         error.status,
       );
     if (error instanceof ZodError)
       return json(
         {
-          message:
+          message: t(
             "Проверьте данные и согласие на передачу контактов. Неизвестные поля запрещены.",
+          ),
         },
         400,
       );
@@ -69,6 +74,7 @@ export async function handleApplications(request: Request) {
         message: describeError(
           500,
           "Не удалось выполнить действие. Обновите страницу и повторите позже.",
+          locale,
         ),
       },
       500,

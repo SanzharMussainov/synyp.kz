@@ -47,6 +47,7 @@ export async function register(input: unknown) {
           id: userId,
           email: data.email,
           role: data.role,
+          // i18n-ignore: имя по умолчанию хранится в базе, это не сообщение.
           name: data.displayName || "Родитель",
           accounts: {
             create: { accountId: userId, providerId: "credential", password },

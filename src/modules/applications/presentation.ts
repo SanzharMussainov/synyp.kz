@@ -1,20 +1,22 @@
+import { msg } from "@/i18n/core";
+// Подписи — ключи перевода (docs/I18N.md): выводящий их компонент вызывает t(...).
 export const applicationStatus: Record<string, string> = {
-  PENDING: "Ожидает решения",
-  APPROVED: "Одобрена",
-  REJECTED: "Отклонена",
-  CANCELLED: "Отменена родителем",
+  PENDING: msg("Ожидает решения"),
+  APPROVED: msg("Одобрена"),
+  REJECTED: msg("Отклонена"),
+  CANCELLED: msg("Отменена родителем"),
 };
 export const enrollmentStatus: Record<string, string> = {
-  ACTIVE: "Участие активно",
-  CANCELLATION_REQUESTED: "Запрошена отмена участия",
-  CANCELLED: "Участие отменено",
-  COMPLETED: "Участие завершено",
+  ACTIVE: msg("Участие активно"),
+  CANCELLATION_REQUESTED: msg("Запрошена отмена участия"),
+  CANCELLED: msg("Участие отменено"),
+  COMPLETED: msg("Участие завершено"),
 };
 export const reasonText: Record<string, string> = {
-  SCHEDULE_CHANGED: "Изменилось расписание",
-  NO_LONGER_NEEDED: "Занятия больше не нужны",
-  LEVEL_MISMATCH: "Не подходит уровень",
-  NO_SEATS: "Нет свободных мест",
-  COURSE_COMPLETED: "Программа завершена",
-  OTHER: "Другая причина",
+  SCHEDULE_CHANGED: msg("Изменилось расписание"),
+  NO_LONGER_NEEDED: msg("Занятия больше не нужны"),
+  LEVEL_MISMATCH: msg("Не подходит уровень"),
+  NO_SEATS: msg("Нет свободных мест"),
+  COURSE_COMPLETED: msg("Программа завершена"),
+  OTHER: msg("Другая причина"),
 };
