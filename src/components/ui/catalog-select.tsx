@@ -198,12 +198,13 @@ export function CatalogSelect({
                   })}
               </div>
             ))}
-            {!options.length && (
-              <p role="status" className="p-4 text-sm text-muted-foreground">
-                {t("Ничего не найдено")}
-              </p>
-            )}
           </div>
+          {/* Вне listbox: в нём допустимы только option и group. */}
+          {!options.length && (
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              {t("Ничего не найдено")}
+            </p>
+          )}
         </div>
       )}
     </div>

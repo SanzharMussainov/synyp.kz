@@ -2,6 +2,16 @@
 import Image from "next/image";
 import { useState } from "react";
 import { useI18n } from "@/i18n/client";
+// Инициалы вместо фото. Меню аккаунта повторяет их в доступном имени кнопки, чтобы
+// пользователь голосового управления мог назвать то, что видит (WCAG 2.5.3).
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("");
+}
 export function Avatar({
   id,
   name,
@@ -16,16 +26,12 @@ export function Avatar({
   if (!id || failed === id)
     return (
       <span
+        role="img"
         aria-label={t("Аватар: {name}", { name })}
         style={{ width: size, height: size }}
         className="inline-grid shrink-0 place-items-center rounded-full bg-peach font-bold text-peach-ink"
       >
-        {name
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((part) => part[0])
-          .join("")}
+        {initials(name)}
       </span>
     );
   return (

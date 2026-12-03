@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Avatar } from "@/components/reviews/avatar";
+import { Avatar, initials } from "@/components/reviews/avatar";
 import { useI18n } from "@/i18n/client";
 /** roleName и cabinet (адрес кабинета) SiteHeader передаёт на языке страницы. */
 export function AccountMenu({
@@ -87,7 +87,12 @@ export function AccountMenu({
         ref={trigger}
         id={id}
         type="button"
-        aria-label={t("Меню аккаунта")}
+        // Видимые инициалы входят в имя кнопки (WCAG 2.5.3).
+        aria-label={
+          initials(name)
+            ? `${initials(name)} — ${t("Меню аккаунта")}`
+            : t("Меню аккаунта")
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         className="rounded-full border-2 border-transparent p-0.5 hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"
@@ -118,7 +123,7 @@ export function AccountMenu({
               key={label}
               role="menuitem"
               tabIndex={0}
-              className="block rounded-full px-3 py-2 text-sm font-semibold hover:bg-muted focus:bg-muted focus:outline-none"
+              className="block rounded-full px-3 py-2 text-sm font-semibold hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               href={href!}
               onClick={() => setOpen(false)}
             >
@@ -130,7 +135,7 @@ export function AccountMenu({
             role="menuitem"
             disabled={busy}
             onClick={logout}
-            className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-muted focus:outline-none"
+            className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           >
             {busy ? t("Выходим…") : t("Выйти")}
           </button>
