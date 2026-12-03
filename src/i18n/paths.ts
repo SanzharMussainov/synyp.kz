@@ -44,5 +44,9 @@ export function withLocale(href: string, locale: Locale) {
 /** Тот же адрес на другом языке: /kk/groups?x=1 ↔ /groups?x=1. */
 export function switchLocale(href: string, to: Locale) {
   const [path, rest] = cut(href);
-  return withLocale(splitLocale(path).path, to) + rest;
+  const target = splitLocale(path).path;
+  // /kk//evil.example → //evil.example был бы ссылкой на чужой сайт: только главная.
+  if (target.startsWith("//") || target.startsWith("/\\"))
+    return withLocale("/", to);
+  return withLocale(target, to) + rest;
 }

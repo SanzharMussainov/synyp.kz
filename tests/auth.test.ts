@@ -1,7 +1,7 @@
 import { enrollTestAdmin } from "./mfa-helper";
 import { POLICY_VERSION } from "../src/modules/auth/policy";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createDecipheriv, createHash } from "node:crypto";
+import { createDecipheriv, createHash, createHmac } from "node:crypto";
 import { db } from "./fixture-db";
 import { handleAuth } from "@/modules/auth/http";
 import { requireUser } from "@/modules/auth/service";
@@ -412,6 +412,63 @@ describe("Защита HTTP и почта", () => {
     expect((await db.rateLimitBucket.findFirstOrThrow()).key).not.toContain(
       email,
     );
+  });
+  it("SEC-RL один клиент не исчерпывает лимит входа для всех (адрес от прокси)", async () => {
+    // Аудит безопасности 4 декабря 2026 года: общий бюджет 300 запросов на весь сайт
+    // позволял одному скрипту закрыть вход, регистрацию и восстановление всем.
+    const fill = (scope: string, value: string, count: number) =>
+      db.rateLimitBucket.create({
+        data: {
+          key: createHmac("sha256", process.env.AUTH_SECRET!)
+            .update(`${scope}:${value}`)
+            .digest("hex"),
+          count,
+          expiresAt: new Date(Date.now() + 900_000),
+        },
+      });
+    const from = (ip: string) =>
+      handleAuth(
+        new Request(`${origin}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: origin,
+            "X-Synyp-Client-Ip": ip,
+            "X-Forwarded-For": "198.51.100.77",
+          },
+          body: JSON.stringify({ email, password }),
+        }),
+        "login",
+      );
+    process.env.SYNYP_CLIENT_IP_HEADER = "x-synyp-client-ip";
+    try {
+      await fill("global-auth-client", "203.0.113.1", 300);
+      expect((await from("203.0.113.1")).status).toBe(429);
+      expect((await from("203.0.113.2")).status).toBe(401);
+      // Запросы сверх бюджета адреса не расходуют общий потолок сайта.
+      for (let i = 0; i < 5; i++)
+        expect((await from("203.0.113.1")).status).toBe(429);
+      const ceiling = await db.rateLimitBucket.findUniqueOrThrow({
+        where: {
+          key: createHmac("sha256", process.env.AUTH_SECRET!)
+            .update("global-auth-ceiling:all")
+            .digest("hex"),
+        },
+      });
+      expect(ceiling.count).toBe(1);
+      // Потолок сайта остаётся: распределённый поток всё равно ограничен.
+      await db.rateLimitBucket.update({
+        where: { key: ceiling.key },
+        data: { count: 3000 },
+      });
+      expect((await from("203.0.113.3")).status).toBe(429);
+    } finally {
+      delete process.env.SYNYP_CLIENT_IP_HEADER;
+    }
+    // Без прокси (локальный запуск) — прежний общий бюджет; заголовок клиента не влияет.
+    await db.rateLimitBucket.deleteMany();
+    await fill("global-auth", "all", 300);
+    expect((await from("203.0.113.9")).status).toBe(429);
   });
   it("доставляет письмо только в локальный Mailpit, очищает зашифрованное содержимое", async () => {
     await signup();

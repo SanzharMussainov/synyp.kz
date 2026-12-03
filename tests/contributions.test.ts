@@ -444,6 +444,40 @@ it("HTTP rejects oversized body before parsing and anonymous uploads", async () 
   );
   expect(anonymous.status).toBe(401);
 });
+it("HTTP one slow upload of an account does not take the slots of others", async () => {
+  // Аудит безопасности 4 декабря 2026 года: четыре медленные загрузки одного аккаунта
+  // занимали все четыре места, и остальные получали 429.
+  const post = (headers: Headers, body: BodyInit) =>
+    contributionPost(
+      new Request(origin + "/api/contributions", {
+        method: "POST",
+        headers,
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+  let push!: ReadableStreamDefaultController<Uint8Array>;
+  const slow = post(
+    parent,
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = controller;
+      },
+    }),
+  );
+  push.enqueue(new TextEncoder().encode("x"));
+  let second = 0;
+  for (let i = 0; i < 100 && second !== 429; i++) {
+    second = (await post(parent, "x")).status;
+    if (second !== 429) await new Promise((r) => setTimeout(r, 50));
+  }
+  expect(second).toBe(429);
+  for (let i = 0; i < 3; i++)
+    expect((await post(teacher, "x")).status).not.toBe(429);
+  push.close();
+  expect((await slow).status).toBe(400);
+  expect((await post(parent, "x")).status).not.toBe(429);
+});
 
 it("REV different teacher allows another review; repeated enrollment in same teacher does not add vote", async () => {
   const first = await submitReview();

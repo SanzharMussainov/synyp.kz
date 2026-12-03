@@ -49,7 +49,7 @@ export async function handleGuestApplication(request: Request) {
     } catch {
       throw new DomainError(400, "Некорректный запрос.");
     }
-    await guestApply(input);
+    await guestApply(input, request.headers);
     // The application id is not returned: a guest has no page to open it.
     return json({
       message: t(

@@ -19,5 +19,9 @@ www.{$SYNYP_DOMAIN} {
  }
  header X-Robots-Tag "noindex, nofollow"
  header Strict-Transport-Security "max-age=31536000"
- reverse_proxy app:3000
+ # Client address for the per-client rate limits (src/modules/auth/client-ip.ts).
+ # header_up replaces any value the client sent, so it cannot be forged.
+ reverse_proxy app:3000 {
+  header_up X-Synyp-Client-Ip {client_ip}
+ }
 }

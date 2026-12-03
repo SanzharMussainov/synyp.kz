@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { auth } from "./engine";
 import { DomainError } from "./errors";
 import { describeError, originError } from "./error-help";
-import { limit } from "./rate-limit";
+import { clientLimit, limit } from "./rate-limit";
 import { settings } from "./settings";
 import { emailRequestSchema, loginSchema, registerSchema } from "./validation";
 import {
@@ -40,8 +40,13 @@ export async function handleAuth(request: Request, action: string) {
       throw new DomainError(415, "Требуется JSON.");
     if (Number(request.headers.get("content-length") || 0) > 8192)
       throw new DomainError(413, "Запрос слишком большой.");
-    // Не доверяем клиентскому X-Forwarded-For: без доверенного прокси используем общий бюджет.
-    await limit("global-auth", "all", 300);
+    // Не доверяем клиентскому X-Forwarded-For: адрес клиента берём только из заголовка
+    // нашего прокси (client-ip.ts); без него — общий бюджет на весь сайт.
+    await clientLimit(request.headers, "global-auth", {
+      perClient: 300,
+      ceiling: 3000,
+      shared: 300,
+    });
     const reader = request.body?.getReader();
     let raw = "";
     if (reader) {
@@ -128,7 +133,11 @@ export async function handleAuth(request: Request, action: string) {
       });
     }
     if (action === "verify-email" || action === "reset-password") {
-      await limit("token-check", "all", 60);
+      await clientLimit(request.headers, "token-check", {
+        perClient: 60,
+        ceiling: 600,
+        shared: 60,
+      });
       await consumeToken(
         body,
         action === "verify-email" ? "VERIFY_EMAIL" : "RESET_PASSWORD",
