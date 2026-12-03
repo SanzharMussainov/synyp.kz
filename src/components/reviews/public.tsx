@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
-import { headers } from "next/headers";
 import Link from "next/link";
-import { currentUser } from "@/modules/auth/service";
+import { requestUser } from "@/modules/auth/page-user";
 import { getI18n } from "@/i18n/server";
 import { ContributionForm } from "./form";
 import { Reason } from "./dashboard";
@@ -41,7 +40,7 @@ export async function PublicReviews({
     },
     select: { id: true, body: true, parentId: true },
   });
-  const actor = await currentUser(await headers());
+  const actor = await requestUser();
   const { t, lp, locale } = await getI18n();
   const flag = (id: string) =>
     actor &&

@@ -1,9 +1,8 @@
 import { PublicReviews } from "@/components/reviews/public";
 import { TeacherBadge } from "@/components/reviews/badge";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { currentUser } from "@/modules/auth/service";
+import { requestUser } from "@/modules/auth/page-user";
 import { cache } from "react";
 import {
   Marketplace,
@@ -123,7 +122,7 @@ function courseData(g: PublicGroup, { t, lp }: I18n) {
 export default async function Group({ params }: Props) {
   const [g, user, i18n] = await Promise.all([
     load((await params).slug),
-    currentUser(await headers()),
+    requestUser(),
     getI18n(),
   ]);
   if (!g) notFound();

@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Marketplace } from "@/components/catalog/marketplace";
 import { GuestApplicationForm } from "@/components/applications/forms";
-import { currentUser } from "@/modules/auth/service";
+import { requestUser } from "@/modules/auth/page-user";
 import { publicApplicationForm } from "@/modules/applications/service";
 import { DomainError } from "@/modules/auth/errors";
 import { publicMetadata } from "@/modules/catalog/seo";
@@ -30,7 +29,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function GuestApply({ params }: Props) {
   const { slug } = await params;
   const { t, lp, locale } = await getI18n();
-  const user = await currentUser(await headers());
+  const user = await requestUser();
   if (user?.role === "PARENT") redirect(lp(`/parent/apply/${slug}`));
   if (user) redirect(lp(`/groups/${slug}`));
   const data = await publicApplicationForm(slug).catch((error) => {
