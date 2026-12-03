@@ -201,9 +201,14 @@ describe("Публичный каталог — PostgreSQL", () => {
     expect(urls.some((u) => u.endsWith("/groups/demo-lesson-1"))).toBe(true);
     expect(
       urls.some((u) =>
-        /demo-lesson-12|subjects\/demo-math|account|admin|login/.test(u),
+        /demo-lesson-12|subjects\/demo-math$|account|admin|login/.test(u),
       ),
     ).toBe(false);
+    // Подборка «предмет онлайн» строится из фактов, как «предмет в городе», и описания
+    // предмета не требует: три онлайн-группы — в sitemap.
+    expect(urls.some((u) => u.endsWith("/subjects/demo-math/online"))).toBe(
+      true,
+    );
     await db.group.updateMany({ data: { status: "ARCHIVED" } });
     expect(await landing("city", "demo-almaty")).toBeNull();
     expect(await publicGroup("demo-lesson-1")).toBeNull();

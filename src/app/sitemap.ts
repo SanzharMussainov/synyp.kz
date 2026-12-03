@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
 import {
   demoAllowed,
-  indexableCombos,
   indexableGroups,
-  seoTaxonomies,
+  indexableTaxonomies,
+  seoPagePath,
+  seoPages,
 } from "@/modules/catalog/service";
 import { siteOrigin } from "@/modules/catalog/seo";
 import { withLocale } from "@/i18n/paths";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (demoAllowed()) return [];
   const groups = await indexableGroups();
-  const taxonomy = await seoTaxonomies(true);
-  const combos = await indexableCombos();
+  // Подборки — от MIN_INDEX_GROUPS настоящих групп (решение владельца от 3 декабря).
+  const taxonomy = await indexableTaxonomies();
+  const pages = await seoPages(true);
   const paths = [
     "/",
     "/for-teachers",
@@ -25,8 +27,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...taxonomy.map(
       (s) => `/${s.kind === "subject" ? "subjects" : "cities"}/${s.slug}`,
     ),
-    // «Предмет в городе»: очные группы направления в городе.
-    ...combos.map((c) => `/subjects/${c.subject}/${c.city}`),
+    // «Предмет в городе», «предмет онлайн», подготовка к экзамену — общая, в городе и
+    // онлайн.
+    ...pages.map(seoPagePath),
   ];
   const changed = new Map(
     groups.map((g) => [`/groups/${g.slug}`, new Date(g.updatedAt)]),

@@ -15,6 +15,7 @@ import { account } from "@/i18n/kk/account";
 import { accountClient } from "@/i18n/kk/account.client";
 import { content } from "@/i18n/kk/content";
 import { api } from "@/i18n/kk/api";
+import { seoKk } from "@/i18n/kk/seo";
 import { splitLocale, switchLocale, withLocale } from "@/i18n/paths";
 import { safeReturnPath } from "@/lib/return-path";
 
@@ -43,6 +44,10 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/app/subjects/[slug]/page.tsx",
       "src/app/cities/[slug]/page.tsx",
       "src/app/subjects/[slug]/[city]/page.tsx",
+      "src/app/subjects/[slug]/online/page.tsx",
+      "src/app/exams/[slug]/page.tsx",
+      "src/app/exams/[slug]/[city]/page.tsx",
+      "src/app/exams/[slug]/online/page.tsx",
       "src/app/not-found.tsx",
       "src/app/forbidden.tsx",
       "src/app/error.tsx",
@@ -369,6 +374,7 @@ describe("i18n: словарь", () => {
       accountClient,
       content,
       api,
+      seoKk,
     };
     const seen = new Map<string, { part: string; value: string }>();
     const conflicts: string[] = [];

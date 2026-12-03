@@ -4,6 +4,8 @@ import { subjectStyle } from "@/components/ui/tone";
 import { BookOpen, MapPin, Clock3, Users, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/brand/logo-mark";
+import { JsonLd } from "@/components/seo/json-ld";
+import { siteOrigin } from "@/modules/catalog/seo";
 import { appConfig } from "@/lib/config";
 import { getI18n } from "@/i18n/server";
 import type { I18n } from "@/i18n/core";
@@ -326,36 +328,56 @@ export async function Pagination({
 }
 /**
  * Подписи — уже переведённые. Адреса — без языка или уже с ним: lp() добавляет /kk
- * один раз.
+ * один раз. here — адрес текущей страницы: тогда крошки идут и в разметку
+ * BreadcrumbList для поиска.
  */
 export async function Breadcrumbs({
   items,
+  here,
 }: {
   items: { label: string; href?: string }[];
+  here?: string;
 }) {
   const { t, lp } = await getI18n();
+  const trail = [{ label: t("Главная"), href: "/" }, ...items];
   return (
-    <nav
-      aria-label={t("Хлебные крошки")}
-      className="py-5 text-sm font-semibold text-muted-foreground [&_a:hover]:text-primary"
-    >
-      <ol className="flex flex-wrap gap-2">
-        <li>
-          <Link href={lp("/")}>{t("Главная")}</Link>
-        </li>
-        {items.map((item, i) => (
-          <li key={i}>
-            <span aria-hidden className="mr-2">
-              /
-            </span>
-            {item.href ? (
-              <Link href={lp(item.href)}>{item.label}</Link>
-            ) : (
-              <span aria-current="page">{item.label}</span>
-            )}
+    <>
+      {here && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: trail.map((item, i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              name: item.label,
+              item: new URL(lp(item.href ?? here), siteOrigin()).href,
+            })),
+          }}
+        />
+      )}
+      <nav
+        aria-label={t("Хлебные крошки")}
+        className="py-5 text-sm font-semibold text-muted-foreground [&_a:hover]:text-primary"
+      >
+        <ol className="flex flex-wrap gap-2">
+          <li>
+            <Link href={lp("/")}>{t("Главная")}</Link>
           </li>
-        ))}
-      </ol>
-    </nav>
+          {items.map((item, i) => (
+            <li key={i}>
+              <span aria-hidden className="mr-2">
+                /
+              </span>
+              {item.href ? (
+                <Link href={lp(item.href)}>{item.label}</Link>
+              ) : (
+                <span aria-current="page">{item.label}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </>
   );
 }

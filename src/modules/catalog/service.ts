@@ -50,6 +50,8 @@ export type PublicGroup = {
 export type Scope = {
   subject?: string;
   city?: string;
+  exam?: string;
+  format?: "ONLINE" | "OFFLINE";
   teacher?: string;
   slug?: string;
   realOnly?: boolean;
@@ -111,9 +113,9 @@ function conditions(f: CatalogFilters, scope: Scope) {
   eq(Prisma.sql`"slug"`, scope.slug);
   eq(Prisma.sql`"categorySlug"`, f.category);
   eq(Prisma.sql`"levelSlug"`, f.level);
-  eq(Prisma.sql`"examSlug"`, f.exam);
+  eq(Prisma.sql`"examSlug"`, scope.exam || f.exam);
   eq(Prisma.sql`"teachingLanguage"`, f.language);
-  eq(Prisma.sql`"format"::text`, f.format);
+  eq(Prisma.sql`"format"::text`, scope.format || f.format);
   if (f.q) {
     const pattern = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
     parts.push(
@@ -310,6 +312,27 @@ export async function popularCategories() {
   );
   return rows.map((r) => ({ ...r, name: publicText(r.name) }));
 }
+/**
+ * Подборки — страницы предмета, города, «предмет в городе», «предмет онлайн» и
+ * подготовки к экзамену — идут в поиск и sitemap только от стольких опубликованных групп
+ * (решение владельца от 3 декабря 2026 года). Подборка из одной-двух групп повторяет их
+ * страницы, а её текст собран по шаблону: поисковики могут счесть такие страницы тонкими
+ * или дорвеями. Ниже порога страница открывается как обычно, но с noindex и без адреса в
+ * sitemap.
+ */
+export const MIN_INDEX_GROUPS = 3;
+/**
+ * Лёгкая выборка из public_groups для запросов, которые обращаются к группам несколько
+ * раз. Если CTE public_groups упомянут в запросе больше одного раза, PostgreSQL его
+ * материализует целиком, вместе с подзапросами мест, рейтинга и фотографии для каждой
+ * группы (при 3000 группах — секунды). Здесь public_groups упомянут один раз, поэтому
+ * встраивается и считает только перечисленные столбцы; повторные обращения идут к slugs.
+ */
+const slugsOnly = Prisma.sql`slugs AS (SELECT "subjectSlug", "subjectName", "examSlug", "examName", "citySlug", "cityName", "format" FROM public_groups)`;
+/** SQL подборок предметов и городов; экспортирован для проверки плана запроса. */
+export function taxonomiesSql(realOnly = false) {
+  return Prisma.sql`${publicCte(realOnly)}, ${slugsOnly} SELECT 'subject' AS kind, s.slug, s.name, s.description, (SELECT count(*)::int FROM slugs WHERE "subjectSlug"=s.slug) AS total FROM "Subject" s WHERE EXISTS (SELECT 1 FROM slugs WHERE "subjectSlug"=s.slug) UNION ALL SELECT 'city' AS kind, c.slug, c.name, c.description, (SELECT count(*)::int FROM slugs WHERE "citySlug"=c.slug) AS total FROM "City" c WHERE EXISTS (SELECT 1 FROM slugs WHERE "citySlug"=c.slug)`;
+}
 export async function seoTaxonomies(realOnly = false) {
   const rows = await db.$queryRaw<
     {
@@ -317,10 +340,9 @@ export async function seoTaxonomies(realOnly = false) {
       slug: string;
       name: string;
       description: string;
+      total: number;
     }[]
-  >(
-    Prisma.sql`${publicCte(realOnly)} SELECT 'subject' AS kind, s.slug, s.name, s.description FROM "Subject" s WHERE EXISTS (SELECT 1 FROM public_groups WHERE "subjectSlug"=s.slug) UNION ALL SELECT 'city' AS kind, c.slug, c.name, c.description FROM "City" c WHERE EXISTS (SELECT 1 FROM public_groups WHERE "citySlug"=c.slug)`,
-  );
+  >(taxonomiesSql(realOnly));
   const clean = rows.map((r) => ({
     ...r,
     name: publicText(r.name),
@@ -341,6 +363,12 @@ export async function seoTaxonomies(realOnly = false) {
     )
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
+/** Страницы предметов и городов для sitemap: от MIN_INDEX_GROUPS настоящих групп. */
+export async function indexableTaxonomies() {
+  return (await seoTaxonomies(true)).filter(
+    (item) => item.total >= MIN_INDEX_GROUPS,
+  );
+}
 export async function indexableGroups() {
   const rows = await db.$queryRaw<PublicGroup[]>(
     Prisma.sql`${publicCte(true)} SELECT "slug", "teacherSlug", "subjectSlug", "citySlug", "updatedAt" FROM public_groups ORDER BY "id" LIMIT 45000`,
@@ -357,25 +385,45 @@ export type LandingFacts = {
   languages: string[];
   levels: string[];
   nextStart: Date | null;
-  /** Subject page: its cities; city page: its subjects (offline groups). */
+  /**
+   * Subject or exam page: its cities (offline groups); city page: its subjects.
+   * Pages narrowed to a city or to online groups have none.
+   */
   related: { slug: string; name: string; total: number }[];
   /**
    * Online groups open to a visitor of this page: on a city page all online groups of
-   * the site, on a subject-in-city page those of the subject (a city page lists only the
-   * city's own offline groups).
+   * the site, on a subject-in-city or exam-in-city page those of the subject or exam (a
+   * city page lists only the city's own offline groups).
    */
   onlineElsewhere: number;
 };
-/**
- * Facts for the texts of the subject, city and subject-in-city pages: everything comes
- * from the published groups of that scope, so the text is always true and different
- * from page to page.
- */
-export async function landingFacts(scope: {
+/** Scope of a listing page: a subject or an exam, narrowed to a city or to online. */
+export type LandingScope = {
   subject?: string;
   city?: string;
-}): Promise<LandingFacts> {
-  const where = conditions(parseFilters(), scope);
+  exam?: string;
+  online?: boolean;
+};
+function landingScope(scope: LandingScope): Scope {
+  return {
+    subject: scope.subject,
+    city: scope.city,
+    exam: scope.exam,
+    ...(scope.online ? { format: "ONLINE" as const } : {}),
+  };
+}
+/**
+ * Facts for the texts of the listing pages: everything comes from the published groups
+ * of that scope, so the text is always true and different from page to page.
+ */
+export async function landingFacts(scope: LandingScope): Promise<LandingFacts> {
+  const where = conditions(parseFilters(), landingScope(scope));
+  // Направление или экзамен страницы: для списка городов и онлайн-групп.
+  const topic = scope.subject
+    ? Prisma.sql`"subjectSlug" = ${scope.subject}`
+    : scope.exam
+      ? Prisma.sql`"examSlug" = ${scope.exam}`
+      : null;
   const [rows, related] = await db.$transaction(
     [
       db.$queryRaw<
@@ -401,11 +449,11 @@ export async function landingFacts(scope: {
           min("startDate") FILTER (WHERE "startDate" >= current_date) AS "nextStart"
         FROM public_groups WHERE ${where}`,
       ),
-      scope.subject && !scope.city
+      topic && !scope.city && !scope.online
         ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
-            Prisma.sql`${publicCte()} SELECT "citySlug" AS slug, "cityName" AS name, count(*)::int AS total FROM public_groups WHERE "subjectSlug" = ${scope.subject} AND "citySlug" IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
+            Prisma.sql`${publicCte()} SELECT "citySlug" AS slug, "cityName" AS name, count(*)::int AS total FROM public_groups WHERE ${topic} AND "citySlug" IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
           )
-        : scope.city && !scope.subject
+        : scope.city && !topic
           ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
               Prisma.sql`${publicCte()} SELECT "subjectSlug" AS slug, "subjectName" AS name, count(*)::int AS total FROM public_groups WHERE "citySlug" = ${scope.city} GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
             )
@@ -419,7 +467,7 @@ export async function landingFacts(scope: {
   const onlineElsewhere = scope.city
     ? (
         await db.$queryRaw<{ total: number }[]>(
-          Prisma.sql`${publicCte()} SELECT count(*)::int AS total FROM public_groups WHERE "format" = 'ONLINE' AND ${scope.subject ? Prisma.sql`"subjectSlug" = ${scope.subject}` : Prisma.sql`TRUE`}`,
+          Prisma.sql`${publicCte()} SELECT count(*)::int AS total FROM public_groups WHERE "format" = 'ONLINE' AND ${topic ?? Prisma.sql`TRUE`}`,
         )
       )[0]!.total
     : r.online;
@@ -450,9 +498,96 @@ export async function comboLanding(subject: string, city: string, page = 1) {
     ...result,
   };
 }
-/** Subject-in-city pairs with real groups, for the sitemap. */
-export async function indexableCombos() {
-  return db.$queryRaw<{ subject: string; city: string }[]>(
-    Prisma.sql`${publicCte(true)} SELECT DISTINCT "subjectSlug" AS subject, "citySlug" AS city FROM public_groups WHERE "citySlug" IS NOT NULL ORDER BY 1, 2 LIMIT 5000`,
+/**
+ * Pages without an editor's description: a subject online, an exam, an exam in a city or
+ * online. Names come from the groups themselves; null when the page has no groups.
+ */
+export async function facetLanding(scope: LandingScope, page = 1) {
+  const result = await catalog(
+    { ...parseFilters(), page },
+    landingScope(scope),
   );
+  const first = result.groups[0];
+  if (!result.total || !first) return null;
+  return {
+    subject: scope.subject
+      ? { slug: scope.subject, name: first.subjectName }
+      : null,
+    exam: scope.exam ? { slug: scope.exam, name: first.examName ?? "" } : null,
+    city: scope.city ? { slug: scope.city, name: first.cityName ?? "" } : null,
+    online: !!scope.online,
+    ...result,
+  };
+}
+/**
+ * «online» в адресе /subjects/<slug>/online и /exams/<slug>/online — формат, а не город:
+ * город с таким адресом недоступен по адресу «предмет в городе».
+ */
+export const ONLINE_SEGMENT = "online";
+export type SeoPage = {
+  kind:
+    "subject-city" | "subject-online" | "exam" | "exam-online" | "exam-city";
+  /** Предмет или экзамен. */
+  slug: string;
+  name: string;
+  /** Город для «… в городе». */
+  city: string | null;
+  cityName: string | null;
+  total: number;
+};
+/** Адрес подборки без языка. */
+export function seoPagePath(p: Pick<SeoPage, "kind" | "slug" | "city">) {
+  switch (p.kind) {
+    case "subject-city":
+      return `/subjects/${p.slug}/${p.city}`;
+    case "subject-online":
+      return `/subjects/${p.slug}/${ONLINE_SEGMENT}`;
+    case "exam":
+      return `/exams/${p.slug}`;
+    case "exam-online":
+      return `/exams/${p.slug}/${ONLINE_SEGMENT}`;
+    case "exam-city":
+      return `/exams/${p.slug}/${p.city}`;
+  }
+}
+/**
+ * Подборки без описания редактора — «предмет в городе», «предмет онлайн», экзамен,
+ * «экзамен онлайн» и «экзамен в городе» — от MIN_INDEX_GROUPS групп: для sitemap
+ * (realOnly) и для ссылок с главной и из каталога. Чаще встречающиеся — первыми.
+ */
+/** SQL подборок без описания; экспортирован для проверки плана запроса. */
+export function seoPagesSql(realOnly = false) {
+  return Prisma.sql`${publicCte(realOnly)}, ${slugsOnly}, pages AS (
+      SELECT 'subject-city' AS kind, "subjectSlug" AS slug, min("subjectName") AS name, "citySlug" AS city, min("cityName") AS "cityName", count(*)::int AS total
+        FROM slugs WHERE "citySlug" IS NOT NULL AND "citySlug" <> ${ONLINE_SEGMENT} GROUP BY "subjectSlug", "citySlug"
+      UNION ALL SELECT 'subject-online', "subjectSlug", min("subjectName"), NULL, NULL, count(*)::int
+        FROM slugs WHERE "format" = 'ONLINE' GROUP BY "subjectSlug"
+      UNION ALL SELECT 'exam', "examSlug", min("examName"), NULL, NULL, count(*)::int
+        FROM slugs WHERE "examSlug" IS NOT NULL GROUP BY "examSlug"
+      UNION ALL SELECT 'exam-online', "examSlug", min("examName"), NULL, NULL, count(*)::int
+        FROM slugs WHERE "examSlug" IS NOT NULL AND "format" = 'ONLINE' GROUP BY "examSlug"
+      UNION ALL SELECT 'exam-city', "examSlug", min("examName"), "citySlug", min("cityName"), count(*)::int
+        FROM slugs WHERE "examSlug" IS NOT NULL AND "citySlug" IS NOT NULL AND "citySlug" <> ${ONLINE_SEGMENT} GROUP BY "examSlug", "citySlug"
+    )
+    SELECT kind, slug, name, city, "cityName", total FROM pages
+    WHERE total >= ${MIN_INDEX_GROUPS}::int AND slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+    ORDER BY total DESC, kind, slug, city NULLS FIRST LIMIT 5000`;
+}
+export async function seoPages(realOnly = false): Promise<SeoPage[]> {
+  const rows = await db.$queryRaw<SeoPage[]>(seoPagesSql(realOnly));
+  return rows.map((r) => ({
+    ...r,
+    name: publicText(r.name),
+    cityName: r.cityName && publicText(r.cityName),
+  }));
+}
+/** Пары «предмет в городе» для sitemap: от MIN_INDEX_GROUPS настоящих групп. */
+export async function indexableCombos() {
+  return (await seoPages(true))
+    .filter((p) => p.kind === "subject-city")
+    .map((p) => ({ subject: p.slug, city: p.city! }))
+    .sort(
+      (a, b) =>
+        a.subject.localeCompare(b.subject) || a.city.localeCompare(b.city),
+    );
 }
