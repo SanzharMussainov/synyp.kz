@@ -259,12 +259,22 @@ export default async function Group({ params }: Props) {
           )}
           {canApply && !user && (
             <div className="mt-5 grid gap-3">
-              <Button asChild size="lg" className="w-full">
+              {/* Длинные подписи переносятся: на экране 375 px в карточке около 295 px. */}
+              <Button
+                asChild
+                size="lg"
+                className="h-auto min-h-13 w-full whitespace-normal text-center"
+              >
                 <Link href={`/groups/${g.slug}/apply`}>
                   Оставить заявку без регистрации
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="w-full">
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="h-auto min-h-13 w-full whitespace-normal text-center"
+              >
                 <Link
                   href={`/login?next=${encodeURIComponent(`/parent/apply/${g.slug}`)}`}
                 >
