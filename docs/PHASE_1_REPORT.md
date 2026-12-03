@@ -14,31 +14,31 @@
 
 ## Выполненные команды и результаты
 
-| Команда                                                                               | Фактический результат                                                                                                  |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `node --version` / `npm --version`                                                    | v22.20.0 / 10.9.3                                                                                                      |
-| `npm view next version --fetch-retries=0 --fetch-timeout=15000`                       | В sandbox сначала EACCES; повтор с разрешённым сетевым доступом: 16.4.3                                                |
-| `npm view react version --fetch-retries=0 --fetch-timeout=15000`                      | 19.3.1                                                                                                                 |
-| `npm install --fetch-retries=0 --fetch-timeout=30000`                                 | Код 0, 368 пакетов, lockfile создан; 17 moderate audit предупреждений                                                  |
-| `npm run format`                                                                      | Код 0; исходники и документация отформатированы                                                                        |
-| `npm run typecheck`                                                                   | Код 0; типы маршрутов сгенерированы, TypeScript без ошибок                                                             |
-| `npm run lint`                                                                        | Первый запуск: 1 ошибка Link и 1 предупреждение PostCSS; исправлены, повторный запуск код 0                            |
-| `npm run format:check`                                                                | Код 0, форматирование соответствует Prettier                                                                           |
-| `npm run build`                                                                       | Код 0; финальная сборка компилируется, типы проходят, страницы `/` и `/_not-found` генерируются                        |
-| `Copy-Item -LiteralPath .env.example -Destination .env.local`                         | Создан игнорируемый локальный конфиг без секретов                                                                      |
-| `npm run dev`                                                                         | Сервер готов на 127.0.0.1:3000; остановлен Ctrl+C после проверки                                                       |
-| `npm run test:smoke`                                                                  | Код 0 на dev: HTTP 200, русский SSR, якорь, noindex, отсутствие x-powered-by, русская HTTP 404                         |
-| `npm start -- --port 3001`                                                            | Собранное приложение запускается локально                                                                              |
-| `$env:SMOKE_BASE_URL='http://127.0.0.1:3001'; npm run test:smoke`                     | Код 0 на собранном приложении, те же проверки                                                                          |
-| `npm audit --json`                                                                    | Код 1: 17 moderate в цепочке dev-инструментов, корневая advisory minimatch GHSA-g3hv-75wg-m249                         |
-| `npm audit --omit=dev`                                                                | Код 0: 0 известных уязвимостей в runtime-зависимостях по результату этой проверки                                      |
-| `npm view eslint-config-next@16.4.3 peerDependencies --json`                          | ESLint >=9; совместимость уточнена отдельно                                                                            |
-| `npm view eslint version` / `npm view eslint-plugin-react peerDependencies --json`    | ESLint 10.14.0 доступен, но React plugin заявляет поддержку до 9; принудительное несовместимое обновление не применено |
-| `npm ls --depth=0`                                                                    | Код 0; перечень версий, два дополнительных optional wasm-пакета помечены extraneous                                    |
-| `docker compose version`                                                              | v5.6.0                                                                                                                 |
-| `docker info --format '{{.ServerVersion}}'`                                           | Сначала daemon недоступен; после запуска Docker Desktop — 29.8.2                                                       |
-| `docker desktop start`                                                                | Код 0, Docker Desktop запущен                                                                                          |
-| `$env:POSTGRES_PASSWORD='[удалено]'; docker compose config --quiet` | Первоначально ошибка имени проекта из-за кириллического имени папки; после `name: toptap-dev` конфигурация валидна     |
+| Команда                                                                            | Фактический результат                                                                                                  |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `node --version` / `npm --version`                                                 | v22.20.0 / 10.9.3                                                                                                      |
+| `npm view next version --fetch-retries=0 --fetch-timeout=15000`                    | В sandbox сначала EACCES; повтор с разрешённым сетевым доступом: 16.4.3                                                |
+| `npm view react version --fetch-retries=0 --fetch-timeout=15000`                   | 19.3.1                                                                                                                 |
+| `npm install --fetch-retries=0 --fetch-timeout=30000`                              | Код 0, 368 пакетов, lockfile создан; 17 moderate audit предупреждений                                                  |
+| `npm run format`                                                                   | Код 0; исходники и документация отформатированы                                                                        |
+| `npm run typecheck`                                                                | Код 0; типы маршрутов сгенерированы, TypeScript без ошибок                                                             |
+| `npm run lint`                                                                     | Первый запуск: 1 ошибка Link и 1 предупреждение PostCSS; исправлены, повторный запуск код 0                            |
+| `npm run format:check`                                                             | Код 0, форматирование соответствует Prettier                                                                           |
+| `npm run build`                                                                    | Код 0; финальная сборка компилируется, типы проходят, страницы `/` и `/_not-found` генерируются                        |
+| `Copy-Item -LiteralPath .env.example -Destination .env.local`                      | Создан игнорируемый локальный конфиг без секретов                                                                      |
+| `npm run dev`                                                                      | Сервер готов на 127.0.0.1:3000; остановлен Ctrl+C после проверки                                                       |
+| `npm run test:smoke`                                                               | Код 0 на dev: HTTP 200, русский SSR, якорь, noindex, отсутствие x-powered-by, русская HTTP 404                         |
+| `npm start -- --port 3001`                                                         | Собранное приложение запускается локально                                                                              |
+| `$env:SMOKE_BASE_URL='http://127.0.0.1:3001'; npm run test:smoke`                  | Код 0 на собранном приложении, те же проверки                                                                          |
+| `npm audit --json`                                                                 | Код 1: 17 moderate в цепочке dev-инструментов, корневая advisory minimatch GHSA-g3hv-75wg-m249                         |
+| `npm audit --omit=dev`                                                             | Код 0: 0 известных уязвимостей в runtime-зависимостях по результату этой проверки                                      |
+| `npm view eslint-config-next@16.4.3 peerDependencies --json`                       | ESLint >=9; совместимость уточнена отдельно                                                                            |
+| `npm view eslint version` / `npm view eslint-plugin-react peerDependencies --json` | ESLint 10.14.0 доступен, но React plugin заявляет поддержку до 9; принудительное несовместимое обновление не применено |
+| `npm ls --depth=0`                                                                 | Код 0; перечень версий, два дополнительных optional wasm-пакета помечены extraneous                                    |
+| `docker compose version`                                                           | v5.6.0                                                                                                                 |
+| `docker info --format '{{.ServerVersion}}'`                                        | Сначала daemon недоступен; после запуска Docker Desktop — 29.8.2                                                       |
+| `docker desktop start`                                                             | Код 0, Docker Desktop запущен                                                                                          |
+| `$env:POSTGRES_PASSWORD='[удалено]'; docker compose config --quiet`                | Первоначально ошибка имени проекта из-за кириллического имени папки; после `name: toptap-dev` конфигурация валидна     |
 
 Дополнительные завершённые проверки:
 

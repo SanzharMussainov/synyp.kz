@@ -21,24 +21,24 @@
 
 Проверенная ревизия кода: e5acae71f863c118aff36d47c69383cc200876ae. Исправление снимка — 87ae3bd7fcf9f36e625e6261916a9badf1574c7e. Последующий коммит содержит только документацию.
 
-| Проверка | Результат |
-| --- | --- |
-| npm run test:all | Статические проверки, build и Vitest PASS; первый E2E прогон 39 PASS / 3 FAIL |
-| npm test (тот же скрипт, что npm run test) | 223 PASS, 0 FAIL, 10 диагностических тестов SKIP; 16 файлов |
-| Два теста Mailpit | PASS в полном Vitest; письма отправлены в локальный Mailpit |
-| BOUNDARY-01…07 | PASS: grants, чужой ADMIN/отсутствие MFA, повтор кода, снимки, аудит, история, конкуренция и ранние занятия |
-| Повтор typecheck, lint после исправления снимка | PASS |
-| Дополнительный запуск двух новых тестов отображения/состава списка | 2/2 PASS |
-| Повтор npm run test:e2e после исправления лимита | 42 PASS, 0 FAIL |
-| FIN01 / FIN02 | PASS, 16 секунд / около минуты в повторном прогоне |
-| T04, REV01, AVA01, A01/A02 и мобильные разрешения | PASS |
-| npm run test:schema-compat | PASS, настоящий Prisma |
-| Prisma 17→18 на одноразовой копии | PASS, применяется одна новая миграция |
-| Prisma с нуля до 18 на одноразовой базе | PASS |
-| Метаданные synyp_runtime и synyp_finance_admin | NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS, NOINHERIT, 0 членств |
-| Preview после регрессии | PASS: 18 миграций, synyp_runtime, /api/health ready=true; /, /groups, /login — HTTP 200 |
-| Регистрация/почта/вход отдельно на preview | PASS, /parent HTTP 200 |
-| Ручной интерактивный ввод в CLI finance | NOT RUN; общий модуль listPendingReviews/confirmReviews реально вызван E2E под доверенной ролью |
+| Проверка                                                           | Результат                                                                                                   |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| npm run test:all                                                   | Статические проверки, build и Vitest PASS; первый E2E прогон 39 PASS / 3 FAIL                               |
+| npm test (тот же скрипт, что npm run test)                         | 223 PASS, 0 FAIL, 10 диагностических тестов SKIP; 16 файлов                                                 |
+| Два теста Mailpit                                                  | PASS в полном Vitest; письма отправлены в локальный Mailpit                                                 |
+| BOUNDARY-01…07                                                     | PASS: grants, чужой ADMIN/отсутствие MFA, повтор кода, снимки, аудит, история, конкуренция и ранние занятия |
+| Повтор typecheck, lint после исправления снимка                    | PASS                                                                                                        |
+| Дополнительный запуск двух новых тестов отображения/состава списка | 2/2 PASS                                                                                                    |
+| Повтор npm run test:e2e после исправления лимита                   | 42 PASS, 0 FAIL                                                                                             |
+| FIN01 / FIN02                                                      | PASS, 16 секунд / около минуты в повторном прогоне                                                          |
+| T04, REV01, AVA01, A01/A02 и мобильные разрешения                  | PASS                                                                                                        |
+| npm run test:schema-compat                                         | PASS, настоящий Prisma                                                                                      |
+| Prisma 17→18 на одноразовой копии                                  | PASS, применяется одна новая миграция                                                                       |
+| Prisma с нуля до 18 на одноразовой базе                            | PASS                                                                                                        |
+| Метаданные synyp_runtime и synyp_finance_admin                     | NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS, NOINHERIT, 0 членств                                    |
+| Preview после регрессии                                            | PASS: 18 миграций, synyp_runtime, /api/health ready=true; /, /groups, /login — HTTP 200                     |
+| Регистрация/почта/вход отдельно на preview                         | PASS, /parent HTTP 200                                                                                      |
+| Ручной интерактивный ввод в CLI finance                            | NOT RUN; общий модуль listPendingReviews/confirmReviews реально вызван E2E под доверенной ролью             |
 
 Повторяющиеся в задании npm test и npm run test обозначают один скрипт package.json. Пять полных идентичных Vitest-прогонов не выполнялись.
 

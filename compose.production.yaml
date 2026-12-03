@@ -19,7 +19,7 @@ services:
       retries: 8
     logging: &logging
       driver: json-file
-      options: {max-size: "10m", max-file: "5"}
+      options: { max-size: "10m", max-file: "5" }
   # Teacher photos live in their own volume, owned by the application user (uid 1000) of
   # the read-only app container; this one-shot step gives the volume to that user.
   avatars-init:
@@ -31,7 +31,12 @@ services:
     cap_add: [CHOWN, FOWNER]
     security_opt: ["no-new-privileges:true"]
     volumes: [avatars:/data/avatars]
-    entrypoint: ["node", "-e", "const f=require('fs');f.chmodSync('/data/avatars',0o700);f.chownSync('/data/avatars',1000,1000)"]
+    entrypoint:
+      [
+        "node",
+        "-e",
+        "const f=require('fs');f.chmodSync('/data/avatars',0o700);f.chownSync('/data/avatars',1000,1000)",
+      ]
     restart: "no"
   app:
     image: ${SYNYP_IMAGE:?Set immutable app image tag or digest}
@@ -47,8 +52,8 @@ services:
     networks: [data, web]
     volumes: [avatars:/data/avatars]
     depends_on:
-      db: {condition: service_healthy}
-      avatars-init: {condition: service_completed_successfully}
+      db: { condition: service_healthy }
+      avatars-init: { condition: service_completed_successfully }
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
@@ -65,7 +70,7 @@ services:
       # Closed preview only (ops/Caddyfile.preview): login and bcrypt hash of the password.
       PREVIEW_USER: ${PREVIEW_USER:-}
       PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:-}
-    ports: ["80:80","443:443","443:443/udp"]
+    ports: ["80:80", "443:443", "443:443/udp"]
     # ops/Caddyfile for the public site; ops/Caddyfile.preview before the launch.
     volumes:
       - "${SYNYP_CADDYFILE:-./ops/Caddyfile}:/etc/caddy/Caddyfile:ro"
@@ -74,9 +79,17 @@ services:
     mem_limit: ${PROXY_MEMORY_LIMIT:-256m}
     networks: [web]
     depends_on:
-      app: {condition: service_healthy}
+      app: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:2019/config/",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -112,7 +125,7 @@ services:
   admin-tools:
     <<: *operator
     # enroll-mfa prints the TOTP key and recovery codes: keep them out of Docker logs.
-    logging: {driver: none}
+    logging: { driver: none }
     env_file:
       - ${APP_ENV_FILE:?Private runtime env file}
       - path: ${OPERATOR_ENV_FILE:-/etc/synyp/operator.env}
@@ -122,7 +135,7 @@ services:
   #   docker compose ... run --rm finance-admin scripts/finance-admin.ts all --confirm-database=synyp
   finance-admin:
     <<: *operator
-    logging: {driver: none}
+    logging: { driver: none }
     env_file:
       - path: ${FINANCE_ADMIN_ENV_FILE:-/etc/synyp/finance-admin.env}
         required: false
@@ -148,9 +161,14 @@ services:
       - ${BACKUP_PUBLIC_KEY:-/etc/synyp/backup-public.asc}:/recipient.asc:ro
       - avatars:/avatars:ro
     networks: [data]
-    entrypoint: [bash, -ec, 'umask 077; mkdir -m 700 "$$GNUPGHOME"; gpg --batch --import /recipient.asc; exec bash /scripts/create.sh']
+    entrypoint:
+      [
+        bash,
+        -ec,
+        'umask 077; mkdir -m 700 "$$GNUPGHOME"; gpg --batch --import /recipient.asc; exec bash /scripts/create.sh',
+      ]
 networks:
-  data: {internal: true}
+  data: { internal: true }
   web: {}
 volumes:
   pgdata: {}
@@ -160,4 +178,3 @@ volumes:
 secrets:
   bootstrap_password:
     file: ${DB_BOOTSTRAP_FILE:?Private bootstrap password file}
-
