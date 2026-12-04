@@ -84,21 +84,21 @@ export async function handleFinance(request: Request) {
 // Выгрузка CSV: язык — параметр lang ссылки на странице платежей (обычная ссылка не
 // передаёт заголовок формы).
 export async function exportStatement(request: Request) {
+  const url = new URL(request.url);
+  const locale = url.searchParams.get("lang") === "kk" ? "kk" : "ru";
+  const t = (text: string) => translate(locale, text);
   try {
     const user = await requireUser(request.headers, ["TEACHER", "ADMIN"]);
-    const url = new URL(request.url);
-    const locale = url.searchParams.get("lang") === "kk" ? "kk" : "ru";
-    const t = (text: string) => translate(locale, text);
     const id = url.searchParams.get("id") || "";
     const { db } = await import("@/lib/db");
     const row = await db.financeStatement.findFirst({
       where: { id, ...(user.role === "TEACHER" ? { teacherId: user.id } : {}) },
     });
-    // i18n-ignore: ответ выгрузки не показывается в форме.
+    // i18n-ignore: текст не показывается — ответ заменяет «Выгрузка недоступна.».
     if (!row) throw new DomainError(404, "Ведомость не найдена.");
     const data = await financeData(request.headers, row.teacherId);
     if (data.kind !== "finance")
-      // i18n-ignore: ответ выгрузки не показывается в форме.
+      // i18n-ignore: текст не показывается — ответ заменяет «Выгрузка недоступна.».
       throw new DomainError(404, "Ведомость не найдена.");
     const s = data.statements.find((s) => s.id === id)!;
     const records = [
@@ -145,8 +145,8 @@ export async function exportStatement(request: Request) {
     });
   } catch (error) {
     return json(
-      // i18n-ignore: ответ выгрузки не показывается в форме.
-      { message: "Выгрузка недоступна." },
+      // Ссылку открывают в браузере, ответ виден как есть — на языке страницы.
+      { message: t("Выгрузка недоступна.") },
       error instanceof DomainError ? error.status : 500,
     );
   }

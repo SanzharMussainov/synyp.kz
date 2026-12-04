@@ -14,10 +14,9 @@ import {
 } from "@/modules/finance/payment-view";
 import { StatusBadge } from "@/components/ui/status-badge";
 
-// Страница платежей Synyp — общая для преподавателя и администратора. Текст для
-// преподавателя переводится (docs/I18N.md); блоки только для администратора
-// (решения, выпуск, отмена ведомости) пока только по-русски и отмечены
-// парой комментариев «начало и конец пропуска» (см. docs/I18N.md).
+// Страница платежей Synyp — общая для преподавателя и администратора, весь текст
+// переводится (docs/I18N.md). Команды инструмента администратора
+// (npm run finance:admin -- …) остаются как есть: их вводят в терминале.
 const filters = [
   ["all", msg("Все ведомости")],
   ["pending", msg("Ожидают оплаты")],
@@ -55,17 +54,15 @@ export async function FinancePage({
   if (d.kind === "teachers")
     return (
       <main id="main">
-        {/* i18n-ignore-start: список преподавателей видит только администратор. */}
-        <h1 className="text-3xl font-bold">Финансы преподавателей</h1>
-        {/* i18n-ignore-end */}
+        <h1 className="text-3xl font-bold">{t("Финансы преподавателей")}</h1>
         <ul className="my-6 space-y-4">
-          {d.items.map((t) => (
-            <li key={t.id}>
+          {d.items.map((item) => (
+            <li key={item.id}>
               <Link
                 className="text-primary-ink underline"
-                href={lp(`/admin/finance?teacher=${t.id}`)}
+                href={lp(`/admin/finance?teacher=${item.id}`)}
               >
-                {t.name} · {t.id.slice(0, 8)}
+                {item.name} · {item.id.slice(0, 8)}
               </Link>
             </li>
           ))}
@@ -274,67 +271,96 @@ export async function FinancePage({
                       data-week-revision={r.decisionKey}
                       className="my-3 rounded-xl border border-sun-line p-4"
                     >
-                      {/* i18n-ignore-start: пересмотр недели решает администратор. */}
                       <p role="alert">
                         <strong>
-                          Пересмотр первой недели №{r.sequence}: подтверждено
-                          занятие {r.proposedStart}, раньше действующего начала{" "}
-                          {r.fixedStart}.
+                          {t(
+                            "Пересмотр первой недели №{n}: подтверждено занятие {proposed}, раньше действующего начала {fixed}.",
+                            {
+                              n: r.sequence,
+                              proposed: r.proposedStart,
+                              fixed: r.fixedStart,
+                            },
+                          )}
                         </strong>
                       </p>
                       <p>
-                        Действующий период: {r.fixedStart} — {r.fixedEnd},
-                        комиссия {money(r.currentTiyn)}.
+                        {t(
+                          "Действующий период: {from} — {to}, комиссия {amount}.",
+                          {
+                            from: r.fixedStart,
+                            to: r.fixedEnd,
+                            amount: money(r.currentTiyn),
+                          },
+                        )}
                       </p>
                       <p>
-                        Предлагаемый период: {r.proposedStart} — {r.proposedEnd}
-                        , комиссия {money(r.proposedTiyn)}.
+                        {t(
+                          "Предлагаемый период: {from} — {to}, комиссия {amount}.",
+                          {
+                            from: r.proposedStart,
+                            to: r.proposedEnd,
+                            amount: money(r.proposedTiyn),
+                          },
+                        )}
                       </p>
                       <p data-testid="week-revision-difference">
-                        Изменение стоимости недели {money(r.differenceTiyn)} ·
-                        уже выставлено по связи {money(r.billedTiyn)}
+                        {t(
+                          "Изменение стоимости недели {difference} · уже выставлено по связи {billed}",
+                          {
+                            difference: money(r.differenceTiyn),
+                            billed: money(r.billedTiyn),
+                          },
+                        )}
                       </p>
                       <p data-testid="week-revision-next-line">
-                        Строка следующей ведомости при одобрении —{" "}
-                        {money(r.nextLineTiyn)}
+                        {t(
+                          "Строка следующей ведомости при одобрении — {amount}",
+                          { amount: money(r.nextLineTiyn) },
+                        )}
                       </p>
                       <ul className="my-2 list-disc pl-6 text-sm">
                         {r.lessons.map((l) => (
                           <li key={l.lessonId}>
                             {l.localDate} · {money(l.netTiyn)} ·{" "}
                             {l.previous && l.proposed
-                              ? "в обоих периодах"
+                              ? t("в обоих периодах")
                               : l.proposed
-                                ? "входит в новый период"
+                                ? t("входит в новый период")
                                 : l.previous
-                                  ? "выходит из периода"
-                                  : "вне обоих периодов"}
+                                  ? t("выходит из периода")
+                                  : t("вне обоих периодов")}
                           </li>
                         ))}
                       </ul>
                       <p className="text-sm">
-                        Выпущенные ведомости не изменяются. После одобрения
-                        разница войдёт в следующую ведомость.
+                        {t(
+                          "Выпущенные ведомости не изменяются. После одобрения разница войдёт в следующую ведомость.",
+                        )}
                       </p>
                       {d.pendingRevisions.get(r.relationshipId)?.decisionKey ===
                       r.decisionKey ? (
                         <p data-testid="week-revision-pending">
                           {d.pendingRevisions.get(r.relationshipId)!
                             .decision === "APPROVED"
-                            ? "Одобрение"
-                            : "Отклонение"}{" "}
-                          запрошено, ожидает подтверждения администратора с
-                          кодом TOTP: npm run finance:admin -- revisions
+                            ? t(
+                                "Одобрение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                              )
+                            : t(
+                                "Отклонение запрошено, ожидает подтверждения администратора с кодом TOTP",
+                              )}
+                          {/* Команда инструмента администратора не переводится. */}
+                          : npm run finance:admin -- revisions
                         </p>
                       ) : r.pendingDeclarations > 0 ? (
                         <p>
-                          Сначала проверьте декларации этой связи (
-                          {r.pendingDeclarations}).
+                          {t("Сначала проверьте декларации этой связи ({n}).", {
+                            n: r.pendingDeclarations,
+                          })}
                         </p>
                       ) : (
                         <div className="grid gap-3 md:grid-cols-2">
                           <FinanceForm
-                            label="Одобрить пересмотр недели"
+                            label={t("Одобрить пересмотр недели")}
                             body={{
                               action: "week-revision",
                               relationshipId: r.relationshipId,
@@ -345,7 +371,7 @@ export async function FinancePage({
                             }}
                           />
                           <FinanceForm
-                            label="Отклонить пересмотр недели"
+                            label={t("Отклонить пересмотр недели")}
                             body={{
                               action: "week-revision",
                               relationshipId: r.relationshipId,
@@ -356,15 +382,15 @@ export async function FinancePage({
                             fields={[
                               {
                                 name: "reason",
-                                label: "Основание отказа",
+                                label: t("Основание отказа"),
                                 options: [
                                   {
                                     value: "NOT_CONFIRMED",
-                                    label: "Занятие не подтверждено",
+                                    label: t("Занятие не подтверждено"),
                                   },
                                   {
                                     value: "DECLARATION_ERROR",
-                                    label: "Ошибка декларации",
+                                    label: t("Ошибка декларации"),
                                   },
                                 ],
                               },
@@ -372,7 +398,6 @@ export async function FinancePage({
                           />
                         </div>
                       )}
-                      {/* i18n-ignore-end */}
                     </div>
                   ))}
               {d.weekRevisions
@@ -420,10 +445,10 @@ export async function FinancePage({
                   {isAdmin &&
                     d.weeklyEstimates.get(term.id)!.confirmed === 0n && (
                       <strong>
-                        {" "}
-                        {/* i18n-ignore-start: подсказка администратору. */}·
-                        Полный возврат недели требует проверки администратора.
-                        {/* i18n-ignore-end */}
+                        {" · "}
+                        {t(
+                          "Полный возврат недели требует проверки администратора.",
+                        )}
                       </strong>
                     )}
                 </p>
@@ -557,17 +582,20 @@ export async function FinancePage({
                       )
                   : t("Ожидает проверки")}
             </p>
-            {/* i18n-ignore-start: решения по декларациям принимает администратор. */}
             {isAdmin && !e.review && d.pendingReviews.has(e.id) && (
               <p className="text-sm" data-testid="review-pending">
-                Решение подтверждается в инструменте администратора: npm run
-                finance:admin -- reviews
+                {t(
+                  "Решение подтверждается в инструменте администратора: {command}",
+                  {
+                    command: "npm run finance:admin -- reviews",
+                  },
+                )}
               </p>
             )}
             {isAdmin && !e.review && !d.pendingReviews.has(e.id) && (
               <div className="grid gap-3 md:grid-cols-2">
                 <FinanceForm
-                  label="Подтвердить декларацию"
+                  label={t("Подтвердить декларацию")}
                   body={{
                     action: "review",
                     eventId: e.id,
@@ -576,7 +604,7 @@ export async function FinancePage({
                   }}
                 />
                 <FinanceForm
-                  label="Отклонить декларацию"
+                  label={t("Отклонить декларацию")}
                   body={{
                     action: "review",
                     eventId: e.id,
@@ -585,12 +613,12 @@ export async function FinancePage({
                   fields={[
                     {
                       name: "reason",
-                      label: "Причина",
+                      label: t("Причина"),
                       options: [
-                        { value: "NOT_CONFIRMED", label: "Не подтверждена" },
+                        { value: "NOT_CONFIRMED", label: t("Не подтверждена") },
                         {
                           value: "DECLARATION_ERROR",
-                          label: "Ошибка декларации",
+                          label: t("Ошибка декларации"),
                         },
                       ],
                     },
@@ -598,7 +626,6 @@ export async function FinancePage({
                 />
               </div>
             )}
-            {/* i18n-ignore-end */}
             {!isAdmin &&
               e.kind === "PAYMENT" &&
               e.review?.decision === "APPROVED" && (
@@ -671,37 +698,42 @@ export async function FinancePage({
             </p>
           </div>
         ))}
-        {/* i18n-ignore-start: ведомость выпускает администратор. */}
         {isAdmin && (
           <>
             <p>
-              Выпуск возможен после проверки всех деклараций. Уже выпущенная
-              ведомость и её строки не изменяются. Для последующих корректировок
-              укажите новый месяц выставления.
+              {t(
+                "Выпуск возможен после проверки всех деклараций. Уже выпущенная ведомость и её строки не изменяются. Для последующих корректировок укажите новый месяц выставления.",
+              )}
             </p>
             {issueRequested ? (
               <p data-testid="statement-issue-pending">
-                Выпуск ведомости за {d.pendingIssue!.billingMonth} на сумму{" "}
-                {money(d.pendingIssue!.expectedTotalTiyn)} запрошен, ожидает
-                подтверждения администратора с кодом TOTP: npm run finance:admin
-                -- issue
+                {t(
+                  "Выпуск ведомости за {month} на сумму {amount} запрошен, ожидает подтверждения администратора с кодом TOTP: {command}",
+                  {
+                    month: d.pendingIssue!.billingMonth,
+                    amount: money(d.pendingIssue!.expectedTotalTiyn),
+                    command: "npm run finance:admin -- issue",
+                  },
+                )}
               </p>
             ) : (
               <>
                 {d.pendingIssue && (
                   <p data-testid="statement-issue-stale">
-                    Расчёт изменился после запроса выпуска за{" "}
-                    {d.pendingIssue.billingMonth}. Запросите ведомость заново.
+                    {t(
+                      "Расчёт изменился после запроса выпуска за {month}. Запросите ведомость заново.",
+                      { month: d.pendingIssue.billingMonth },
+                    )}
                   </p>
                 )}
                 <FinanceForm
-                  label="Выпустить ведомость"
+                  label={t("Выпустить ведомость")}
                   repeatable
                   body={{ action: "issue", teacherId: d.owner.id }}
                   fields={[
                     {
                       name: "billingMonth",
-                      label: "Месяц выставления",
+                      label: t("Месяц выставления"),
                       type: "month",
                     },
                   ]}
@@ -710,7 +742,6 @@ export async function FinancePage({
             )}
           </>
         )}
-        {/* i18n-ignore-end */}
       </section>
       <section>
         <h2 className="text-2xl font-semibold">
@@ -878,11 +909,12 @@ export async function FinancePage({
                           : t("Ожидает подтверждения банка администратором"),
                     })}
                   </p>
-                  {/* i18n-ignore-start: поступления подтверждает администратор. */}
                   {isAdmin && !tr.decision && d.pendingTransfers.has(tr.id) && (
                     <p className="text-sm" data-testid="transfer-pending">
-                      Решение подтверждается в инструменте администратора: npm
-                      run finance:admin -- transfers
+                      {t(
+                        "Решение подтверждается в инструменте администратора: {command}",
+                        { command: "npm run finance:admin -- transfers" },
+                      )}
                     </p>
                   )}
                   {isAdmin &&
@@ -890,7 +922,7 @@ export async function FinancePage({
                     !d.pendingTransfers.has(tr.id) && (
                       <>
                         <FinanceForm
-                          label="Подтвердить поступление платформе"
+                          label={t("Подтвердить поступление платформе")}
                           body={{
                             action: "review-transfer",
                             transferId: tr.id,
@@ -900,13 +932,14 @@ export async function FinancePage({
                           fields={[
                             {
                               name: "bankReference",
-                              label:
+                              label: t(
                                 "Уникальный идентификатор банковского поступления (без персональных данных)",
+                              ),
                             },
                           ]}
                         />
                         <FinanceForm
-                          label="Отклонить сообщение о переводе"
+                          label={t("Отклонить сообщение о переводе")}
                           body={{
                             action: "review-transfer",
                             transferId: tr.id,
@@ -917,7 +950,6 @@ export async function FinancePage({
                         />
                       </>
                     )}
-                  {/* i18n-ignore-end */}
                 </div>
               ))}
               {!s.cancelled && d.pendingActions.has(s.id) && (
@@ -929,9 +961,8 @@ export async function FinancePage({
                     : t(
                         "Закрытие спора запрошено, ожидает подтверждения администратора с кодом TOTP",
                       )}
-                  {/* i18n-ignore-start: команда для администратора. */}
+                  {/* Команда инструмента администратора не переводится. */}
                   {isAdmin ? ": npm run finance:admin -- actions" : ""}
-                  {/* i18n-ignore-end */}
                 </p>
               )}
               {!s.cancelled && !d.pendingActions.has(s.id) && (
@@ -948,8 +979,7 @@ export async function FinancePage({
                     />
                   ) : isAdmin ? (
                     <FinanceForm
-                      // i18n-ignore: спор закрывает администратор.
-                      label="Закрыть рассмотренный спор"
+                      label={t("Закрыть рассмотренный спор")}
                       body={{
                         action: "statement-action",
                         statementId: s.id,
@@ -958,18 +988,18 @@ export async function FinancePage({
                       }}
                     />
                   ) : null}
-                  {/* i18n-ignore-start: ведомость отменяет администратор. */}
                   {isAdmin && (
                     <details>
-                      <summary>Отмена с компенсирующими записями</summary>
+                      <summary>
+                        {t("Отмена с компенсирующими записями")}
+                      </summary>
                       <p className="text-sm">
-                        Начисления будут заново доступны для следующей
-                        ведомости. Зачтённые средства вернутся в кредит. Отмена
-                        кредитовой ведомости с уже использованным кредитом
-                        запрещена.
+                        {t(
+                          "Начисления будут заново доступны для следующей ведомости. Зачтённые средства вернутся в кредит. Отмена кредитовой ведомости с уже использованным кредитом запрещена.",
+                        )}
                       </p>
                       <FinanceForm
-                        label="Отменить ведомость"
+                        label={t("Отменить ведомость")}
                         body={{
                           action: "statement-action",
                           statementId: s.id,
@@ -978,15 +1008,15 @@ export async function FinancePage({
                         fields={[
                           {
                             name: "reason",
-                            label: "Причина",
+                            label: t("Причина"),
                             options: [
                               {
                                 value: "DUPLICATE_STATEMENT",
-                                label: "Ошибочный выпуск",
+                                label: t("Ошибочный выпуск"),
                               },
                               {
                                 value: "WRONG_PERIOD",
-                                label: "Неверный период",
+                                label: t("Неверный период"),
                               },
                             ],
                           },
@@ -994,7 +1024,6 @@ export async function FinancePage({
                       />
                     </details>
                   )}
-                  {/* i18n-ignore-end */}
                 </div>
               )}
             </article>

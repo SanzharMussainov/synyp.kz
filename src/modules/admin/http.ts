@@ -5,6 +5,7 @@ import { requireUser } from "@/modules/auth/service";
 import { settings } from "@/modules/auth/settings";
 import { limit } from "@/modules/auth/rate-limit";
 import { adminCommand } from "./service";
+import { requestLocale, translate } from "@/i18n/locale";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -15,11 +16,14 @@ const json = (body: unknown, status = 200) =>
     },
   });
 export async function handleAdmin(request: Request) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string) => translate(locale, text);
   try {
     if (request.method !== "POST")
-      return json({ message: "Метод не поддерживается." }, 405);
+      return json({ message: t("Метод не поддерживается.") }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw originError();
+      throw originError(locale);
     const user = await requireUser(request.headers, ["ADMIN"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -48,21 +52,23 @@ export async function handleAdmin(request: Request) {
     }
     return json({
       ...(await adminCommand(request.headers, input)),
-      message: "Действие выполнено.",
+      message: t("Действие выполнено."),
     });
   } catch (error) {
     if (error instanceof DomainError)
       return json(
-        { message: describeError(error.status, error.message) },
+        { message: describeError(error.status, error.message, locale) },
         error.status,
       );
     if (error instanceof ZodError)
       return json(
-        { message: "Проверьте поля, причину и подтверждение проверки." },
+        { message: t("Проверьте поля, причину и подтверждение проверки.") },
         400,
       );
     return json(
-      { message: describeError(500, "Не удалось выполнить действие.") },
+      {
+        message: describeError(500, "Не удалось выполнить действие.", locale),
+      },
       500,
     );
   }

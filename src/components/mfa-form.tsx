@@ -3,6 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT } from "@/i18n/core";
 // The authenticator secret is enrolled by the operator (npm run admin:operator --
 // enroll-mfa); this page only checks codes. It never receives or shows the secret.
 export function MfaForm() {
@@ -11,13 +13,14 @@ export function MfaForm() {
     [done, setDone] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const { t, lp, locale } = useI18n();
   async function request(input: { action: string; code?: string }) {
     setBusy(true);
     setError("");
     try {
       const r = await fetch("/api/auth/mfa", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify(input),
       });
       const data = await r.json();
@@ -30,7 +33,7 @@ export function MfaForm() {
         setReady(true);
       } else setDone(true);
     } catch {
-      setError("Проверьте соединение и повторите попытку.");
+      setError(t("Проверьте соединение и повторите попытку."));
     } finally {
       setBusy(false);
     }
@@ -38,15 +41,16 @@ export function MfaForm() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Подтвердите вход кодом из приложения-аутентификатора. Это защищает
-        доступ к управлению платформой.
+        {t(
+          "Подтвердите вход кодом из приложения-аутентификатора. Это защищает доступ к управлению платформой.",
+        )}
       </p>
       <StatusBadge tone={done ? "success" : "pending"}>
         {done
-          ? "Подтверждено"
+          ? t("Подтверждено")
           : ready && !configured
-            ? "Не настроено"
-            : "Требуется подтверждение"}
+            ? t("Не настроено")
+            : t("Требуется подтверждение")}
       </StatusBadge>
       {!ready && (
         <Button
@@ -54,14 +58,14 @@ export function MfaForm() {
           disabled={busy}
           onClick={() => request({ action: "start" })}
         >
-          Настроить или подтвердить второй фактор
+          {t("Настроить или подтвердить второй фактор")}
         </Button>
       )}
       {ready && !configured && (
         <p>
-          Второй фактор для этой учётной записи ещё не настроен. Его настраивает
-          оператор Synyp: ключ для приложения-аутентификатора и резервные коды
-          передаются вам вне сайта.
+          {t(
+            "Второй фактор для этой учётной записи ещё не настроен. Его настраивает оператор Synyp: ключ для приложения-аутентификатора и резервные коды передаются вам вне сайта.",
+          )}
         </p>
       )}
       {ready && configured && !done && (
@@ -76,7 +80,7 @@ export function MfaForm() {
           }}
         >
           <label>
-            Код приложения или резервный код
+            {t("Код приложения или резервный код")}
             <input
               required
               name="code"
@@ -86,11 +90,13 @@ export function MfaForm() {
             />
           </label>
           <Button disabled={busy}>
-            {busy ? "Проверяем…" : "Проверить код"}
+            {busy ? t("Проверяем…") : t("Проверить код")}
           </Button>
         </form>
       )}
-      {done && <Link href="/admin">Открыть панель администратора</Link>}
+      {done && (
+        <Link href={lp("/admin")}>{t("Открыть панель администратора")}</Link>
+      )}
       <p role="status">{error}</p>
     </div>
   );

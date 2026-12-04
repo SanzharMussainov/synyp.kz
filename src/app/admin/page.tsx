@@ -6,6 +6,8 @@ import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
 import { priceText, scheduleText } from "@/modules/catalog/presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AdminStats } from "@/components/admin/stats";
+import { getI18n } from "@/i18n/server";
+import { msg } from "@/i18n/core";
 export default async function Page({
   searchParams,
 }: {
@@ -28,17 +30,20 @@ export default async function Page({
       : "groups";
   const page = Math.floor(Math.min(10000, Math.max(1, Number(q.page) || 1)));
   const search = typeof q.search === "string" ? q.search.slice(0, 100) : "";
+  const { t, lp, locale } = await getI18n();
+  // Справочные названия (предмет, уровень, экзамен, город, язык) — на языке страницы.
+  const tr = (text?: string | null) => (text ? t(text) : text);
   const data =
     section === "stats"
       ? await adminStatsData(await headers())
       : await adminData(await headers(), section, page, search);
   return (
     <main id="main">
-      <h1 className="mb-6 text-3xl font-bold">Администрирование</h1>
+      <h1 className="mb-6 text-3xl font-bold">{t("Администрирование")}</h1>
       {data.kind === "groups" && (
         <>
-          <h2 className="text-2xl">Группы на модерации</h2>
-          {!data.items.length && <p className="my-6">Очередь пуста.</p>}
+          <h2 className="text-2xl">{t("Группы на модерации")}</h2>
+          {!data.items.length && <p className="my-6">{t("Очередь пуста.")}</p>}
           {data.items.map((g) =>
             g.revisions.map((r) => (
               <article
@@ -47,134 +52,163 @@ export default async function Page({
               >
                 <h3 className="text-xl font-bold">{r.title}</h3>
                 <p>
-                  Преподаватель: {g.teacher.name} · группа {g.status}
+                  {t("Преподаватель: {name} · группа {status}", {
+                    name: g.teacher.name,
+                    status: g.status,
+                  })}
                 </p>
                 <p className="whitespace-pre-wrap my-4">{r.description}</p>
                 <p>
-                  {r.subject.name} · {r.level?.name || "Любой уровень"} ·{" "}
-                  {r.exam?.name} · {r.examComponent?.component.name} ·{" "}
-                  {r.examComponent?.specification} · {r.format} · {r.city?.name}{" "}
-                  · {r.venue} · {r.teachingLanguage}
+                  {t(r.subject.name)} ·{" "}
+                  {r.level ? t(r.level.name) : t("Любой уровень")} ·{" "}
+                  {tr(r.exam?.name)} · {tr(r.examComponent?.component.name)} ·{" "}
+                  {tr(r.examComponent?.specification)} · {r.format} ·{" "}
+                  {tr(r.city?.name)} · {r.venue} · {t(r.teachingLanguage)}
                 </p>
                 <p>
-                  {priceText(r.monthlyPriceTiyn)} / месяц
-                  {r.trialLesson ? " · первое занятие бесплатно" : ""} ·
-                  вместимость {r.proposedCapacity ?? g.capacity} · внешние места{" "}
-                  {g.externallyOccupiedSeats}
+                  {r.trialLesson
+                    ? t(
+                        "{price} / месяц · первое занятие бесплатно · вместимость {capacity} · внешние места {external}",
+                        {
+                          price: priceText(r.monthlyPriceTiyn),
+                          capacity: r.proposedCapacity ?? g.capacity,
+                          external: g.externallyOccupiedSeats,
+                        },
+                      )
+                    : t(
+                        "{price} / месяц · вместимость {capacity} · внешние места {external}",
+                        {
+                          price: priceText(r.monthlyPriceTiyn),
+                          capacity: r.proposedCapacity ?? g.capacity,
+                          external: g.externallyOccupiedSeats,
+                        },
+                      )}
                 </p>
                 <p>
-                  {scheduleText(r.schedule)} · {r.timezone} · начало{" "}
-                  {r.startDate.toISOString().slice(0, 10)}
+                  {scheduleText(r.schedule, locale)} · {r.timezone} ·{" "}
+                  {t("начало {date}", {
+                    date: r.startDate.toISOString().slice(0, 10),
+                  })}
                 </p>
                 <p className="my-3 font-semibold">
-                  Контактные признаки:{" "}
-                  {r.contactFlags.join(", ") ||
-                    "не найдены; ручная проверка обязательна"}
+                  {t("Контактные признаки: {flags}", {
+                    flags:
+                      r.contactFlags.join(", ") ||
+                      t("не найдены; ручная проверка обязательна"),
+                  })}
                 </p>
                 {g.publishedRevision && (
                   <section className="my-5 rounded-xl bg-muted p-4">
                     <h4 className="font-semibold">
-                      Изменения опубликованной группы
+                      {t("Изменения опубликованной группы")}
                     </h4>
                     <dl className="mt-3 space-y-3 text-sm">
-                      {[
-                        ["Название", g.publishedRevision.title, r.title],
+                      {(
                         [
-                          "Описание",
-                          g.publishedRevision.description,
-                          r.description,
-                        ],
-                        [
-                          "Предмет",
-                          g.publishedRevision.subject.name,
-                          r.subject.name,
-                        ],
-                        [
-                          "Уровень",
-                          g.publishedRevision.level?.name || "Любой",
-                          r.level?.name || "Любой",
-                        ],
-                        [
-                          "Экзамен",
-                          g.publishedRevision.exam?.name || "Не указан",
-                          r.exam?.name || "Не указан",
-                        ],
-                        [
-                          "Цена в месяц",
-                          priceText(g.publishedRevision.monthlyPriceTiyn),
-                          priceText(r.monthlyPriceTiyn),
-                        ],
-                        [
-                          "Раздел экзамена",
-                          g.publishedRevision.examComponent?.component.name ||
-                            "Весь экзамен",
-                          r.examComponent?.component.name || "Весь экзамен",
-                        ],
-                        [
-                          "Пробное занятие",
-                          g.publishedRevision.trialLesson ? "Бесплатно" : "Нет",
-                          r.trialLesson ? "Бесплатно" : "Нет",
-                        ],
-                        [
-                          "Цена занятия",
-                          g.publishedRevision.lessonPriceTiyn === null
-                            ? "Не указана"
-                            : priceText(g.publishedRevision.lessonPriceTiyn),
-                          r.lessonPriceTiyn === null
-                            ? "Не указана"
-                            : priceText(r.lessonPriceTiyn),
-                        ],
-                        [
-                          "Вместимость",
-                          String(g.capacity),
-                          String(r.proposedCapacity ?? g.capacity),
-                        ],
-                        [
-                          "Расписание",
-                          scheduleText(g.publishedRevision.schedule),
-                          scheduleText(r.schedule),
-                        ],
-                        ["Формат", g.publishedRevision.format, r.format],
-                        [
-                          "Город",
-                          g.publishedRevision.city?.name || "Не указан",
-                          r.city?.name || "Не указан",
-                        ],
-                        [
-                          "Место",
-                          g.publishedRevision.venue || "Не указано",
-                          r.venue || "Не указано",
-                        ],
-                        [
-                          "Язык",
-                          g.publishedRevision.teachingLanguage,
-                          r.teachingLanguage,
-                        ],
-                        [
-                          "Часовой пояс",
-                          g.publishedRevision.timezone,
-                          r.timezone,
-                        ],
-                        [
-                          "Начало занятий",
-                          g.publishedRevision.startDate
-                            .toISOString()
-                            .slice(0, 10),
-                          r.startDate.toISOString().slice(0, 10),
-                        ],
-                      ]
+                          [msg("Название"), g.publishedRevision.title, r.title],
+                          [
+                            msg("Описание"),
+                            g.publishedRevision.description,
+                            r.description,
+                          ],
+                          [
+                            msg("Предмет"),
+                            t(g.publishedRevision.subject.name),
+                            t(r.subject.name),
+                          ],
+                          [
+                            msg("Уровень"),
+                            tr(g.publishedRevision.level?.name) || t("Любой"),
+                            tr(r.level?.name) || t("Любой"),
+                          ],
+                          [
+                            msg("Экзамен"),
+                            tr(g.publishedRevision.exam?.name) ||
+                              t("Не указан"),
+                            tr(r.exam?.name) || t("Не указан"),
+                          ],
+                          [
+                            msg("Цена в месяц"),
+                            priceText(g.publishedRevision.monthlyPriceTiyn),
+                            priceText(r.monthlyPriceTiyn),
+                          ],
+                          [
+                            msg("Раздел экзамена"),
+                            tr(
+                              g.publishedRevision.examComponent?.component.name,
+                            ) || t("Весь экзамен"),
+                            tr(r.examComponent?.component.name) ||
+                              t("Весь экзамен"),
+                          ],
+                          [
+                            msg("Пробное занятие"),
+                            g.publishedRevision.trialLesson
+                              ? t("Бесплатно")
+                              : t("Нет"),
+                            r.trialLesson ? t("Бесплатно") : t("Нет"),
+                          ],
+                          [
+                            msg("Цена занятия"),
+                            g.publishedRevision.lessonPriceTiyn === null
+                              ? t("Не указана")
+                              : priceText(g.publishedRevision.lessonPriceTiyn),
+                            r.lessonPriceTiyn === null
+                              ? t("Не указана")
+                              : priceText(r.lessonPriceTiyn),
+                          ],
+                          [
+                            msg("Вместимость"),
+                            String(g.capacity),
+                            String(r.proposedCapacity ?? g.capacity),
+                          ],
+                          [
+                            msg("Расписание"),
+                            scheduleText(g.publishedRevision.schedule, locale),
+                            scheduleText(r.schedule, locale),
+                          ],
+                          [msg("Формат"), g.publishedRevision.format, r.format],
+                          [
+                            msg("Город"),
+                            tr(g.publishedRevision.city?.name) ||
+                              t("Не указан"),
+                            tr(r.city?.name) || t("Не указан"),
+                          ],
+                          [
+                            msg("Место"),
+                            g.publishedRevision.venue || t("Не указано"),
+                            r.venue || t("Не указано"),
+                          ],
+                          [
+                            msg("Язык"),
+                            t(g.publishedRevision.teachingLanguage),
+                            t(r.teachingLanguage),
+                          ],
+                          [
+                            msg("Часовой пояс"),
+                            g.publishedRevision.timezone,
+                            r.timezone,
+                          ],
+                          [
+                            msg("Начало занятий"),
+                            g.publishedRevision.startDate
+                              .toISOString()
+                              .slice(0, 10),
+                            r.startDate.toISOString().slice(0, 10),
+                          ],
+                        ] as [string, string, string][]
+                      )
                         .filter(([, before, after]) => before !== after)
                         .map(([label, before, after]) => (
                           <div
                             key={label}
                             className="break-words border-t pt-3"
                           >
-                            <dt className="font-semibold">{label}</dt>
+                            <dt className="font-semibold">{t(label)}</dt>
                             <dd className="mt-1 whitespace-pre-wrap">
-                              Было: {before}
+                              {t("Было: {value}", { value: before })}
                             </dd>
                             <dd className="mt-1 whitespace-pre-wrap">
-                              Стало: {after}
+                              {t("Стало: {value}", { value: after })}
                             </dd>
                           </div>
                         ))}
@@ -183,15 +217,17 @@ export default async function Page({
                 )}
                 {g.publishedRevision && (
                   <details className="my-4">
-                    <summary>Действующая опубликованная редакция</summary>
+                    <summary>
+                      {t("Действующая опубликованная редакция")}
+                    </summary>
                     <p>{g.publishedRevision.title}</p>
                     <p className="whitespace-pre-wrap">
                       {g.publishedRevision.description}
                     </p>
                     <p>
                       {priceText(g.publishedRevision.monthlyPriceTiyn)} ·{" "}
-                      {scheduleText(g.publishedRevision.schedule)} · вместимость{" "}
-                      {g.capacity}
+                      {scheduleText(g.publishedRevision.schedule, locale)} ·{" "}
+                      {t("вместимость {capacity}", { capacity: g.capacity })}
                     </p>
                   </details>
                 )}
@@ -202,8 +238,8 @@ export default async function Page({
                       review
                       label={
                         decision === "approve"
-                          ? "Одобрить группу"
-                          : "Отклонить группу"
+                          ? t("Одобрить группу")
+                          : t("Отклонить группу")
                       }
                       body={{
                         action: "review",
@@ -223,8 +259,8 @@ export default async function Page({
       )}
       {data.kind === "profiles" && (
         <>
-          <h2 className="text-2xl">Профили на модерации</h2>
-          {!data.items.length && <p className="my-6">Очередь пуста.</p>}
+          <h2 className="text-2xl">{t("Профили на модерации")}</h2>
+          {!data.items.length && <p className="my-6">{t("Очередь пуста.")}</p>}
           {data.items.map((p) =>
             p.revisions.map((r) => (
               <article
@@ -234,12 +270,13 @@ export default async function Page({
                 <h3 className="text-xl font-bold">{r.displayName}</h3>
                 <p className="whitespace-pre-wrap my-4">{r.biography}</p>
                 <p>
-                  Контактные признаки:{" "}
-                  {r.contactFlags.join(", ") || "не найдены"}
+                  {t("Контактные признаки: {flags}", {
+                    flags: r.contactFlags.join(", ") || t("не найдены"),
+                  })}
                 </p>
                 {p.publishedRevision && (
                   <details>
-                    <summary>Действующая биография</summary>
+                    <summary>{t("Действующая биография")}</summary>
                     <p>{p.publishedRevision.displayName}</p>
                     <p>{p.publishedRevision.biography}</p>
                   </details>
@@ -251,8 +288,8 @@ export default async function Page({
                       review
                       label={
                         decision === "approve"
-                          ? "Одобрить профиль"
-                          : "Отклонить профиль"
+                          ? t("Одобрить профиль")
+                          : t("Отклонить профиль")
                       }
                       body={{
                         action: "review",
@@ -272,22 +309,22 @@ export default async function Page({
       )}
       {data.kind === "users" && (
         <>
-          <h2 className="text-2xl">Пользователи</h2>
-          <form className="my-5 flex flex-wrap gap-3">
+          <h2 className="text-2xl">{t("Пользователи")}</h2>
+          <form action={lp("/admin")} className="my-5 flex flex-wrap gap-3">
             <input type="hidden" name="section" value="users" />
             <input
-              aria-label="Поиск пользователей"
+              aria-label={t("Поиск пользователей")}
               name="search"
               defaultValue={search}
               maxLength={100}
-              placeholder="Имя, email или ID"
+              placeholder={t("Имя, email или ID")}
               className="min-w-0 flex-1 rounded-xl border p-3"
             />
             <button className="rounded-full bg-primary px-5 py-3 font-bold text-primary-foreground hover:bg-primary-hover">
-              Найти
+              {t("Найти")}
             </button>
           </form>
-          {!data.items.length && <p>Ничего не найдено.</p>}
+          {!data.items.length && <p>{t("Ничего не найдено.")}</p>}
           {data.items.map((u) => (
             <article
               key={u.id}
@@ -298,21 +335,25 @@ export default async function Page({
               </h3>
               <p>
                 {u.guest
-                  ? `Заявка без регистрации · телефон ${u.phone ?? "удалён"}`
+                  ? t("Заявка без регистрации · телефон {phone}", {
+                      phone: u.phone ?? t("удалён"),
+                    })
                   : u.email}
               </p>
               <p>
                 {u.guest
-                  ? "Гость: входа нет"
-                  : `Email ${u.emailVerified ? "подтверждён" : "не подтверждён"}`}{" "}
+                  ? t("Гость: входа нет")
+                  : u.emailVerified
+                    ? t("Email подтверждён")
+                    : t("Email не подтверждён")}{" "}
                 ·{" "}
                 <StatusBadge tone={u.suspended ? "danger" : "success"}>
-                  {u.suspended ? "Заблокирован" : "Активен"}
+                  {u.suspended ? t("Заблокирован") : t("Активен")}
                 </StatusBadge>
               </p>
               {u.role !== "ADMIN" && (
                 <AdminAction
-                  label={u.suspended ? "Разблокировать" : "Заблокировать"}
+                  label={u.suspended ? t("Разблокировать") : t("Заблокировать")}
                   body={{
                     action: "user-status",
                     id: u.id,
@@ -327,19 +368,19 @@ export default async function Page({
       )}
       {data.kind === "deletions" && (
         <>
-          <h2 className="text-2xl">Запросы удаления</h2>
+          <h2 className="text-2xl">{t("Запросы удаления")}</h2>
           <p className="my-4">
-            Фактическое удаление и анонимизация заблокированы до согласования
-            оснований и сроков хранения. Принятие в обработку не означает
-            удаления. История участия и аудит сохраняются.
+            {t(
+              "Фактическое удаление и анонимизация заблокированы до согласования оснований и сроков хранения. Принятие в обработку не означает удаления. История участия и аудит сохраняются.",
+            )}
           </p>
           <ul>
             {data.policies.map((p) => (
               <li key={p.key}>
-                {p.key}: {p.days ?? "срок не задан"},{" "}
+                {p.key}: {p.days ?? t("срок не задан")},{" "}
                 {p.legalReviewRequired
-                  ? "требуется правовая проверка"
-                  : "правовая проверка отмечена"}
+                  ? t("требуется правовая проверка")
+                  : t("правовая проверка отмечена")}
               </li>
             ))}
           </ul>
@@ -358,10 +399,10 @@ export default async function Page({
                     key={status}
                     label={
                       status === "PROCESSING"
-                        ? "Принять в обработку"
+                        ? t("Принять в обработку")
                         : status === "REJECTED"
-                          ? "Отклонить запрос"
-                          : "Вернуть на рассмотрение"
+                          ? t("Отклонить запрос")
+                          : t("Вернуть на рассмотрение")
                     }
                     body={{
                       action: "deletion",
@@ -378,10 +419,11 @@ export default async function Page({
       {data.kind === "stats" && <AdminStats data={data} />}
       {data.kind === "audit" && (
         <>
-          <h2 className="text-2xl">Журнал аудита</h2>
+          <h2 className="text-2xl">{t("Журнал аудита")}</h2>
           <p>
-            Идентификаторы и категории действий, без содержимого контактов и
-            секретов.
+            {t(
+              "Идентификаторы и категории действий, без содержимого контактов и секретов.",
+            )}
           </p>
           {data.items.map((a) => (
             <article
@@ -391,24 +433,31 @@ export default async function Page({
               <p>
                 {a.createdAt.toISOString()} · {a.action}
               </p>
-              <p>Администратор/участник: {a.actorId || "система"}</p>
-              <p>Объект: {a.targetId || "настройка"}</p>
+              <p>
+                {t("Администратор/участник: {id}", {
+                  id: a.actorId || t("система"),
+                })}
+              </p>
+              <p>{t("Объект: {id}", { id: a.targetId || t("настройка") })}</p>
             </article>
           ))}
         </>
       )}
       {data.kind === "taxonomy" && (
         <>
-          <h2 className="text-2xl">Справочники</h2>
-          <section aria-label="Предложенные уровни" className="my-5 space-y-3">
-            <h3 className="text-xl">Предложенные уровни</h3>
-            {!data.suggestions.length && <p>Новых предложений нет.</p>}
+          <h2 className="text-2xl">{t("Справочники")}</h2>
+          <section
+            aria-label={t("Предложенные уровни")}
+            className="my-5 space-y-3"
+          >
+            <h3 className="text-xl">{t("Предложенные уровни")}</h3>
+            {!data.suggestions.length && <p>{t("Новых предложений нет.")}</p>}
             {data.suggestions.map((s) => (
               <article key={s.id} className="rounded-xl border p-4">
                 <h4>{s.name}</h4>
                 <AdminAction
                   reasonRequired={false}
-                  label="Одобрить уровень"
+                  label={t("Одобрить уровень")}
                   body={{
                     action: "level-suggestion",
                     id: s.id,
@@ -417,7 +466,7 @@ export default async function Page({
                 />
                 <AdminAction
                   reasonRequired={false}
-                  label="Отклонить уровень"
+                  label={t("Отклонить уровень")}
                   body={{
                     action: "level-suggestion",
                     id: s.id,
@@ -428,30 +477,31 @@ export default async function Page({
             ))}
           </section>
           <p className="my-4">
-            Начальное заполнение добавляет только отсутствующие значения, не
-            меняет существующие. Объявления и пользователи не создаются.
-            Используемые записи удалить нельзя; slug после создания сохраняется.
+            {t(
+              "Начальное заполнение добавляет только отсутствующие значения, не меняет существующие. Объявления и пользователи не создаются. Используемые записи удалить нельзя; slug после создания сохраняется.",
+            )}
           </p>
           <AdminAction
             reasonRequired={false}
-            label="Заполнить базовые справочники"
+            label={t("Заполнить базовые справочники")}
             body={{ action: "seed-taxonomies", confirm: true }}
           />
           {(
             [
-              ["Category", "Категории", data.categories],
-              ["Subject", "Предметы", data.subjects],
-              ["City", "Города", data.cities],
-              ["EducationLevel", "Уровни", data.levels],
-              ["ExamType", "Экзамены", data.exams],
+              ["Category", msg("Категории"), data.categories],
+              ["Subject", msg("Предметы"), data.subjects],
+              ["City", msg("Города"), data.cities],
+              ["EducationLevel", msg("Уровни"), data.levels],
+              ["ExamType", msg("Экзамены"), data.exams],
             ] as const
           ).map(([kind, label, items]) => (
             <section key={kind} className="my-8">
-              <h3 className="text-xl">{label}</h3>
+              <h3 className="text-xl">{t(label)}</h3>
               <details className="my-4">
-                <summary>Добавить: {label}</summary>
+                <summary>{t("Добавить: {label}", { label: t(label) })}</summary>
                 <TaxonomyForm kind={kind} categories={data.categories} />
               </details>
+              {/* Названия справочников показываются как в базе: их здесь редактируют. */}
               {items.map((item) => (
                 <details key={item.id} className="my-2 rounded-xl border p-3">
                   <summary>{item.name}</summary>
@@ -462,7 +512,7 @@ export default async function Page({
                   />
                   <AdminAction
                     reasonRequired={false}
-                    label="Удалить неиспользуемую запись"
+                    label={t("Удалить неиспользуемую запись")}
                     body={{
                       action: "taxonomy-delete",
                       kind,
@@ -484,17 +534,21 @@ export default async function Page({
         <nav className="mt-8 flex gap-5">
           {page > 1 && (
             <Link
-              href={`/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page - 1}`}
+              href={lp(
+                `/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page - 1}`,
+              )}
             >
-              Назад
+              {t("Назад")}
             </Link>
           )}
-          <span>Страница {page}</span>
+          <span>{t("Страница {page}", { page })}</span>
           {data.items.length === 20 && (
             <Link
-              href={`/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page + 1}`}
+              href={lp(
+                `/admin?section=${section}&search=${encodeURIComponent(search)}&page=${page + 1}`,
+              )}
             >
-              Далее
+              {t("Далее")}
             </Link>
           )}
         </nav>

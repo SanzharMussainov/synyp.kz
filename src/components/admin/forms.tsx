@@ -2,16 +2,19 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT, msg } from "@/i18n/core";
+// Подписи кнопок (label) приходят готовыми со страницы: их переводит сервер.
 const reasons = {
-  APPROVED_CONTENT: "Содержание проверено",
-  CONTACTS: "Контакты или ссылки",
-  INCOMPLETE: "Недостаточно сведений",
-  MISLEADING: "Недостоверные сведения",
-  POLICY_VIOLATION: "Нарушение правил",
-  REQUEST_REVIEW: "Запрос принят на рассмотрение",
-  RETENTION_PENDING: "Ожидается согласование хранения",
-  INVALID_REQUEST: "Запрос не подтверждён",
-  RESTORED: "Основание ограничения устранено",
+  APPROVED_CONTENT: msg("Содержание проверено"),
+  CONTACTS: msg("Контакты или ссылки"),
+  INCOMPLETE: msg("Недостаточно сведений"),
+  MISLEADING: msg("Недостоверные сведения"),
+  POLICY_VIOLATION: msg("Нарушение правил"),
+  REQUEST_REVIEW: msg("Запрос принят на рассмотрение"),
+  RETENTION_PENDING: msg("Ожидается согласование хранения"),
+  INVALID_REQUEST: msg("Запрос не подтверждён"),
+  RESTORED: msg("Основание ограничения устранено"),
 };
 const field = "mt-2 block w-full rounded-xl border bg-card p-3";
 export function AdminAction({
@@ -28,6 +31,7 @@ export function AdminAction({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const router = useRouter();
+  const { t, locale } = useI18n();
   const allowed =
     body.action === "review"
       ? body.decision === "approve"
@@ -48,7 +52,7 @@ export function AdminAction({
     try {
       const r = await fetch("/api/admin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify({
           ...body,
           ...(reasonRequired ? { reason: f.get("reason") } : {}),
@@ -58,7 +62,7 @@ export function AdminAction({
       setMessage((await r.json()).message);
       if (r.ok) router.refresh();
     } catch {
-      setMessage("Нет связи с сервером.");
+      setMessage(t("Нет связи с сервером."));
     } finally {
       setBusy(false);
     }
@@ -67,16 +71,16 @@ export function AdminAction({
     <form onSubmit={submit} className="my-3 rounded-xl border p-4 space-y-3">
       {reasonRequired && (
         <label className="block text-sm">
-          Причина
+          {t("Причина")}
           <select name="reason" required className={field} defaultValue="">
             <option value="" disabled>
-              Выберите причину
+              {t("Выберите причину")}
             </option>
             {Object.entries(reasons)
               .filter(([v]) => allowed.includes(v))
               .map(([v, n]) => (
                 <option key={v} value={v}>
-                  {n}
+                  {t(n)}
                 </option>
               ))}
           </select>
@@ -85,8 +89,10 @@ export function AdminAction({
       <label className="flex gap-2 text-sm">
         <input type="checkbox" name="checked" required />
         {review
-          ? "Я проверил весь текст, расписание, условия и отсутствие контактов перед публикацией."
-          : "Подтверждаю действие."}
+          ? t(
+              "Я проверил весь текст, расписание, условия и отсутствие контактов перед публикацией.",
+            )
+          : t("Подтверждаю действие.")}
       </label>
       <Button disabled={busy}>{label}</Button>
       <p role="status">{message}</p>
@@ -112,6 +118,7 @@ export function TaxonomyForm({
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const router = useRouter();
+  const { t, locale } = useI18n();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -119,7 +126,7 @@ export function TaxonomyForm({
     try {
       const r = await fetch("/api/admin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify({
           action: "taxonomy-save",
           kind,
@@ -136,15 +143,17 @@ export function TaxonomyForm({
       setMessage((await r.json()).message);
       if (r.ok) router.refresh();
     } catch {
-      setMessage("Ошибка соединения.");
+      setMessage(t("Ошибка соединения."));
     } finally {
       setBusy(false);
     }
   }
+  // Значения справочников вводятся и показываются по-русски, как хранятся в базе:
+  // казахский перевод названий — в словаре src/i18n/kk/taxonomy.ts.
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border p-4">
       <label className="block">
-        Название
+        {t("Название")}
         <input
           name="name"
           defaultValue={item?.name}
@@ -155,7 +164,7 @@ export function TaxonomyForm({
         />
       </label>
       <label className="block">
-        Slug (после создания не меняется)
+        {t("Slug (после создания не меняется)")}
         <input
           name="slug"
           defaultValue={item?.slug}
@@ -167,7 +176,7 @@ export function TaxonomyForm({
       </label>
       {["Subject", "City"].includes(kind) && (
         <label className="block">
-          Описание
+          {t("Описание")}
           <textarea
             name="description"
             defaultValue={item?.description}
@@ -180,14 +189,14 @@ export function TaxonomyForm({
       )}
       {kind === "Subject" && (
         <label className="block">
-          Категория
+          {t("Категория")}
           <select
             name="categoryId"
             defaultValue={item?.categoryId}
             required
             className={field}
           >
-            <option value="">Выберите</option>
+            <option value="">{t("Выберите")}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -196,7 +205,7 @@ export function TaxonomyForm({
           </select>
         </label>
       )}
-      <Button disabled={busy}>Сохранить справочник</Button>
+      <Button disabled={busy}>{t("Сохранить справочник")}</Button>
       <p role="status">{message}</p>
     </form>
   );
