@@ -20,9 +20,11 @@ import { SoftLight } from "@/components/brand/soft-light";
 import {
   catalog,
   popularCategories,
+  seoPages,
   seoTaxonomies,
 } from "@/modules/catalog/service";
 import { publicMetadata, siteOrigin } from "@/modules/catalog/seo";
+import { SeoLinks } from "@/components/catalog/landing";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getI18n } from "@/i18n/server";
 export const dynamic = "force-dynamic";
@@ -37,12 +39,14 @@ export async function generateMetadata() {
   );
 }
 export default async function Home() {
-  const [result, categories, taxonomy, { t, lp, locale }] = await Promise.all([
-    catalog(),
-    popularCategories(),
-    seoTaxonomies(),
-    getI18n(),
-  ]);
+  const [result, categories, taxonomy, pages, { t, lp, locale }] =
+    await Promise.all([
+      catalog(),
+      popularCategories(),
+      seoTaxonomies(),
+      seoPages(),
+      getI18n(),
+    ]);
   // Выделенное слово заголовка стоит внутри фразы; порядок слов зависит от языка.
   const [beforeMark = "", afterMark = ""] =
     t("В {mark} компании.").split("{mark}");
@@ -219,7 +223,7 @@ export default async function Home() {
           ))}
         </ol>
       </section>
-      {taxonomy.length > 0 && (
+      {(taxonomy.length > 0 || pages.length > 0) && (
         <section className="mt-20">
           <h2 className="motion-focus text-2xl font-black">
             {t("По предметам и городам")}
@@ -237,6 +241,11 @@ export default async function Home() {
               </Link>
             ))}
           </div>
+          {/* Подборки от трёх групп: «предмет в городе», онлайн, экзамены. */}
+          <SeoLinks
+            pages={pages.slice(0, 12)}
+            title={t("Популярные подборки")}
+          />
         </section>
       )}
       <section className="motion-reveal mt-20 grid overflow-hidden rounded-[2.5rem] shadow-lg md:grid-cols-2">

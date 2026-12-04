@@ -2599,3 +2599,130 @@ test("KK02 казахский кабинет преподавателя: пис�
     ),
   );
 });
+
+test("SEO04 подборки «предмет онлайн» и подготовка к экзамену: разметка, ссылки, казахская версия", async ({
+  page,
+}) => {
+  // Фикстура: группы 1, 5 и 9 — онлайн, направление «Математика», экзамен (после
+  // seedTaxonomies — «ЕНТ»). С середины набора сервер работает без демо-режима: на время
+  // теста эти группы и их преподаватель обычные (как в GROW01), потом всё возвращается.
+  const slugs = ["demo-lesson-1", "demo-lesson-5", "demo-lesson-9"];
+  const fixture = await db.group.findUniqueOrThrow({
+    where: { slug: "demo-lesson-1" },
+    include: { publishedRevision: { include: { subject: true, exam: true } } },
+  });
+  const subject = fixture.publishedRevision!.subject;
+  const exam = fixture.publishedRevision!.exam!;
+  const examKk = kk[exam.name] ?? exam.name;
+  await db.group.updateMany({
+    where: { slug: { in: slugs } },
+    data: { isDemo: false },
+  });
+  await db.teacherProfile.update({
+    where: { userId: fixture.teacherId },
+    data: { isDemo: false },
+  });
+  try {
+    const escape = (text: string) =>
+      text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const h1 = page.getByRole("heading", { level: 1 });
+    const structured = async () =>
+      (
+        await page
+          .locator('script[type="application/ld+json"]')
+          .allTextContents()
+      ).map((text) => JSON.parse(text));
+
+    // «Предмет онлайн»: заголовок, советы, разметка крошек, списка групп и вопросов.
+    expect(
+      (await page.goto(`/subjects/${subject.slug}/online`))?.status(),
+    ).toBe(200);
+    await expect(h1).toContainText(`${subject.name} онлайн`);
+    await expect(
+      page.getByRole("heading", { name: "Как выбрать группу" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Что спросить у преподавателя" }),
+    ).toBeVisible();
+    const data = await structured();
+    expect(data.map((d) => d["@type"])).toEqual(
+      expect.arrayContaining(["BreadcrumbList", "ItemList", "FAQPage"]),
+    );
+    const list = data.find((d) => d["@type"] === "ItemList");
+    expect(list.itemListElement.length).toBeGreaterThan(0);
+    for (const item of list.itemListElement)
+      expect(item.url).toMatch(
+        new RegExp(`^${escape(origin)}/groups/[a-z0-9-]+$`),
+      );
+    const crumbs = data
+      .find((d) => d["@type"] === "BreadcrumbList")
+      .itemListElement.map((i: { item: string }) => i.item);
+    expect(crumbs[0]).toBe(`${origin}/`);
+    expect(crumbs.at(-1)).toBe(`${origin}/subjects/${subject.slug}/online`);
+    // noindex ниже трёх групп и в демо-режиме проверяет tests/seo-pages.test.ts.
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Подготовка к экзамену: ссылка на онлайн-группы, крошки обратно.
+    await page.goto(`/exams/${exam.slug}`);
+    await expect(h1).toContainText(`Подготовка к ${exam.name}`);
+    await page
+      .getByRole("link", {
+        name: new RegExp(`^Подготовка к ${escape(exam.name)} онлайн`),
+      })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/exams/${exam.slug}/online$`));
+    await expect(h1).toContainText(`Подготовка к ${exam.name} онлайн`);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Хлебные крошки" })
+        .getByRole("link", { name: `Подготовка к ${exam.name}` }),
+    ).toHaveAttribute("href", `/exams/${exam.slug}`);
+    expect(
+      (await page.goto(`/exams/${exam.slug}/no-such-city`))?.status(),
+    ).toBe(404);
+    expect(
+      (await page.goto(`/exams/${exam.slug}?utm_source=x&x=1`))?.status(),
+    ).toBe(404);
+
+    // Казахская версия: язык, канонический адрес, ссылки внутри /kk.
+    await page.goto(`/kk/exams/${exam.slug}`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "kk");
+    await expect(h1).toContainText(`${examKk} бойынша дайындық`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `${origin}/kk/exams/${exam.slug}`,
+    );
+    await expect(
+      page
+        .getByRole("navigation", { name: kk["Хлебные крошки"] })
+        .getByRole("link", { name: kk["Каталог"] }),
+    ).toHaveAttribute("href", "/kk/groups");
+
+    // Перелинковка: подборки на главной и в каталоге.
+    for (const path of ["/", "/groups"]) {
+      await page.goto(path);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Популярные подборки" })
+          .getByRole("link", {
+            name: new RegExp(`^${escape(subject.name)} онлайн`),
+          }),
+      ).toHaveAttribute("href", `/subjects/${subject.slug}/online`);
+    }
+  } finally {
+    await db.group.updateMany({
+      where: { slug: { in: slugs } },
+      data: { isDemo: true },
+    });
+    await db.teacherProfile.update({
+      where: { userId: fixture.teacherId },
+      data: { isDemo: true },
+    });
+  }
+});

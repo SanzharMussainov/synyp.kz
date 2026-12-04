@@ -9,7 +9,8 @@ import { Filters } from "@/components/catalog/filters";
 import { QuickFilters } from "@/components/catalog/quick-filters";
 import { SoftLight } from "@/components/brand/soft-light";
 import { Words } from "@/components/ui/words";
-import { catalog, facets } from "@/modules/catalog/service";
+import { catalog, facets, seoPages } from "@/modules/catalog/service";
+import { SeoLinks } from "@/components/catalog/landing";
 import {
   parseFilters,
   filterUrl,
@@ -36,9 +37,10 @@ export async function generateMetadata({ searchParams }: Props) {
 }
 export default async function Groups({ searchParams }: Props) {
   const f = parseFilters(await searchParams);
-  const [result, options, { t }] = await Promise.all([
+  const [result, options, pages, { t }] = await Promise.all([
     catalog(f),
     facets(),
+    seoPages(),
     getI18n(),
   ]);
   if (f.page > 1 && f.page > result.pages) notFound();
@@ -74,6 +76,10 @@ export default async function Groups({ searchParams }: Props) {
         pages={result.pages}
         href={(page) => `/groups${filterUrl(f, page)}`}
       />
+      {/* Перелинковка: подборки от трёх групп — на первой странице без фильтров. */}
+      {!hasFilters(f) && f.page === 1 && (
+        <SeoLinks pages={pages.slice(0, 24)} title={t("Популярные подборки")} />
+      )}
     </Marketplace>
   );
 }

@@ -2,8 +2,9 @@ import type { LandingFacts } from "./service";
 import type { Locale } from "@/i18n/paths";
 import { dateText, priceText } from "./presentation";
 
-// Тексты страниц предметов, городов и «предмет в городе» для поиска (решение владельца
-// от 3 декабря 2026 года). Всё собирается из фактов каталога (landingFacts), поэтому
+// Тексты подборок для поиска: предмет, город, «предмет в городе», «предмет онлайн»,
+// подготовка к экзамену — общая, в городе и онлайн (решения владельца от 3 и 4 декабря
+// 2026 года). Всё собирается из фактов каталога (landingFacts), поэтому
 // текст всегда правдив и у каждой страницы свой. Названия не склоняются: предмет — в
 // кавычках («по направлению «Английский язык»»), город — «в городе Алматы».
 //
@@ -75,11 +76,29 @@ export function audience(levels: string[], locale: Locale = "ru") {
   return (locale === "kk" ? audienceKk : audienceRu)[audienceKind(levels)];
 }
 
-export type LandingNames = { subject?: string; city?: string };
+/**
+ * Что показывает страница: направление или экзамен (названия из базы, по-русски), город
+ * или только онлайн-группы.
+ */
+export type LandingNames = {
+  subject?: string;
+  exam?: string;
+  city?: string;
+  online?: boolean;
+};
+/** «по направлению «Математика»», «для подготовки к ЕНТ» или пусто. */
+function topic(n: LandingNames) {
+  return n.subject
+    ? `по направлению «${n.subject}»`
+    : n.exam
+      ? `для подготовки к ${n.exam}`
+      : "";
+}
 function where(n: LandingNames) {
   return [
-    n.subject ? `по направлению «${n.subject}»` : "",
+    topic(n),
     n.city ? `в городе ${n.city}` : "",
+    n.online ? "онлайн" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -101,11 +120,20 @@ function language(name: string) {
 }
 
 // ---- Казахский текст
+/** «Ағылшын тілі» бағыты бойынша», «ҰБТ бойынша дайындыққа арналған» или пусто. */
+function topicKk(n: LandingNames, i: LandingI18n) {
+  return n.subject
+    ? `«${i.t(n.subject)}» бағыты бойынша`
+    : n.exam
+      ? `${i.t(n.exam)} бойынша дайындыққа арналған`
+      : "";
+}
 /** «Алматы қаласында «Ағылшын тілі» бағыты бойынша». */
 function whereKk(n: LandingNames, i: LandingI18n) {
   return [
     n.city ? `${i.t(n.city)} қаласында` : "",
-    n.subject ? `«${i.t(n.subject)}» бағыты бойынша` : "",
+    topicKk(n, i),
+    n.online ? "онлайн" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -128,6 +156,14 @@ function languageKk(name: string, i: LandingI18n) {
 function titleKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
   const who = audience(f.levels, "kk");
   const lessons = (who ? who + " " : "") + "топтық сабақтар";
+  if (n.exam) {
+    const exam = i.t(n.exam);
+    if (n.city)
+      return `${i.t(n.city)} қаласында ${exam} бойынша дайындық: ${lessons}`;
+    if (n.online) return `${exam} бойынша онлайн дайындық: ${lessons}`;
+    return `${exam} бойынша дайындық: ${lessons}`;
+  }
+  if (n.subject && n.online) return `${i.t(n.subject)} онлайн: ${lessons}`;
   if (n.subject && n.city)
     return `${i.t(n.subject)}, ${i.t(n.city)} қаласы: ${lessons}`;
   if (n.subject) return `${i.t(n.subject)}: ${lessons}`;
@@ -137,7 +173,7 @@ function introKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
   const parts: string[] = [];
   const one = f.total === 1;
   const formats =
-    n.city && !n.subject
+    (n.city && !n.subject && !n.exam) || n.online
       ? ""
       : f.online && f.offline
         ? `: ${f.online} онлайн және ${f.offline} бетпе-бет`
@@ -151,9 +187,10 @@ function introKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
   parts.push(
     `synyp.kz сайтында ${whereKk(n, i)} ${f.total} топ бар${formats}.`,
   );
-  if (n.city && !n.subject && f.related.length)
+  if (n.online) parts.push("Кез келген қаладан оқуға болады.");
+  if (n.city && !n.subject && !n.exam && f.related.length)
     parts.push(`Бағыттар: ${listKk(f.related.map((r) => i.t(r.name)))}.`);
-  if (n.subject && !n.city && f.related.length)
+  if ((n.subject || n.exam) && !n.city && f.related.length)
     parts.push(
       `Бетпе-бет сабақтар мына қалаларда бар: ${listKk(f.related.map((r) => i.t(r.name)))}.`,
     );
@@ -170,7 +207,7 @@ function introKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
   return parts.join(" ");
 }
 function faqKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
-  const subject = n.subject && i.t(n.subject);
+  const about = topicKk(n, i);
   const faq: { question: string; answer: string }[] = [
     {
       question: `${whereKk(n, i)} топтық сабақтар қанша тұрады?`,
@@ -178,16 +215,24 @@ function faqKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
     },
   ];
   const online = f.onlineElsewhere;
-  faq.push({
-    question: "Онлайн оқуға бола ма?",
-    answer: online
-      ? subject
-        ? `Иә: «${subject}» бағыты бойынша ${online} топ онлайн өтеді — кез келген қаладан оқуға болады.`
-        : `Иә: ${online} топ онлайн өтеді — кез келген қаладан оқуға болады. Оларды каталогтан «Онлайн» батырмасы арқылы табуға болады.`
-      : subject
-        ? `Қазір «${subject}» бағыты бойынша онлайн топтар жоқ — тек бетпе-бет сабақтар.`
-        : "Қазір онлайн топтар жоқ — тек бетпе-бет сабақтар.",
-  });
+  faq.push(
+    n.online
+      ? {
+          question: "Онлайн сабақтар қалай өтеді?",
+          answer:
+            "Карточкадағы уақыт топтың уақыт белдеуі бойынша көрсетілген. Бағдарлама мен сабақ өтетін платформаны мұғалімнен нақтылаңыз: оның байланыс деректері өтінім мақұлданғаннан кейін ашылады.",
+        }
+      : {
+          question: "Онлайн оқуға бола ма?",
+          answer: online
+            ? about
+              ? `Иә: ${about} ${online} топ онлайн өтеді — кез келген қаладан оқуға болады.`
+              : `Иә: ${online} топ онлайн өтеді — кез келген қаладан оқуға болады. Оларды каталогтан «Онлайн» батырмасы арқылы табуға болады.`
+            : about
+              ? `Қазір ${about} онлайн топтар жоқ — тек бетпе-бет сабақтар.`
+              : "Қазір онлайн топтар жоқ — тек бетпе-бет сабақтар.",
+        },
+  );
   if (f.trial)
     faq.push({
       question: "Тегін сынақ сабағы бар ма?",
@@ -217,6 +262,13 @@ export function landingTitle(
 ) {
   if (i.locale === "kk") return titleKk(n, f, i);
   const who = audience(f.levels);
+  const lessons = `групповые занятия${who ? " " + who : ""}`;
+  if (n.exam) {
+    if (n.city) return `Подготовка к ${n.exam} в городе ${n.city}: ${lessons}`;
+    if (n.online) return `Подготовка к ${n.exam} онлайн: ${lessons}`;
+    return `Подготовка к ${n.exam}: ${lessons}`;
+  }
+  if (n.subject && n.online) return `${n.subject} онлайн: ${lessons}`;
   if (n.subject && n.city)
     return `${n.subject} в городе ${n.city}: групповые занятия${who ? " " + who : ""}`;
   if (n.subject)
@@ -233,9 +285,10 @@ export function landingIntro(
   if (i.locale === "kk") return introKk(n, f, i);
   const parts: string[] = [];
   const one = f.total === 1;
-  // На странице города — только очные группы этого города, формат очевиден.
+  // На странице города — только очные группы этого города, на странице «онлайн» —
+  // только онлайн-группы: формат очевиден.
   const formats =
-    n.city && !n.subject
+    (n.city && !n.subject && !n.exam) || n.online
       ? ""
       : f.online && f.offline
         ? `: ${f.online} онлайн и ${f.offline} очно`
@@ -247,9 +300,10 @@ export function landingIntro(
             ? " — очные занятия"
             : ", все очные";
   parts.push(`На synyp.kz ${groups(f.total)} ${where(n)}${formats}.`);
-  if (n.city && !n.subject && f.related.length)
+  if (n.online) parts.push("Заниматься можно из любого города.");
+  if (n.city && !n.subject && !n.exam && f.related.length)
     parts.push(`Направления: ${list(f.related.map((r) => r.name))}.`);
-  if (n.subject && !n.city && f.related.length)
+  if ((n.subject || n.exam) && !n.city && f.related.length)
     parts.push(
       `Очные занятия есть в городах: ${list(f.related.map((r) => r.name))}.`,
     );
@@ -282,16 +336,25 @@ export function landingFaq(
   // Онлайн-группы, доступные тому, кто смотрит эту страницу (для страницы города и
   // «предмет в городе» — онлайн-группы всего сайта или этого направления).
   const online = f.onlineElsewhere;
-  faq.push({
-    question: "Можно ли заниматься онлайн?",
-    answer: online
-      ? n.subject
-        ? `Да: по направлению «${n.subject}» ${groups(online)} ${pass(online)} онлайн — заниматься можно из любого города.`
-        : `Да: ${groups(online)} ${pass(online)} онлайн — заниматься можно из любого города. Их можно найти в каталоге кнопкой «Онлайн».`
-      : n.subject
-        ? `Сейчас по направлению «${n.subject}» онлайн-групп нет — только очные.`
-        : "Сейчас онлайн-групп нет — только очные.",
-  });
+  const about = topic(n);
+  faq.push(
+    n.online
+      ? {
+          question: "Как проходят онлайн-занятия?",
+          answer:
+            "Время в карточке указано по часовому поясу группы. Программу и платформу для занятий уточните у преподавателя: его контакты откроются после одобрения заявки.",
+        }
+      : {
+          question: "Можно ли заниматься онлайн?",
+          answer: online
+            ? about
+              ? `Да: ${about} ${groups(online)} ${pass(online)} онлайн — заниматься можно из любого города.`
+              : `Да: ${groups(online)} ${pass(online)} онлайн — заниматься можно из любого города. Их можно найти в каталоге кнопкой «Онлайн».`
+            : about
+              ? `Сейчас ${about} онлайн-групп нет — только очные.`
+              : "Сейчас онлайн-групп нет — только очные.",
+        },
+  );
   if (f.trial)
     faq.push({
       question: "Есть ли бесплатное пробное занятие?",
