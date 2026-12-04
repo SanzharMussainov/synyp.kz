@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { auth } from "./engine";
 import { DomainError } from "./errors";
 import { describeError, originError } from "./error-help";
-import { clientLimit, limit } from "./rate-limit";
+import { clientLimit, limit, loginLimit } from "./rate-limit";
 import { settings } from "./settings";
 import { emailRequestSchema, loginSchema, registerSchema } from "./validation";
 import {
@@ -78,7 +78,7 @@ export async function handleAuth(request: Request, action: string) {
     }
     if (action === "login") {
       const data = loginSchema.parse(body);
-      await limit("login", data.email);
+      const attempt = await loginLimit(request.headers, data.email);
       const response = await auth().api.signInEmail({
         body: data,
         headers: request.headers,
@@ -105,6 +105,7 @@ export async function handleAuth(request: Request, action: string) {
         TEACHER: "/teacher",
         ADMIN: "/admin",
       }[user.role];
+      await attempt.succeeded();
       const result = json({ message: t("Вход выполнен."), cabinet });
       for (const cookie of response.headers.getSetCookie())
         result.headers.append("set-cookie", cookie);

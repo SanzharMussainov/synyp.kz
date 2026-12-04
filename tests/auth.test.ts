@@ -6,7 +6,11 @@ import { db } from "./fixture-db";
 import { handleAuth } from "@/modules/auth/http";
 import { requireUser } from "@/modules/auth/service";
 import { verifyPassword } from "@/modules/auth/password";
-import { limit } from "@/modules/auth/rate-limit";
+import {
+  LOGIN_ACCOUNT_CEILING,
+  LOGIN_ATTEMPTS,
+  limit,
+} from "@/modules/auth/rate-limit";
 import { bootstrapAdmin } from "@/modules/auth/bootstrap";
 import { sendPendingMail } from "@/modules/notifications/outbox";
 import { totp } from "@/modules/auth/totp";
@@ -404,6 +408,66 @@ describe("Защита HTTP и почта", () => {
     });
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("900");
+  });
+  it("LOGIN-LIMIT-01 успешный вход не тратит попытки, считаются только неудачные", async () => {
+    await verified();
+    const wrong = () => post("login", { email, password: password + "x" });
+    for (let i = 0; i < LOGIN_ATTEMPTS - 1; i++)
+      expect((await wrong()).status).toBe(401);
+    await login();
+    // До решения владельца успешный вход тоже считался, и эта попытка была бы 429.
+    expect((await wrong()).status).toBe(401);
+    expect((await wrong()).status).toBe(429);
+    // Исчерпанный лимит закрывает и верный пароль: подбор не продолжить.
+    expect((await post("login", { email, password })).status).toBe(429);
+  });
+  it("LOGIN-LIMIT-02 посторонний с одного адреса не закрывает вход владельцу аккаунта", async () => {
+    await verified();
+    const from = (ip: string, pass: string) =>
+      handleAuth(
+        new Request(`${origin}/api/auth/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: origin,
+            "X-Synyp-Client-Ip": ip,
+          },
+          body: JSON.stringify({ email, password: pass }),
+        }),
+        "login",
+      );
+    process.env.SYNYP_CLIENT_IP_HEADER = "x-synyp-client-ip";
+    try {
+      for (let i = 0; i < LOGIN_ATTEMPTS; i++)
+        expect((await from("203.0.113.66", "wrong-password-0")).status).toBe(
+          401,
+        );
+      expect((await from("203.0.113.66", "wrong-password-0")).status).toBe(429);
+      // Владелец со своего адреса входит.
+      expect((await from("198.51.100.10", password)).status).toBe(200);
+      // Попытки сверх бюджета пары не расходуют потолок аккаунта.
+      const ceilingKey = createHmac("sha256", process.env.AUTH_SECRET!)
+        .update(`login-ceiling:${email}`)
+        .digest("hex");
+      const ceiling = await db.rateLimitBucket.findUniqueOrThrow({
+        where: { key: ceilingKey },
+      });
+      expect(ceiling.count).toBe(LOGIN_ATTEMPTS);
+      // Подбор с многих адресов упирается в потолок аккаунта.
+      await db.rateLimitBucket.update({
+        where: { key: ceilingKey },
+        data: { count: LOGIN_ACCOUNT_CEILING },
+      });
+      const blocked = await from("192.0.2.200", "wrong-password-0");
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get("retry-after")).toBe("900");
+      expect((await from("192.0.2.201", password)).status).toBe(429);
+      // Ключи не содержат email и адрес.
+      for (const row of await db.rateLimitBucket.findMany())
+        expect(row.key).not.toMatch(/example|203\.0/);
+    } finally {
+      delete process.env.SYNYP_CLIENT_IP_HEADER;
+    }
   });
   it("атомарно ограничивает параллельные запросы, не хранит email в ключах", async () => {
     const results = await Promise.allSettled(

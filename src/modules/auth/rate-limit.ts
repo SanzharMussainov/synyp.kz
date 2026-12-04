@@ -31,6 +31,44 @@ export async function clientLimit(
   await limit(`${scope}-ceiling`, "all", budget.ceiling, seconds);
 }
 
+/** Неудачных попыток входа за 15 минут: с одного адреса на аккаунт (или всего без адреса). */
+export const LOGIN_ATTEMPTS = 5;
+/** Потолок неудачных попыток на аккаунт со всех адресов за 15 минут. */
+export const LOGIN_ACCOUNT_CEILING = 30;
+
+/**
+ * Лимит входа по email (решение владельца от 4 декабря 2026 года). С адресом клиента от
+ * прокси — LOGIN_ATTEMPTS попыток на пару «аккаунт + адрес» и общий потолок аккаунта
+ * LOGIN_ACCOUNT_CEILING: посторонний с одного адреса больше не закрывает вход владельцу
+ * аккаунта, а подбор пароля с многих адресов всё равно ограничен потолком. Пара
+ * проверяется первой, поэтому попытки сверх её бюджета потолок не расходуют. Без адреса
+ * (локальный запуск) — LOGIN_ATTEMPTS на email, как раньше.
+ *
+ * Попытка резервируется до проверки пароля атомарно: параллельные запросы не обходят
+ * лимит. Успешный вход возвращает её (`succeeded`), поэтому считаются только неудачные.
+ */
+export async function loginLimit(headers: Headers, email: string) {
+  const ip = clientIp(headers);
+  const keys = ip
+    ? [
+        await limit(
+          "login-client",
+          JSON.stringify([ip, email]),
+          LOGIN_ATTEMPTS,
+        ),
+        await limit("login-ceiling", email, LOGIN_ACCOUNT_CEILING),
+      ]
+    : [await limit("login", email, LOGIN_ATTEMPTS)];
+  return {
+    async succeeded() {
+      for (const key of keys)
+        await db.$executeRaw`
+          UPDATE "RateLimitBucket" SET "count" = "count" - 1
+          WHERE "key" = ${key} AND "count" > 0 AND "expiresAt" > ${new Date()}`;
+    },
+  };
+}
+
 export async function limit(
   scope: string,
   value: string,
@@ -53,4 +91,5 @@ export async function limit(
       429,
       retryText[seconds] ?? "Слишком много запросов. Повторите позже.",
     );
+  return key;
 }
