@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Self-test of ops/monitor without network, systemd or Docker: fake curl, docker, openssl,
+# df, systemctl and (where chmod has no effect, e.g. Git Bash on NTFS) stat come first in
+# PATH. Nothing is sent anywhere. Run from any directory, in Git Bash or on Linux:
+#   bash ops/monitor/selftest.sh
+set -uo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export T="$work"
+mkdir -p "$work/bin" "$work/backup" "$work/state"
+tab=$'\t'
+passed=0
+failed=0
+check() { # check <name> <command...>
+  local name=$1
+  shift
+  if "$@"; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "FAIL: $name" >&2; fi
+}
+has() { [[ -f "$1" ]] && grep -qF -- "$2" "$1"; }
+lacks() { [[ ! -f "$1" ]] || ! grep -qF -- "$2" "$1"; }
+first_line() { [[ -f "$1" && "$(head -1 "$1")" == "$2" ]]; }
+absent() { local file; for file; do [[ ! -e "$file" ]] || return 1; done; }
+exited() { [[ $status -eq $1 ]] && absent "${@:2}"; } # status of the previous run
+status=0
+crlf_line() { [[ -f "$1" && "$(<"$1")" == *"$2"$'\r\n'* ]]; } # grep in Git Bash drops CR
+
+for script in "$here"/*.sh "$root/ops/backup/scheduled.sh"; do
+  check "bash -n $(basename "$script")" bash -n "$script"
+done
+
+# --- fakes -------------------------------------------------------------------------------
+cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  ready='{"ready":true}'
+  if [[ "$arg" == */api/health ]]; then printf '%s' "${FAKE_HEALTH:-$ready}"; exit 0; fi
+done
+printf '%s\n' "$@" >"$T/curl.args"
+cat >"$T/curl.config"
+upload=$(sed -n 's/^upload-file = "\(.*\)"$/\1/p' "$T/curl.config")
+[[ -z "$upload" ]] || cp "$upload" "$T/curl.upload"
+if [[ -n "${FAKE_CURL_FAIL:-}" ]]; then echo "curl: (22) failed near $FAKE_CURL_FAIL" >&2; exit 22; fi
+printf '%s' "${FAKE_CURL_OUT:-}"
+EOF
+cat >"$work/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo healthy
+EOF
+cat >"$work/bin/openssl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == x509 ]]; then cat >/dev/null; echo "notAfter=$(date -u -d '+60 days' '+%b %d %H:%M:%S %Y GMT')"; fi
+EOF
+cat >"$work/bin/df" <<'EOF'
+#!/usr/bin/env bash
+printf 'Use%%\n %s%%\n' "${FAKE_DISK:-40}"
+EOF
+cat >"$work/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+cat "$T/failed-units" 2>/dev/null
+exit 0
+EOF
+touch "$work/probe" && chmod 600 "$work/probe"
+if [[ "$(stat -c %a "$work/probe")" != 600 ]]; then
+  cat >"$work/bin/stat" <<'EOF'
+#!/usr/bin/env bash
+printf '%s %s\n' "${FAKE_MODE:-600}" "$EUID"
+EOF
+  set_mode() { export FAKE_MODE=$1; }
+else
+  set_mode() { chmod "$1" "$work/monitor.env" "$work/app.env"; }
+fi
+chmod +x "$work/bin/"*
+export PATH="$work/bin:$PATH"
+
+# --- notify.sh: alert, silence, reminder, change, recovery, fallback ----------------------
+export SYNYP_DOMAIN=example.test MONITOR_STATE_DIR="$work/state" MONITOR_REPEAT_HOURS=6
+export MONITOR_ALERT_COMMAND='cat >"$T/msg"; exit "${PRIMARY_EXIT:-0}"'
+export MONITOR_ALERT_FALLBACK_COMMAND='cat >"$T/fallback"; exit "${FALLBACK_EXIT:-0}"'
+state="$work/state/state"
+notify() { rm -f "$work/msg" "$work/fallback"; printf '%b' "$1" | bash "$here/notify.sh"; }
+disk90="disk:/${tab}disk /: 90% used\n"
+disk91="disk:/${tab}disk /: 91% used\n"
+tls="tls${tab}TLS certificate expires in 5 days\n"
+
+notify ''
+check "all passed, no state: silent" absent "$work/msg" "$state"
+notify "$disk90"
+check "new failure: alert" first_line "$work/msg" "Synyp example.test: ошибка"
+check "alert lists the failure" has "$work/msg" "- disk /: 90% used"
+check "alert saves the state" has "$state" "disk:/"
+notify "$disk90"
+check "same failure: silent" test ! -e "$work/msg"
+notify "$disk91"
+check "same key, new text: silent" test ! -e "$work/msg"
+sed -i 's/^sent=.*/sent=1/' "$state"
+MONITOR_REPEAT_HOURS=0 notify "$disk91"
+check "repeat 0: never repeated" test ! -e "$work/msg"
+notify "$disk91"
+check "after repeat hours: reminder" first_line "$work/msg" "Synyp example.test: ошибка не исправлена"
+check "reminder has the current text" has "$work/msg" "91% used"
+notify "$disk91"
+check "reminder sent: silent again" test ! -e "$work/msg"
+notify "$disk91$tls"
+check "second failure: changed" first_line "$work/msg" "Synyp example.test: ошибки изменились"
+check "changed lists both" has "$work/msg" "TLS certificate expires in 5 days"
+notify "$tls"
+check "one fixed: changed" first_line "$work/msg" "Synyp example.test: ошибки изменились"
+check "fixed one is listed" has "$work/msg" "Исправлено:"
+PRIMARY_EXIT=1 notify ''
+check "primary fails: fallback delivers recovery" first_line "$work/fallback" "Synyp example.test: восстановлено"
+check "recovery clears the state" test ! -e "$state"
+PRIMARY_EXIT=1 FALLBACK_EXIT=1 notify "$tls" 2>/dev/null
+check "nothing delivered: exit 1" test $? -eq 1
+check "nothing delivered: no state" test ! -e "$state"
+notify "$tls"
+check "retried on the next run" first_line "$work/msg" "Synyp example.test: ошибка"
+notify ''
+check "recovery" first_line "$work/msg" "Synyp example.test: восстановлено"
+check "recovery lists the old failure" has "$work/msg" "TLS certificate"
+notify ''
+check "recovered: silent" test ! -e "$work/msg"
+MONITOR_ALERT_COMMAND='' notify "$tls"
+check "no alert command: nothing" absent "$work/msg" "$state"
+MONITOR_REPEAT_HOURS=abc notify "$tls" 2>/dev/null
+check "bad MONITOR_REPEAT_HOURS: exit 2" test $? -eq 2
+
+# --- alert-telegram.sh -------------------------------------------------------------------
+token='123456:TEST-token_abc'
+printf 'TELEGRAM_BOT_TOKEN=%s\r\nTELEGRAM_CHAT_ID="-1001234"\r\n' "$token" >"$work/monitor.env"
+printf 'SMTP_MODE=disabled\n' >"$work/app.env"
+set_mode 600
+export MONITOR_ENV_FILE="$work/monitor.env"
+telegram() { rm -f "$work/curl."*; printf '%b' "$1" | bash "$here/alert-telegram.sh" 2>"$work/err"; }
+telegram 'Synyp: test\nline "quoted" \\ back\n'
+check "telegram: exit 0" test $? -eq 0
+check "telegram: url with token in curl config" has "$work/curl.config" "url = \"https://api.telegram.org/bot$token/sendMessage\""
+check "telegram: chat id in config" has "$work/curl.config" 'data-urlencode = "chat_id=-1001234"'
+check "telegram: text escaped" has "$work/curl.config" 'text=Synyp: test\nline \"quoted\" \\ back\n"'
+check "telegram: no token in arguments" lacks "$work/curl.args" "$token"
+check "telegram: no chat id in arguments" lacks "$work/curl.args" "1001234"
+FAKE_CURL_FAIL="bot$token" telegram 'x\n'
+check "telegram: curl failure exits 1" test $? -eq 1
+check "telegram: error masks token" lacks "$work/err" "$token"
+check "telegram: error kept" has "$work/err" "<token>"
+rm -f "$work/curl."*
+FAKE_CURL_OUT='{"ok":true,"result":[{"message":{"chat":{"id":-1005,"type":"private"}}},{"message":{"chat":{"id":77}}}]}' \
+  bash "$here/alert-telegram.sh" --chats >"$work/chats" </dev/null
+check "telegram --chats: exit 0" test $? -eq 0
+check "telegram --chats: getUpdates" has "$work/curl.config" "url = \"https://api.telegram.org/bot$token/getUpdates\""
+check "telegram --chats: ids" test "$(tr '\n' ' ' <"$work/chats")" = "-1005 77 "
+check "telegram --chats: no token in arguments" lacks "$work/curl.args" "$token"
+set_mode 644
+telegram 'x\n'; status=$?
+check "telegram: open settings file refused" exited 2 "$work/curl.config"
+set_mode 600
+printf 'TELEGRAM_BOT_TOKEN=\nTELEGRAM_CHAT_ID=1\n' >"$work/monitor.env"
+telegram 'x\n'; status=$?
+check "telegram: empty token refused" exited 2 "$work/curl.config"
+printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=1\nTELEGRAM_API_URL=http://example.test\n' "$token" >"$work/monitor.env"
+telegram 'x\n'; status=$?
+check "telegram: plain http to another host refused" exited 2 "$work/curl.config"
+
+# --- alert-mail.sh -----------------------------------------------------------------------
+printf 'MONITOR_MAIL_TO=owner@example.test\nMONITOR_SMTP_ENV_FILE=%s\n' "$work/app.env" >"$work/monitor.env"
+mail() { rm -f "$work/curl."*; printf '%b' "$1" | bash "$here/alert-mail.sh" 2>"$work/err"; }
+mail 'x\n'; status=$?
+check "mail: SMTP not approved refused" exited 2 "$work/curl.config"
+password='p"ss\wd'
+cat >"$work/app.env" <<EOF
+SMTP_MODE=approved-tls
+SMTP_PROVIDER_APPROVED=yes
+SMTP_HOST=smtp.example.test
+SMTP_PORT=465
+SMTP_USER=robot@example.test
+SMTP_PASSWORD=$password
+SMTP_FROM=Synyp <noreply@example.test>
+EOF
+set_mode 600
+mail 'Synyp example.test: ошибка\n- disk /: 90% used\n'
+check "mail: exit 0" test $? -eq 0
+check "mail: smtps on 465" has "$work/curl.config" 'url = "smtps://smtp.example.test:465"'
+check "mail: credentials escaped in config" has "$work/curl.config" 'user = "robot@example.test:p\"ss\\wd"'
+check "mail: envelope sender" has "$work/curl.config" 'mail-from = "noreply@example.test"'
+check "mail: TLS required" has "$work/curl.config" "ssl-reqd"
+check "mail: no password in arguments" lacks "$work/curl.args" "ss\\wd"
+check "mail: encoded subject" has "$work/curl.upload" "Subject: =?UTF-8?B?$(printf 'Synyp example.test: ошибка' | base64 -w0)?="
+check "mail: body" has "$work/curl.upload" "- disk /: 90% used"
+check "mail: CRLF lines" crlf_line "$work/curl.upload" "To: owner@example.test"
+check "mail: message file removed" test ! -e "$(sed -n 's/^upload-file = "\(.*\)"$/\1/p' "$work/curl.config")"
+sed -i 's/^SMTP_PORT=465$/SMTP_PORT=587/' "$work/app.env"
+FAKE_CURL_FAIL="$password" mail 'x\n'
+check "mail: STARTTLS port uses smtp://" has "$work/curl.config" 'url = "smtp://smtp.example.test:587"'
+check "mail: error masks password" lacks "$work/err" "$password"
+
+# --- check.sh end to end -----------------------------------------------------------------
+export SYNYP_ROOT="$root" BACKUP_DIR="$work/backup" MONITOR_STATE_DIR="$work/state"
+rm -f "$state"
+touch "$work/backup/synyp-20261204T020000Z.dump.gpg" "$work/backup/synyp-avatars-20261204T020000Z.tar.gpg" \
+  "$work/backup/offsite-last-success"
+run_check() { rm -f "$work/msg"; bash "$here/check.sh" >"$work/out" 2>&1; }
+printf 'synyp-monitor.service loaded failed failed Synyp health checks\n' >"$work/failed-units"
+run_check
+check "check: all passed (monitor unit ignored)" test $? -eq 0
+check "check: passed line" has "$work/out" "synyp monitor: all checks passed"
+check "check: no alert when healthy" test ! -e "$work/msg"
+printf 'synyp-backup.service loaded failed failed Synyp backup\n' >>"$work/failed-units"
+run_check
+check "check: failed unit exits 1" test $? -eq 1
+check "check: failed unit alert" has "$work/msg" "systemd unit synyp-backup.service failed"
+check "check: failed unit in journal" has "$work/out" "synyp monitor: systemd unit synyp-backup.service failed"
+check "check: state keyed by unit" has "$state" "unit:synyp-backup.service$tab"
+touch -d '2 days ago' "$work/backup/offsite-last-success"
+FAKE_DISK=86 run_check
+check "check: stale offsite copy reported" has "$work/msg" "no transfer to the second storage confirmed"
+check "check: full disk reported" has "$work/msg" "disk /: 86% used"
+FAKE_DISK=87 run_check
+check "check: same failures again: silent" test ! -e "$work/msg"
+rm -f "$work/failed-units"
+touch "$work/backup/offsite-last-success"
+FAKE_HEALTH='{"ready":false}' run_check
+check "check: health not ready reported" has "$work/msg" "health endpoint is not ready"
+run_check
+check "check: recovery after fixes" first_line "$work/msg" "Synyp example.test: восстановлено"
+
+echo "ops/monitor selftest: $passed passed, $failed failed"
+(( failed == 0 ))

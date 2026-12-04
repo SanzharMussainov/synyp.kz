@@ -1,5 +1,12 @@
 # Текущее состояние Synyp
 
+4 декабря 2026 года, вечер (Claude Code, по поручению владельца). Ветка `claude/monitoring` от `main` (`3cd979b`): тревоги мониторинга production доходят до владельца. Не слита и не отправлена; миграции, роли PostgreSQL, MFA, финансы и базы не затронуты.
+
+- `ops/monitor/alert-telegram.sh` — отправка в Telegram через `curl`; токен и chat id только из `/etc/synyp/monitor.env` (права 600), передаются `curl` через стандартный ввод, в ошибках токен скрыт; `--chats` показывает chat id. Запасной канал — `ops/monitor/alert-mail.sh` (письмо через согласованный SMTP из `app.env`, тоже `curl`).
+- `ops/monitor/notify.sh` — без спама: тревога при появлении или изменении набора ошибок, напоминание раз в `MONITOR_REPEAT_HOURS` (6), «восстановлено»; состояние в `/var/lib/synyp/monitor/state`.
+- `check.sh`: новые проверки — упавшие задания systemd `synyp-*` и свежесть копии во втором хранилище (метка `offsite-last-success`, её пишет `ops/backup/scheduled.sh`). Доля ответов 5xx не считается: у Caddy нет журнала запросов и метрик — следующий шаг и решение владельца (`docs/DEPLOY_PRODUCTION.md`, 11.5).
+- Проверено: `bash ops/monitor/selftest.sh` (поддельные `curl`, `systemctl`, `docker`) — Git Bash и `ubuntu:24.04` без сети, 72 PASS; настоящий `curl` — против локальной заглушки на `127.0.0.1`. Не проверено: реальная отправка в Telegram и письмом, работа на сервере, `shellcheck` (нет локально).
+
 4 декабря 2026 года, день, после слияния (Claude Code, по поручению владельца). Основная БД `toptap_dev` обновлена 28 → 29 миграций, релиз `1f28d5c` активирован.
 
 - Порядок: `npm run local:release` (релиз `1f28d5c` собран) → `npm run local:stop` → `docker stop -t 60 toptap-dev-db-1` (код 0) → `npm run db:rehearse-main` — PASS на копии, `toptap_dev` не менялась → `npm run db:migrate-main -- --after-verified-rehearsal --update`: резервная копия `820a83c3-…` с проверкой восстановления, все проверки PASS (роли, права `synyp_runtime` и `synyp_finance_admin`, история пересмотров), данные 52 таблиц не изменились, пароли не менялись, релиз активирован → `npm run local:start`.
