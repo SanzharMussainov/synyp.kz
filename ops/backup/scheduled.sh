@@ -7,6 +7,11 @@ mapfile -t archives < <(docker compose --env-file /etc/synyp/compose.env -f comp
 for archive in "${archives[@]}"; do
   bash ops/backup/offsite.sh "$archive"
 done
+# Marker for ops/monitor/check.sh: its age is the time since both archives of the last run
+# were verified in the second storage. Holds only the archive names and the time.
+marker="${BACKUP_DIR:?}/offsite-last-success"
+printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${archives[*]}" >"$marker.tmp"
+mv -f "$marker.tmp" "$marker"
 # Old local archives go only after the new pair is safely in the second storage.
 bash ops/backup/prune.sh
 

@@ -1,55 +1,82 @@
 #!/usr/bin/env bash
 # Health of a production host (compose.production.yaml in /opt/synyp). Run by
 # synyp-monitor.timer every 5 minutes. Prints one line per failed check to the journal
-# and exits 1; with MONITOR_ALERT_COMMAND set (in /etc/synyp/monitor.env) the same lines
-# are piped to that command, e.g. a mail or messenger script approved by the operator.
-# Reads only: container health, the public health endpoint, the certificate, disk usage
-# and the age of the newest backups. Prints no secrets and no personal data.
+# and exits 1. With MONITOR_ALERT_COMMAND set (in /etc/synyp/monitor.env) the result goes
+# to ops/monitor/notify.sh, which sends a message only when the set of failures appears or
+# changes, repeats it every MONITOR_REPEAT_HOURS and reports the recovery.
+# Reads only: container health, the public health endpoint, the certificate, disk usage,
+# failed synyp-* systemd units, the age of the newest backups and of the last confirmed
+# transfer to the second storage. Prints no secrets and no personal data.
 set -uo pipefail
+# systemd exports all of monitor.env; the alert scripts read their secrets from the file
+# themselves, so docker, curl and openssl below do not need them in their environment.
+unset TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID TELEGRAM_API_URL MONITOR_MAIL_TO
 : "${SYNYP_DOMAIN:?Set SYNYP_DOMAIN}"
 BACKUP_DIR=${BACKUP_DIR:-/var/lib/synyp/backup}
 COMPOSE_ENV=${COMPOSE_ENV:-/etc/synyp/compose.env}
-cd /opt/synyp || exit 2
+cd "${SYNYP_ROOT:-/opt/synyp}" || exit 2
 failures=()
-fail() { failures+=("$1"); }
+# fail <key> <text>: the key names the check and stays the same while the problem lasts
+# (the text may change, e.g. the disk percentage); notify.sh compares keys only.
+fail() { failures+=("$1"$'\t'"$2"); }
 
 for service in db app proxy; do
   health=$(docker compose --env-file "$COMPOSE_ENV" -f compose.production.yaml ps --format '{{.Health}}' "$service" 2>/dev/null | head -1)
-  [[ "$health" == healthy ]] || fail "service $service: ${health:-not running}"
+  [[ "$health" == healthy ]] || fail "service:$service" "service $service: ${health:-not running}"
 done
 
 if body=$(curl --fail --silent --show-error --max-time 10 "https://$SYNYP_DOMAIN/api/health" 2>/dev/null); then
-  [[ "$body" == *'"ready":true'* ]] || fail "health endpoint is not ready"
+  [[ "$body" == *'"ready":true'* ]] || fail health "health endpoint is not ready"
 else
-  fail "health endpoint https://$SYNYP_DOMAIN/api/health unavailable"
+  fail health "health endpoint https://$SYNYP_DOMAIN/api/health unavailable"
 fi
 
 expiry=$(openssl s_client -servername "$SYNYP_DOMAIN" -connect "$SYNYP_DOMAIN:443" </dev/null 2>/dev/null |
   openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
 if [[ -n "$expiry" ]]; then
   days=$(( ($(date -d "$expiry" +%s) - $(date +%s)) / 86400 ))
-  (( days >= 14 )) || fail "TLS certificate expires in $days days"
+  (( days >= 14 )) || fail tls "TLS certificate expires in $days days"
 else
-  fail "TLS certificate could not be read"
+  fail tls "TLS certificate could not be read"
 fi
 
 for path in / /var/lib/docker "$BACKUP_DIR"; do
   [[ -d "$path" ]] || continue # a missing backup directory fails the age check below
   used=$(df --output=pcent "$path" 2>/dev/null | tail -1 | tr -dc 0-9)
-  [[ -n "$used" ]] && (( used < 85 )) || fail "disk $path: ${used:-unknown}% used"
+  [[ -n "$used" ]] && (( used < 85 )) || fail "disk:$path" "disk $path: ${used:-unknown}% used"
 done
+
+# A oneshot unit stays "failed" until its next successful run: a failed nightly backup,
+# mail queue, reminder or cleanup is reported until it works again. The monitor itself is
+# skipped: it exits 1 whenever a check fails.
+if command -v systemctl >/dev/null; then
+  while read -r unit _; do
+    [[ -n "$unit" && "$unit" != synyp-monitor.service ]] || continue
+    fail "unit:$unit" "systemd unit $unit failed (journalctl -u $unit)"
+  done < <(systemctl list-units --failed --plain --no-legend --no-pager 'synyp-*' 2>/dev/null)
+else
+  fail systemd "systemctl is not available"
+fi
 
 # A daily backup writes a database archive and a photo archive (ops/backup/create.sh).
 for pattern in 'synyp-[0-9]*.dump.gpg' 'synyp-avatars-*.tar.gpg'; do
   [[ -n "$(find "$BACKUP_DIR" -maxdepth 1 -name "$pattern" -mmin -1560 -print -quit 2>/dev/null)" ]] ||
-    fail "no $pattern in $BACKUP_DIR from the last 26 hours"
+    fail "backup:$pattern" "no $pattern in $BACKUP_DIR from the last 26 hours"
 done
 
+# ops/backup/scheduled.sh touches this file after both archives of a run were copied to
+# the second storage and their checksums verified there.
+offsite="$BACKUP_DIR/offsite-last-success"
+[[ -n "$(find "$offsite" -maxdepth 0 -type f -mmin -1560 -print 2>/dev/null)" ]] ||
+  fail offsite "no transfer to the second storage confirmed in the last 26 hours ($offsite)"
+
 if (( ${#failures[@]} )); then
-  printf 'synyp monitor: %s\n' "${failures[@]}" >&2
-  if [[ -n "${MONITOR_ALERT_COMMAND:-}" ]]; then
-    printf '%s\n' "${failures[@]}" | bash -c "$MONITOR_ALERT_COMMAND" || echo "synyp monitor: alert command failed" >&2
-  fi
-  exit 1
+  printf 'synyp monitor: %s\n' "${failures[@]#*$'\t'}" >&2
+else
+  echo "synyp monitor: all checks passed"
 fi
-echo "synyp monitor: all checks passed"
+if [[ -n "${MONITOR_ALERT_COMMAND:-}" ]]; then
+  printf '%s\n' "${failures[@]}" | bash ops/monitor/notify.sh ||
+    echo "synyp monitor: alert not delivered, retrying on the next run" >&2
+fi
+(( ${#failures[@]} == 0 ))
