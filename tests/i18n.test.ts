@@ -15,6 +15,8 @@ import { account } from "@/i18n/kk/account";
 import { accountClient } from "@/i18n/kk/account.client";
 import { content } from "@/i18n/kk/content";
 import { api } from "@/i18n/kk/api";
+import { teacher } from "@/i18n/kk/teacher";
+import { teacherClient } from "@/i18n/kk/teacher.client";
 import { splitLocale, switchLocale, withLocale } from "@/i18n/paths";
 import { safeReturnPath } from "@/lib/return-path";
 
@@ -98,6 +100,23 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/components/legal/russian-only.tsx",
     ],
   },
+  teacher: {
+    mode: "wrap",
+    files: [
+      "src/app/teacher/layout.tsx",
+      "src/app/teacher/page.tsx",
+      "src/app/teacher/groups/new/page.tsx",
+      "src/app/teacher/groups/[id]/page.tsx",
+      "src/components/teaching/first-steps.tsx",
+      "src/components/teaching/forms.tsx",
+      "src/components/teaching/subject-select.tsx",
+      "src/modules/teaching/presentation.ts",
+      "src/modules/teaching/validation.ts",
+      "src/components/finance/page.tsx",
+      "src/components/finance/form.tsx",
+      "src/modules/finance/payment-view.ts",
+    ],
+  },
   api: {
     mode: "keys",
     files: [
@@ -111,6 +130,11 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/modules/applications/service.ts",
       "src/modules/reviews/service.ts",
       "src/app/api/contributions/route.ts",
+      "src/modules/teaching/http.ts",
+      "src/modules/teaching/service.ts",
+      "src/modules/finance/http.ts",
+      "src/modules/finance/service.ts",
+      "src/modules/notifications/outbox.ts",
     ],
   },
 };
@@ -146,10 +170,22 @@ function scan(file: string, mode: "wrap" | "keys") {
   const found: Found[] = [];
   const lineOf = (node: ts.Node) =>
     tree.getLineAndCharacterOfPosition(node.getStart(tree)).line;
+  // Участки «i18n-ignore-start … i18n-ignore-end» (например, блоки только для
+  // администратора на общей странице) пропускаются целиком.
+  const ranges: [number, number][] = [];
+  let open = -1;
+  lines.forEach((l, i) => {
+    if (l.includes("i18n-ignore-start")) open = i;
+    if (l.includes("i18n-ignore-end") && open >= 0) {
+      ranges.push([open, i]);
+      open = -1;
+    }
+  });
   const ignored = (node: ts.Node) => {
     const line = lineOf(node);
-    return [lines[line], lines[line - 1]].some((l) =>
-      l?.includes("i18n-ignore"),
+    return (
+      ranges.some(([from, to]) => line >= from && line <= to) ||
+      [lines[line], lines[line - 1]].some((l) => l?.includes("i18n-ignore"))
     );
   };
   // Позиция строки: ключ (t/msg — первый аргумент, translate — второй, tn — первая
@@ -373,6 +409,8 @@ describe("i18n: словарь", () => {
       accountClient,
       content,
       api,
+      teacher,
+      teacherClient,
     };
     const seen = new Map<string, { part: string; value: string }>();
     const conflicts: string[] = [];

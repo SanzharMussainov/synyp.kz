@@ -24,43 +24,51 @@ type Step = {
  * Показывается, пока профиль не одобрен или нет опубликованной группы.
  */
 export async function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
-  const { lp } = await getI18n();
+  const { t, lp } = await getI18n();
   const steps: Step[] = [
     {
-      title: "Добавьте телефон",
-      text: "Он нужен для публикации и закрыт для всех. Родитель увидит его только после того, как вы одобрите его заявку.",
+      title: t("Добавьте телефон"),
+      text: t(
+        "Он нужен для публикации и закрыт для всех. Родитель увидит его только после того, как вы одобрите его заявку.",
+      ),
       done: state.phone,
       href: lp("/account"),
-      action: "Добавить телефон",
+      action: t("Добавить телефон"),
     },
     {
-      title: "Заполните публичный профиль",
+      title: t("Заполните публичный профиль"),
       text:
         state.profile === "review"
-          ? "Профиль на проверке. Можно продолжать: создайте группу."
-          : "Имя и пару абзацев о себе и о том, как вы занимаетесь. Без телефона, ссылок и данных детей. Сохраните и отправьте на проверку.",
+          ? t("Профиль на проверке. Можно продолжать: создайте группу.")
+          : t(
+              "Имя и пару абзацев о себе и о том, как вы занимаетесь. Без телефона, ссылок и данных детей. Сохраните и отправьте на проверку.",
+            ),
       done: state.profile !== "todo",
       href: "#public-profile",
-      action: "Заполнить профиль",
+      action: t("Заполнить профиль"),
     },
     {
-      title: "Создайте группу",
-      text: "Предмет, уровень, расписание, цена и число мест. Сначала можно сохранить черновик.",
+      title: t("Создайте группу"),
+      text: t(
+        "Предмет, уровень, расписание, цена и число мест. Сначала можно сохранить черновик.",
+      ),
       done: state.groupCreated,
       href: lp("/teacher/groups/new"),
-      action: "Создать группу",
+      action: t("Создать группу"),
     },
     {
-      title: "Отправьте группу на проверку",
+      title: t("Отправьте группу на проверку"),
       text:
         state.group === "review"
-          ? "Группа на проверке. После одобрения она появится в каталоге."
-          : "Кнопка «Отправить на проверку» внизу формы группы. Модератор проверит описание и опубликует группу.",
+          ? t("Группа на проверке. После одобрения она появится в каталоге.")
+          : t(
+              "Кнопка «Отправить на проверку» внизу формы группы. Модератор проверит описание и опубликует группу.",
+            ),
       done: state.group !== "todo",
       href: state.firstGroupId
         ? lp(`/teacher/groups/${state.firstGroupId}`)
         : undefined,
-      action: "Открыть группу",
+      action: t("Открыть группу"),
     },
   ];
   const next = steps.findIndex((s) => !s.done);
@@ -72,14 +80,17 @@ export async function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="first-steps" className="text-xl font-black">
-          Первые шаги
+          {t("Первые шаги")}
         </h2>
         <p className="text-sm font-semibold text-muted-foreground">
-          Готово {doneCount} из {steps.length}
+          {t("Готово {done} из {total}", {
+            done: doneCount,
+            total: steps.length,
+          })}
         </p>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Четыре шага — и группа появится в каталоге. Размещение бесплатно.
+        {t("Четыре шага — и группа появится в каталоге. Размещение бесплатно.")}
       </p>
       <ol className="mt-5 space-y-3">
         {steps.map((step, i) => (
@@ -98,9 +109,9 @@ export async function TeacherFirstSteps({ state }: { state: FirstStepsState }) {
                 {step.title}
                 <span className="sr-only">
                   {step.done
-                    ? " — готово"
+                    ? t(" — готово")
                     : i === next
-                      ? " — следующий шаг"
+                      ? t(" — следующий шаг")
                       : ""}
                 </span>
               </p>

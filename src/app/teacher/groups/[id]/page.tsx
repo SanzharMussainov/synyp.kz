@@ -5,13 +5,30 @@ import { notFound } from "next/navigation";
 import { teachingData, teachingOptions } from "@/modules/teaching/service";
 import { DomainError } from "@/modules/auth/errors";
 import { GroupEditor, GroupActions } from "@/components/teaching/forms";
-import { stateText, flagText } from "@/modules/teaching/presentation";
+import {
+  stateText,
+  flagText,
+  translatedOptions,
+} from "@/modules/teaching/presentation";
 import type { GroupInput } from "@/modules/teaching/validation";
 import { StatusNotice } from "@/components/ui/status-badge";
 import { ShareGroup } from "@/components/catalog/share";
 import { publicGroup } from "@/modules/catalog/service";
 import { shareText } from "@/modules/catalog/presentation";
 import { siteOrigin } from "@/modules/catalog/seo";
+import { getI18n } from "@/i18n/server";
+import { msg } from "@/i18n/core";
+
+// Что исправить по причине отказа модератора (переводится при выводе).
+const fixes: Record<string, string> = {
+  CONTACTS: msg("уберите контакты и внешние ссылки"),
+  INCOMPLETE: msg("дополните описание и условия занятий"),
+  MISLEADING: msg("уточните недостоверные сведения"),
+  POLICY_VIOLATION: msg(
+    "приведите объявление в соответствие с правилами платформы",
+  ),
+};
+
 export default async function Page({
   params,
 }: {
@@ -19,6 +36,7 @@ export default async function Page({
 }) {
   const { id } = await params;
   await teachingPageUser();
+  const { t, lp, locale } = await getI18n();
   const h = await headers();
   const data = await teachingData(h, id).catch((error) => {
     if (error instanceof DomainError && error.status === 404) notFound();
@@ -26,10 +44,11 @@ export default async function Page({
   });
   const g = data.groups[0]!;
   const r = g.revisions[0];
-  const options = await teachingOptions(h);
+  const options = translatedOptions(await teachingOptions(h), t);
   // Опубликованная группа: ссылка и готовый текст для родительских чатов.
   const listed =
     g.status === "PUBLISHED" && g.slug ? await publicGroup(g.slug) : null;
+  const state = (status: string) => t(stateText[status] ?? status);
   const initial: GroupInput | undefined = r
     ? {
         title: r.title,
@@ -57,69 +76,75 @@ export default async function Page({
         })),
       }
     : undefined;
+  const fix =
+    (r && fixes[data.rejectionReasons.get(r.id) || ""]) ||
+    msg("проверьте содержание объявления");
   return (
     <main id="main">
-      <h1 className="text-3xl font-bold">{r?.title || "Настройки группы"}</h1>
+      <h1 className="text-3xl font-bold">
+        {r?.title || t("Настройки группы")}
+      </h1>
       <p className="my-4 text-sm">
-        Группа: {stateText[g.status]} · Редакция:{" "}
-        {stateText[r?.status || "DRAFT"]}
+        {t("Группа: {group} · Редакция: {revision}", {
+          group: state(g.status),
+          revision: state(r?.status || "DRAFT"),
+        })}
       </p>
       {r?.status === "PENDING_REVIEW" && (
         <StatusNotice tone="pending">
-          На проверке. Группа отправлена на проверку. После одобрения она
-          появится в каталоге
           {g.publishedRevisionId
-            ? ". Пока доступна предыдущая одобренная версия."
-            : "."}
+            ? t(
+                "На проверке. Группа отправлена на проверку. После одобрения она появится в каталоге. Пока доступна предыдущая одобренная версия.",
+              )
+            : t(
+                "На проверке. Группа отправлена на проверку. После одобрения она появится в каталоге.",
+              )}
         </StatusNotice>
       )}
       {r?.status === "REJECTED" && (
         <StatusNotice tone="danger">
-          Нужны исправления:{" "}
-          {(
-            {
-              CONTACTS: "уберите контакты и внешние ссылки",
-              INCOMPLETE: "дополните описание и условия занятий",
-              MISLEADING: "уточните недостоверные сведения",
-              POLICY_VIOLATION:
-                "приведите объявление в соответствие с правилами платформы",
-            } as Record<string, string>
-          )[data.rejectionReasons.get(r.id) || ""] ||
-            "проверьте содержание объявления"}
-          . Сохраните исправления и отправьте группу повторно.
+          {t(
+            "Нужны исправления: {fix}. Сохраните исправления и отправьте группу повторно.",
+            { fix: t(fix) },
+          )}
         </StatusNotice>
       )}
       {g.publishedRevisionId && (
         <p className="my-3 flex flex-wrap gap-x-5 gap-y-2 font-semibold text-primary-ink">
           <a className="underline" href="#group-editor">
-            Изменить группу
+            {t("Изменить группу")}
           </a>
           {g.status === "PUBLISHED" && (
-            <Link className="underline" href={`/groups/${g.slug}`}>
-              Открыть в каталоге
+            <Link className="underline" href={lp(`/groups/${g.slug}`)}>
+              {t("Открыть в каталоге")}
             </Link>
           )}
         </p>
       )}
       {listed && (
         <section className="my-6 rounded-2xl bg-card p-5 shadow-soft">
-          <h2 className="text-xl font-semibold">Поделиться группой</h2>
+          <h2 className="text-xl font-semibold">{t("Поделиться группой")}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Отправьте ссылку в родительские чаты: WhatsApp покажет карточку с
-            названием, временем, ценой и числом свободных мест.
+            {t(
+              "Отправьте ссылку в родительские чаты: WhatsApp покажет карточку с названием, временем, ценой и числом свободных мест.",
+            )}
           </p>
           <ShareGroup
-            url={new URL(`/groups/${listed.slug}`, siteOrigin()).href}
-            text={shareText(listed)}
+            url={new URL(lp(`/groups/${listed.slug}`), siteOrigin()).href}
+            text={shareText(listed, locale)}
           />
         </section>
       )}
       {!!r?.contactFlags.length && (
         <p className="rounded-xl bg-sun p-4 text-sm text-sun-ink">
-          Обнаружены возможные контакты:{" "}
-          {r.contactFlags.map((f) => flagText[f] || f).join(", ")}. Исправьте
-          текст или отправьте на ручную проверку. Эта редакция не станет
-          публичной автоматически.
+          {t(
+            "Обнаружены возможные контакты: {flags}. Исправьте текст или отправьте на ручную проверку. Эта редакция не станет публичной автоматически.",
+            {
+              flags: r.contactFlags
+                .map((f) => (flagText[f] ? t(flagText[f]) : f))
+                .join(", "),
+            },
+          )}
         </p>
       )}
       <GroupActions
@@ -141,7 +166,7 @@ export default async function Page({
         />
       ) : (
         <p className="rounded-xl bg-muted p-6">
-          История группы сохранена. Изменения архивной группы недоступны.
+          {t("История группы сохранена. Изменения архивной группы недоступны.")}
         </p>
       )}
     </main>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { tiyn } from "@/modules/catalog/filters";
+import { format, msg, type Vars } from "@/i18n/core";
 const id = z.string().uuid();
 const optionalId = z.union([id, z.literal("")]).transform((v) => v || null);
 const minute = z.number().int().min(0).max(1440);
@@ -21,6 +22,7 @@ export const scheduleSchema = z
       if (slot.endMinute <= slot.startMinute)
         ctx.addIssue({
           code: "custom",
+          // i18n-ignore: текст zod не показывается — сообщение строит groupFieldErrors.
           message: "Время окончания должно быть позже начала.",
         });
       for (const other of slots.slice(i + 1))
@@ -31,6 +33,7 @@ export const scheduleSchema = z
         )
           ctx.addIssue({
             code: "custom",
+            // i18n-ignore: текст zod не показывается — сообщение строит groupFieldErrors.
             message: "Занятия в расписании пересекаются.",
           });
     }
@@ -84,54 +87,60 @@ export const groupSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["examId"],
+        // i18n-ignore: текст zod не показывается — сообщение строит groupFieldErrors.
         message: "Выберите экзамен для раздела.",
       });
     if (v.format === "OFFLINE" && !v.cityId)
       ctx.addIssue({
         code: "custom",
         path: ["cityId"],
+        // i18n-ignore: текст zod не показывается — сообщение строит groupFieldErrors.
         message: "Для офлайн-занятий выберите город.",
       });
     if (v.format === "ONLINE" && (v.cityId || v.venue))
       ctx.addIssue({
         code: "custom",
         path: ["venue"],
+        // i18n-ignore: текст zod не показывается — сообщение строит groupFieldErrors.
         message: "Для онлайн-занятий город и место не указываются.",
       });
   });
 export type GroupInput = z.input<typeof groupSchema>;
-export function groupFieldErrors(issues: { path: PropertyKey[] }[]) {
-  const names: Record<string, string> = {
-    title: "название (5–120 символов)",
-    description: "описание (40–8000 символов)",
-    subjectId: "предмет",
-    levelId: "класс или уровень",
-    examId: "экзамен",
-    examComponentId: "раздел экзамена",
-    format: "формат",
-    cityId: "город",
-    venue: "место занятий",
-    teachingLanguage: "язык преподавания",
-    timezone: "часовой пояс",
-    startDate: "дата начала",
-    lessonPrice: "цена занятия больше нуля",
-    monthlyPrice: "стоимость в месяц",
-    capacity: "вместимость (1–1000)",
-    schedule: "расписание: время окончания позже начала, без пересечений",
-  };
-  return (
-    "Проверьте поля: " +
-    [
-      ...new Set(
-        issues.map(
-          (issue) =>
-            names[String(issue.path.find((p) => p !== "data"))] ||
-            "данные формы",
+// Подписи полей переводятся при выводе (docs/I18N.md, п. 3). Функцию вызывают и форма в
+// браузере, и обработчик API, поэтому фразы лежат в клиентском словаре.
+const fieldNames: Record<string, string> = {
+  title: msg("название (5–120 символов)"),
+  description: msg("описание (40–8000 символов)"),
+  subjectId: msg("предмет"),
+  levelId: msg("класс или уровень"),
+  examId: msg("экзамен"),
+  examComponentId: msg("раздел экзамена"),
+  format: msg("формат"),
+  cityId: msg("город"),
+  venue: msg("место занятий"),
+  teachingLanguage: msg("язык преподавания"),
+  timezone: msg("часовой пояс"),
+  startDate: msg("дата начала"),
+  lessonPrice: msg("цена занятия больше нуля"),
+  monthlyPrice: msg("стоимость в месяц"),
+  capacity: msg("вместимость (1–1000)"),
+  schedule: msg("расписание: время окончания позже начала, без пересечений"),
+};
+export function groupFieldErrors(
+  issues: { path: PropertyKey[] }[],
+  t: (text: string, vars?: Vars) => string = format,
+) {
+  const fields = [
+    ...new Set(
+      issues.map((issue) =>
+        t(
+          fieldNames[String(issue.path.find((p) => p !== "data"))] ||
+            msg("данные формы"),
         ),
       ),
-    ].join("; ") +
-    "."
-  );
+    ),
+  ];
+  return t("Проверьте поля: {fields}.", { fields: fields.join("; ") });
 }
 export const profileSchema = z
   .object({

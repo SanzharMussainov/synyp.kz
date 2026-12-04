@@ -4,11 +4,18 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { settings } from "@/modules/auth/settings";
 import { appConfig } from "@/lib/config";
+import { translate, withLocale, type Locale } from "@/i18n/locale";
+
+// Язык писем (docs/I18N.md). Письмо со ссылкой (подтверждение email, сброс пароля)
+// уходит на языке формы, с которой его запросили: язык известен в момент запроса.
+// Язык пользователя в базе не хранится, поэтому уведомления о заявках и напоминания,
+// которые приходят по действию другого человека или по расписанию, пока по-русски.
 
 type Message = { to: string; subject: string; text: string };
 function key() {
   const value = process.env.MAIL_ENCRYPTION_KEY;
   if (!value || !/^[a-f0-9]{64}$/i.test(value))
+    // i18n-ignore: ошибка конфигурации для оператора.
     throw new Error("Не настроен ключ шифрования локальной очереди.");
   return Buffer.from(value, "hex");
 }
@@ -27,6 +34,7 @@ function decrypt(payload: string): Message {
   const [iv, tag, data] = payload
     .split(".")
     .map((part) => Buffer.from(part, "base64"));
+  // i18n-ignore: ошибка для оператора.
   if (!iv || !tag || !data) throw new Error("Повреждённая очередь.");
   const cipher = createDecipheriv("aes-256-gcm", key(), iv);
   cipher.setAuthTag(tag);
@@ -41,19 +49,26 @@ export async function queueToken(
   token: string,
   purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
   expiresAt: Date,
+  locale: Locale = "ru",
 ) {
-  const path = purpose === "VERIFY_EMAIL" ? "verify-email" : "reset-password";
+  const path = purpose === "VERIFY_EMAIL" ? "/verify-email" : "/reset-password";
   // Фрагмент не отправляется HTTP-серверу и не попадает в access logs.
-  const url = `${settings().origin}/${path}#token=${token}`;
+  const url = `${settings().origin}${withLocale(path, locale)}#token=${token}`;
   const subject =
-    purpose === "VERIFY_EMAIL" ? "Подтвердите email" : "Восстановление пароля";
+    purpose === "VERIFY_EMAIL"
+      ? translate(locale, "Подтвердите email")
+      : translate(locale, "Восстановление пароля");
+  const ignore = translate(
+    locale,
+    "Если вы не запрашивали это письмо, проигнорируйте его. Ссылка действует ограниченное время.",
+  );
   await tx.outboxMessage.create({
     data: {
       subjectId,
       encryptedPayload: encrypt({
         to: email,
         subject: `${appConfig.brandName}: ${subject}`,
-        text: `${subject}:\n${url}\n\nЕсли вы не запрашивали это письмо, проигнорируйте его. Ссылка действует ограниченное время.`,
+        text: `${subject}:\n${url}\n\n${ignore}`,
       }),
       expiresAt,
     },
@@ -76,6 +91,7 @@ export async function queueApplicationUpdate(
     select: { email: true },
   });
   if (!recipient) return;
+  // i18n-ignore-start: язык получателя не хранится — уведомление по-русски.
   const subjects = {
     apply: "Новая заявка",
     approve: "Заявка одобрена",
@@ -100,6 +116,7 @@ export async function queueApplicationUpdate(
       }),
     },
   });
+  // i18n-ignore-end
 }
 /** One reminder email to a teacher: how many applications wait for an answer. */
 export async function queueTeacherReminder(
@@ -124,6 +141,7 @@ export async function queueTeacherReminder(
       expiresAt: new Date(Date.now() + 12 * 3600000),
       encryptedPayload: encrypt({
         to: recipient.email,
+        // i18n-ignore-start: напоминание по расписанию, язык получателя не хранится.
         subject: appConfig.brandName + " · Заявки ждут ответа",
         text:
           `Родители ждут вашего решения. Заявок без ответа: ${waiting}.\n\n` +
@@ -131,6 +149,7 @@ export async function queueTeacherReminder(
           settings().origin +
           "/teacher/applications?filter=new\n\n" +
           "Если мест нет или группа не подходит, отклоните заявку — родитель сможет выбрать другую группу.",
+        // i18n-ignore-end
       }),
     },
   });
@@ -155,11 +174,13 @@ export async function queueReviewReminder(
       expiresAt: new Date(Date.now() + 86400000),
       encryptedPayload: encrypt({
         to: recipient.email,
+        // i18n-ignore-start: напоминание по расписанию, язык получателя не хранится.
         subject: appConfig.brandName + " · Поделитесь впечатлениями о занятиях",
         text:
           "Если занятие состоялось, вы можете оставить отзыв о преподавателе в личном кабинете. " +
           settings().origin +
           "/parent/reviews",
+        // i18n-ignore-end
       }),
     },
   });
@@ -175,6 +196,7 @@ export async function sendPendingMail() {
     process.env.DEPLOYMENT_ENV === "production";
   if (!local && !external)
     throw Error(
+      // i18n-ignore: сообщение для оператора.
       "Реальный SMTP не разрешён. Требуется согласование провайдера.",
     );
   if (external) {
@@ -185,6 +207,7 @@ export async function sendPendingMail() {
       !process.env.SMTP_FROM ||
       !process.env.SMTP_HOST
     )
+      // i18n-ignore: сообщение для оператора.
       throw Error("Проверьте настройки SMTP.");
   }
   const transport = nodemailer.createTransport({
@@ -225,6 +248,7 @@ export async function sendPendingMail() {
     } catch {
       // Не выводим адреса, SMTP-ответы или токены в журналы.
       throw new Error(
+        // i18n-ignore: сообщение для оператора.
         "Не удалось доставить локальную почту. Проверьте Mailpit; очередь сохранена.",
       );
     }

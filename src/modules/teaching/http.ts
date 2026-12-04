@@ -6,6 +6,7 @@ import { requireUser } from "@/modules/auth/service";
 import { limit } from "@/modules/auth/rate-limit";
 import { teachingCommand } from "./service";
 import { groupFieldErrors } from "./validation";
+import { requestLocale, translate } from "@/i18n/locale";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -15,11 +16,15 @@ const json = (body: unknown, status = 200) =>
     },
   });
 export async function handleTeaching(request: Request) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string, vars?: Record<string, string | number>) =>
+    translate(locale, text, vars);
   try {
     if (request.method !== "POST")
-      return json({ message: "Метод не поддерживается." }, 405);
+      return json({ message: t("Метод не поддерживается.") }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw originError();
+      throw originError(locale);
     const user = await requireUser(request.headers, ["TEACHER"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -48,18 +53,18 @@ export async function handleTeaching(request: Request) {
     }
     return json({
       ...(await teachingCommand(request.headers, input)),
-      message: "Изменения сохранены.",
+      message: t("Изменения сохранены."),
     });
   } catch (error) {
     if (error instanceof DomainError)
       return json(
-        { message: describeError(error.status, error.message) },
+        { message: describeError(error.status, error.message, locale) },
         error.status,
       );
     if (error instanceof ZodError)
       return json(
         {
-          message: groupFieldErrors(error.issues),
+          message: groupFieldErrors(error.issues, t),
         },
         400,
       );
@@ -69,6 +74,7 @@ export async function handleTeaching(request: Request) {
         message: describeError(
           500,
           "Не удалось сохранить изменения. Попробуйте позже.",
+          locale,
         ),
       },
       500,

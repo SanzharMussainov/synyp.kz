@@ -5,6 +5,7 @@ import { requireUser } from "@/modules/auth/service";
 import { settings } from "@/modules/auth/settings";
 import { limit } from "@/modules/auth/rate-limit";
 import { financeCommand, financeData } from "./service";
+import { requestLocale, translate } from "@/i18n/locale";
 const json = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
@@ -15,11 +16,14 @@ const json = (body: unknown, status = 200) =>
     },
   });
 export async function handleFinance(request: Request) {
+  // Язык сообщений — из заголовка формы (docs/I18N.md, п. 9); без него русский.
+  const locale = requestLocale(request);
+  const t = (text: string) => translate(locale, text);
   try {
     if (request.method !== "POST")
-      return json({ message: "Метод не поддерживается." }, 405);
+      return json({ message: t("Метод не поддерживается.") }, 405);
     if (request.headers.get("origin") !== settings().origin)
-      throw originError();
+      throw originError(locale);
     const user = await requireUser(request.headers, ["TEACHER", "ADMIN"]);
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError(415, "Требуется JSON.");
@@ -48,18 +52,20 @@ export async function handleFinance(request: Request) {
     }
     return json({
       ...(await financeCommand(request.headers, input)),
-      message: "Финансовая операция записана.",
+      message: t("Финансовая операция записана."),
     });
   } catch (error) {
     if (error instanceof DomainError)
       return json(
-        { message: describeError(error.status, error.message) },
+        { message: describeError(error.status, error.message, locale) },
         error.status,
       );
     if (error instanceof ZodError)
       return json(
         {
-          message: "Проверьте сумму, месяц, идентификатор и причину операции.",
+          message: t(
+            "Проверьте сумму, месяц, идентификатор и причину операции.",
+          ),
         },
         400,
       );
@@ -68,43 +74,50 @@ export async function handleFinance(request: Request) {
         message: describeError(
           500,
           "Операция не выполнена. Обновите страницу и повторите с тем же ключом запроса.",
+          locale,
         ),
       },
       500,
     );
   }
 }
+// Выгрузка CSV: язык — параметр lang ссылки на странице платежей (обычная ссылка не
+// передаёт заголовок формы).
 export async function exportStatement(request: Request) {
   try {
     const user = await requireUser(request.headers, ["TEACHER", "ADMIN"]);
     const url = new URL(request.url);
+    const locale = url.searchParams.get("lang") === "kk" ? "kk" : "ru";
+    const t = (text: string) => translate(locale, text);
     const id = url.searchParams.get("id") || "";
     const { db } = await import("@/lib/db");
     const row = await db.financeStatement.findFirst({
       where: { id, ...(user.role === "TEACHER" ? { teacherId: user.id } : {}) },
     });
+    // i18n-ignore: ответ выгрузки не показывается в форме.
     if (!row) throw new DomainError(404, "Ведомость не найдена.");
     const data = await financeData(request.headers, row.teacherId);
     if (data.kind !== "finance")
+      // i18n-ignore: ответ выгрузки не показывается в форме.
       throw new DomainError(404, "Ведомость не найдена.");
     const s = data.statements.find((s) => s.id === id)!;
     const records = [
-      ["Внутренняя ведомость, не фискальный документ"],
-      ["Ведомость", s.id],
-      ["Месяц выставления", s.billingMonth],
-      ["Сумма, тиыны", s.amountTiyn.toString()],
-      ["Зачтено, тиыны", s.paidTiyn.toString()],
-      ["К оплате, тиыны", s.dueTiyn.toString()],
-      ["Отменена", s.cancelled ? "да" : "нет"],
+      [t("Внутренняя ведомость, не фискальный документ")],
+      [t("Ведомость"), s.id],
+      [t("Месяц выставления"), s.billingMonth],
+      [t("Сумма, тиыны"), s.amountTiyn.toString()],
+      [t("Зачтено, тиыны"), s.paidTiyn.toString()],
+      [t("К оплате, тиыны"), s.dueTiyn.toString()],
+      [t("Отменена"), s.cancelled ? t("да") : t("нет")],
       [
-        "Связь",
-        "Месяц услуги",
-        "Нетто, тиыны",
-        "Тариф",
-        "Ставка bps",
-        "Ранее выставлено, тиыны",
-        "Текущая комиссия, тиыны",
-        "Строка, тиыны",
+        t("Связь"),
+        t("Месяц услуги"),
+        t("Нетто, тиыны"),
+        t("Тариф"),
+        t("Ставка bps"),
+        t("Ранее выставлено, тиыны"),
+        t("Текущая комиссия, тиыны"),
+        t("Строка, тиыны"),
       ],
       ...s.lines.map((l) => [
         l.relationshipId,
@@ -132,6 +145,7 @@ export async function exportStatement(request: Request) {
     });
   } catch (error) {
     return json(
+      // i18n-ignore: ответ выгрузки не показывается в форме.
       { message: "Выгрузка недоступна." },
       error instanceof DomainError ? error.status : 500,
     );

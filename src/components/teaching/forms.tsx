@@ -7,17 +7,25 @@ import { Button } from "@/components/ui/button";
 import type { GroupInput } from "@/modules/teaching/validation";
 import { groupSchema, groupFieldErrors } from "@/modules/teaching/validation";
 import { useTeachingNotice } from "./notifications";
-import { timezoneCities } from "@/modules/catalog/presentation";
+import {
+  timezoneCities,
+  timezoneCitiesKk,
+  weekdays,
+  weekdaysKk,
+} from "@/modules/catalog/presentation";
+import { teachingLanguages } from "@/modules/teaching/presentation";
 import { useI18n } from "@/i18n/client";
+import { LANG_HINT } from "@/i18n/core";
 const field =
   "mt-2 block w-full rounded-xl border bg-card px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-primary";
 function useCommand() {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const path = usePathname();
-  const { lp } = useI18n();
+  const { t, lp, locale } = useI18n();
   const notify = useTeachingNotice();
   const sending = useRef(false);
+  const headers = { "Content-Type": "application/json", [LANG_HINT]: locale };
   async function send(
     body: {
       action: string;
@@ -34,7 +42,7 @@ function useCommand() {
     try {
       let response = await fetch("/api/teaching", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(body),
       });
       let result = await response.json();
@@ -42,7 +50,7 @@ function useCommand() {
       if (response.ok && publish) {
         response = await fetch("/api/teaching", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             action: "submit",
             id: result.id,
@@ -58,7 +66,9 @@ function useCommand() {
         result = {
           ...result,
           message: response.ok
-            ? "Группа отправлена на проверку. После одобрения она появится в каталоге"
+            ? t(
+                "Группа отправлена на проверку. После одобрения она появится в каталоге",
+              )
             : submitted.message,
         };
       }
@@ -74,7 +84,7 @@ function useCommand() {
     } catch {
       notify({
         path,
-        message: "Не удалось связаться с сервером. Проверьте соединение.",
+        message: t("Не удалось связаться с сервером. Проверьте соединение."),
         error: true,
       });
     } finally {
@@ -89,6 +99,7 @@ type Options = {
   levels: { id: string; name: string }[];
   exams: { id: string; name: string }[];
   cities: { id: string; name: string }[];
+  languages: { id: string; name: string }[];
   components?: {
     id: string;
     name: string;
@@ -117,6 +128,7 @@ export function GroupEditor({
   pendingReview?: boolean;
 }) {
   const { busy, send } = useCommand();
+  const { t, locale } = useI18n();
   const notify = useTeachingNotice();
   const path = usePathname();
   const [format, setFormat] = useState(initial?.format || "ONLINE");
@@ -136,17 +148,19 @@ export function GroupEditor({
     try {
       const r = await fetch("/api/teaching", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify({ action: "suggest-level", name: suggestion }),
       });
       const body = await r.json();
       setSuggestionMessage(
         r.ok
-          ? "Предложение передано администратору. После одобрения уровень появится в списке."
+          ? t(
+              "Предложение передано администратору. После одобрения уровень появится в списке.",
+            )
           : body.message,
       );
     } catch {
-      setSuggestionMessage("Нет связи с сервером.");
+      setSuggestionMessage(t("Нет связи с сервером."));
     } finally {
       setSuggesting(false);
     }
@@ -181,7 +195,7 @@ export function GroupEditor({
     if (!parsed.success) {
       notify({
         path,
-        message: groupFieldErrors(parsed.error.issues),
+        message: groupFieldErrors(parsed.error.issues, t),
         error: true,
       });
       return;
@@ -209,7 +223,7 @@ export function GroupEditor({
         className={field}
       >
         <option value="">
-          {required ? "Выберите значение" : "Не указано"}
+          {required ? t("Выберите значение") : t("Не указано")}
         </option>
         {items.map((item) => (
           <option key={item.id} value={item.id}>
@@ -227,13 +241,13 @@ export function GroupEditor({
       className="space-y-6 rounded-2xl bg-card shadow-soft p-5 sm:p-8"
     >
       <p className="text-sm text-muted-foreground">
-        Сохранение создаёт новую редакцию. Одобренная версия остаётся публичной
-        до решения модератора. Не указывайте контакты и персональные данные
-        детей.
+        {t(
+          "Сохранение создаёт новую редакцию. Одобренная версия остаётся публичной до решения модератора. Не указывайте контакты и персональные данные детей.",
+        )}
       </p>
       <fieldset disabled={busy} className="space-y-6">
         <label className="block text-sm font-medium">
-          Название
+          {t("Название")}
           <input
             className={field}
             name="title"
@@ -244,7 +258,7 @@ export function GroupEditor({
           />
         </label>
         <label className="block text-sm font-medium">
-          Описание программы
+          {t("Описание программы")}
           <textarea
             className={field}
             name="description"
@@ -263,13 +277,13 @@ export function GroupEditor({
           />
           <CatalogSelect
             name="levelId"
-            label="Класс или уровень"
+            label={t("Класс или уровень")}
             items={options.levels}
             initial={initial?.levelId}
           />
           <CatalogSelect
             name="examId"
-            label="Экзамен"
+            label={t("Экзамен")}
             items={options.exams}
             value={examId}
             onChange={(value) => {
@@ -281,7 +295,7 @@ export function GroupEditor({
             <div>
               <CatalogSelect
                 name="examComponentId"
-                label="Раздел экзамена"
+                label={t("Раздел экзамена")}
                 value={componentId}
                 items={components}
                 onChange={(value) => {
@@ -292,12 +306,14 @@ export function GroupEditor({
               />
               <p className="mt-2 text-sm text-muted-foreground">
                 {components.find((c) => c.id === componentId)?.specification ||
-                  "Выберите раздел или оставьте весь экзамен. Перечень относится к указанной квалификации."}
+                  t(
+                    "Выберите раздел или оставьте весь экзамен. Перечень относится к указанной квалификации.",
+                  )}
               </p>
             </div>
           )}
           <label className="text-sm font-medium">
-            Формат
+            {t("Формат")}
             <select
               className={field}
               value={format}
@@ -305,15 +321,21 @@ export function GroupEditor({
                 setFormat(e.target.value as "ONLINE" | "OFFLINE")
               }
             >
-              <option value="ONLINE">Онлайн</option>
-              <option value="OFFLINE">Офлайн</option>
+              <option value="ONLINE">{t("Онлайн")}</option>
+              <option value="OFFLINE">{t("Офлайн")}</option>
             </select>
           </label>
           {format === "OFFLINE" && (
             <>
-              {select("cityId", "Город", options.cities, initial?.cityId, true)}
+              {select(
+                "cityId",
+                t("Город"),
+                options.cities,
+                initial?.cityId,
+                true,
+              )}
               <label className="text-sm font-medium">
-                Место занятий (без контактов)
+                {t("Место занятий (без контактов)")}
                 <input
                   className={field}
                   name="venue"
@@ -326,10 +348,10 @@ export function GroupEditor({
         </div>
         <details className="rounded-xl border p-4">
           <summary className="cursor-pointer font-medium">
-            Предложить отсутствующий уровень
+            {t("Предложить отсутствующий уровень")}
           </summary>
           <label className="mt-3 block text-sm">
-            Название нового уровня
+            {t("Название нового уровня")}
             <input
               className={field}
               value={suggestion}
@@ -343,7 +365,7 @@ export function GroupEditor({
             disabled={suggesting || suggestion.trim().length < 2}
             onClick={suggestLevel}
           >
-            Предложить уровень
+            {t("Предложить уровень")}
           </Button>
           <p role="status" className="mt-2 text-sm">
             {suggestionMessage}
@@ -351,40 +373,42 @@ export function GroupEditor({
         </details>
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Язык преподавания
+            {t("Язык преподавания")}
             <input
               className={field}
               name="teachingLanguage"
-              defaultValue={initial?.teachingLanguage || "Русский"}
+              defaultValue={initial?.teachingLanguage || teachingLanguages[0]}
               minLength={2}
               maxLength={50}
               required
               list="teaching-languages"
             />
             <datalist id="teaching-languages">
-              {["Русский", "Казахский", "Английский"].map((v) => (
-                <option key={v} value={v} />
+              {options.languages.map((v) => (
+                <option key={v.id} value={v.id} label={v.name} />
               ))}
             </datalist>
           </label>
           <label className="text-sm font-medium">
-            Время занятий (по какому городу)
+            {t("Время занятий (по какому городу)")}
             <select
               className={field}
               name="timezone"
               defaultValue={initial?.timezone || "Asia/Almaty"}
             >
-              {Object.entries(timezoneCities).map(([v, city]) => (
+              {Object.entries(
+                locale === "kk" ? timezoneCitiesKk : timezoneCities,
+              ).map(([v, city]) => (
                 <option key={v} value={v}>
                   {v === "Asia/Almaty"
-                    ? "Алматы, Астана и другие города"
+                    ? t("Алматы, Астана и другие города")
                     : city}
                 </option>
               ))}
             </select>
           </label>
           <label className="text-sm font-medium">
-            Дата начала
+            {t("Дата начала")}
             <input
               type="date"
               name="startDate"
@@ -396,7 +420,7 @@ export function GroupEditor({
             />
           </label>
           <label className="text-sm font-medium">
-            Стоимость одного занятия, ₸
+            {t("Стоимость одного занятия, ₸")}
             <input
               name="lessonPrice"
               className={field}
@@ -406,7 +430,7 @@ export function GroupEditor({
             />
           </label>
           <label className="text-sm font-medium">
-            Стоимость в месяц, ₸
+            {t("Стоимость в месяц, ₸")}
             <input
               name="monthlyPrice"
               className={field}
@@ -418,7 +442,7 @@ export function GroupEditor({
             />
           </label>
           <label className="text-sm font-medium">
-            Предлагаемая вместимость
+            {t("Предлагаемая вместимость")}
             <input
               type="number"
               name="capacity"
@@ -437,20 +461,21 @@ export function GroupEditor({
               className="mt-0.5 size-5 shrink-0 accent-primary"
             />
             <span>
-              Первое занятие бесплатно (пробное)
+              {t("Первое занятие бесплатно (пробное)")}
               <span className="mt-1 block font-normal text-muted-foreground">
-                В каталоге появится отметка, и родители смогут найти группу
-                кнопкой «Пробное бесплатно». Комиссия за бесплатное занятие не
-                начисляется.
+                {t(
+                  "В каталоге появится отметка, и родители смогут найти группу кнопкой «Пробное бесплатно». Комиссия за бесплатное занятие не начисляется.",
+                )}
               </span>
             </span>
           </label>
         </div>
         <div>
-          <h2 className="text-xl font-semibold">Расписание</h2>
+          <h2 className="text-xl font-semibold">{t("Расписание")}</h2>
           <p className="my-2 text-sm text-muted-foreground">
-            Время в выбранном часовом поясе. Для разных дней добавьте отдельные
-            занятия.
+            {t(
+              "Время в выбранном часовом поясе. Для разных дней добавьте отдельные занятия.",
+            )}
           </p>
           {slots.map((slot, i) => (
             <div
@@ -458,7 +483,7 @@ export function GroupEditor({
               className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
             >
               <label className="text-sm">
-                День {i + 1}
+                {t("День {n}", { n: i + 1 })}
                 <select
                   className={field}
                   value={slot.weekday}
@@ -470,15 +495,17 @@ export function GroupEditor({
                     )
                   }
                 >
-                  {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((name, j) => (
-                    <option key={name} value={j + 1}>
-                      {name}
-                    </option>
-                  ))}
+                  {(locale === "kk" ? weekdaysKk : weekdays)
+                    .slice(1)
+                    .map((name, j) => (
+                      <option key={j} value={j + 1}>
+                        {name}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label className="text-sm">
-                Начало {i + 1}
+                {t("Начало {n}", { n: i + 1 })}
                 <input
                   type="time"
                   className={field}
@@ -496,7 +523,7 @@ export function GroupEditor({
                 />
               </label>
               <label className="text-sm">
-                Окончание {i + 1}
+                {t("Окончание {n}", { n: i + 1 })}
                 <input
                   type="time"
                   className={field}
@@ -519,7 +546,7 @@ export function GroupEditor({
                 disabled={slots.length === 1}
                 onClick={() => setSlots(slots.filter((_, j) => j !== i))}
               >
-                Убрать
+                {t("Убрать")}
               </Button>
             </div>
           ))}
@@ -535,7 +562,7 @@ export function GroupEditor({
               ])
             }
           >
-            Добавить занятие
+            {t("Добавить занятие")}
           </Button>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -544,7 +571,7 @@ export function GroupEditor({
             type="submit"
             disabled={!options.subjects.length}
           >
-            {busy ? "Сохраняем…" : "Сохранить черновик"}
+            {busy ? t("Сохраняем…") : t("Сохранить черновик")}
           </Button>
           <Button
             type="submit"
@@ -552,19 +579,21 @@ export function GroupEditor({
             value="publish"
             disabled={!options.subjects.length || pendingReview}
           >
-            Отправить на проверку
+            {t("Отправить на проверку")}
           </Button>
         </div>
         {pendingReview && (
           <p className="text-sm text-sun-ink">
-            Группа на проверке. Чтобы изменить заявку на публикацию, сохраните
-            изменения как новый черновик.
+            {t(
+              "Группа на проверке. Чтобы изменить заявку на публикацию, сохраните изменения как новый черновик.",
+            )}
           </p>
         )}
         {!options.subjects.length && (
           <p className="text-sm">
-            Справочник предметов пока не заполнен. Создание группы станет
-            доступно после его заполнения.
+            {t(
+              "Справочник предметов пока не заполнен. Создание группы станет доступно после его заполнения.",
+            )}
           </p>
         )}
       </fieldset>
@@ -584,14 +613,15 @@ export function GroupActions({
   seats: number;
 }) {
   const { busy, send } = useCommand();
+  const { t } = useI18n();
   const [archive, setArchive] = useState(false);
   return (
     <section className="my-6 rounded-2xl bg-card shadow-soft p-5">
-      <h2 className="mb-4 text-xl font-semibold">Управление группой</h2>
+      <h2 className="mb-4 text-xl font-semibold">{t("Управление группой")}</h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        Кнопка «Отправить на проверку» сохраняет изменения и отправляет их
-        модератору; после одобрения группа появится в каталоге. При паузе группа
-        скрывается из каталога; архивирование необратимо через кабинет.
+        {t(
+          "Кнопка «Отправить на проверку» сохраняет изменения и отправляет их модератору; после одобрения группа появится в каталоге. При паузе группа скрывается из каталога; архивирование необратимо через кабинет.",
+        )}
       </p>
       <div className="flex flex-wrap gap-3">
         {status === "PUBLISHED" && (
@@ -600,7 +630,7 @@ export function GroupActions({
             disabled={busy}
             onClick={() => send({ action: "pause", id, version })}
           >
-            Приостановить набор
+            {t("Приостановить набор")}
           </Button>
         )}
         {status === "PAUSED" && (
@@ -609,7 +639,7 @@ export function GroupActions({
             disabled={busy}
             onClick={() => send({ action: "resume", id, version })}
           >
-            Возобновить одобренную версию
+            {t("Возобновить одобренную версию")}
           </Button>
         )}
         {status !== "ARCHIVED" && (
@@ -618,21 +648,22 @@ export function GroupActions({
             disabled={busy}
             onClick={() => setArchive(!archive)}
           >
-            В архив
+            {t("В архив")}
           </Button>
         )}
       </div>
       {archive && (
         <div className="my-4 rounded-xl bg-sun p-4">
           <p className="mb-3 text-sm">
-            Группа исчезнет из каталога. История сохранится, редактирование и
-            возврат из архива недоступны.
+            {t(
+              "Группа исчезнет из каталога. История сохранится, редактирование и возврат из архива недоступны.",
+            )}
           </p>
           <Button
             disabled={busy}
             onClick={() => send({ action: "archive", id, version })}
           >
-            Подтвердить архивирование
+            {t("Подтвердить архивирование")}
           </Button>
         </div>
       )}
@@ -650,7 +681,7 @@ export function GroupActions({
           }}
         >
           <label className="text-sm">
-            Места, занятые учениками не через Synyp
+            {t("Места, занятые учениками не через Synyp")}
             <input
               name="seats"
               type="number"
@@ -662,7 +693,7 @@ export function GroupActions({
             />
           </label>
           <Button disabled={busy} variant="outline" type="submit">
-            Обновить места
+            {t("Обновить места")}
           </Button>
         </form>
       )}
@@ -681,15 +712,17 @@ export function PublicProfileEditor({
   hasDraft: boolean;
 }) {
   const { busy, send } = useCommand();
+  const { t } = useI18n();
   return (
     <section
       id="public-profile"
       className="my-10 scroll-mt-6 rounded-2xl bg-card shadow-soft p-6"
     >
-      <h2 className="text-2xl font-semibold">Публичный профиль</h2>
+      <h2 className="text-2xl font-semibold">{t("Публичный профиль")}</h2>
       <p className="my-3 text-sm text-muted-foreground">
-        Имя и биография проходят отдельную проверку. Не добавляйте телефон,
-        email, ссылки или данные детей.
+        {t(
+          "Имя и биография проходят отдельную проверку. Не добавляйте телефон, email, ссылки или данные детей.",
+        )}
       </p>
       <form
         onSubmit={(e) => {
@@ -706,7 +739,7 @@ export function PublicProfileEditor({
         }}
       >
         <label className="block text-sm">
-          Публичное имя
+          {t("Публичное имя")}
           <input
             className={field}
             name="displayName"
@@ -717,7 +750,7 @@ export function PublicProfileEditor({
           />
         </label>
         <label className="mt-5 block text-sm">
-          О себе и подходе к занятиям
+          {t("О себе и подходе к занятиям")}
           <textarea
             className={field}
             name="biography"
@@ -729,7 +762,7 @@ export function PublicProfileEditor({
           />
         </label>
         <Button className="mt-4" type="submit" disabled={busy}>
-          Сохранить черновик профиля
+          {t("Сохранить черновик профиля")}
         </Button>
       </form>
       {hasDraft && (
@@ -739,7 +772,7 @@ export function PublicProfileEditor({
           disabled={busy}
           onClick={() => send({ action: "profile-submit", version })}
         >
-          Отправить сохранённый профиль на проверку
+          {t("Отправить сохранённый профиль на проверку")}
         </Button>
       )}
     </section>

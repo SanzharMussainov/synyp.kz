@@ -2,6 +2,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n/client";
+import { LANG_HINT } from "@/i18n/core";
+// Подписи полей и кнопки приходят от сервера уже переведёнными.
 type Field = {
   name: string;
   label: string;
@@ -25,6 +28,7 @@ export function FinanceForm({
     [done, setDone] = useState(false),
     [message, setMessage] = useState("");
   const router = useRouter();
+  const { t, locale } = useI18n();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || done) return;
@@ -42,7 +46,7 @@ export function FinanceForm({
     try {
       const r = await fetch("/api/finance", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [LANG_HINT]: locale },
         body: JSON.stringify(input),
       });
       setMessage((await r.json()).message);
@@ -52,7 +56,9 @@ export function FinanceForm({
       }
     } catch {
       setMessage(
-        "Нет связи. Повторите запрос без изменения полей: ключ операции сохранён.",
+        t(
+          "Нет связи. Повторите запрос без изменения полей: ключ операции сохранён.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -75,7 +81,7 @@ export function FinanceForm({
                 className="mt-2 w-full rounded-xl border p-3"
                 defaultValue=""
               >
-                <option value="">Выберите</option>
+                <option value="">{t("Выберите")}</option>
                 {f.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -95,7 +101,8 @@ export function FinanceForm({
           </label>
         ))}
         <label className="flex gap-2 text-sm">
-          <input type="checkbox" required /> Подтверждаю данные и действие.
+          <input type="checkbox" required />{" "}
+          {t("Подтверждаю данные и действие.")}
         </label>
         <Button type="submit">{label}</Button>
       </fieldset>
@@ -113,7 +120,7 @@ export function FinanceForm({
             form.current?.reset();
           }}
         >
-          Новая операция
+          {t("Новая операция")}
         </Button>
       )}
     </form>
