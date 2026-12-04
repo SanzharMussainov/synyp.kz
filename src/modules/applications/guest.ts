@@ -3,9 +3,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { phoneSchema } from "@/modules/auth/phone";
 import { POLICY_VERSION } from "@/modules/auth/policy";
-import { limit } from "@/modules/auth/rate-limit";
+import { clientLimit, limit } from "@/modules/auth/rate-limit";
 import { contactFlags } from "@/modules/teaching/contacts";
-import { createApplication } from "./service";
+import { checkApplicationTarget, createApplication } from "./service";
 
 // Guest application (owner decision of 1 December 2026): a parent without an account
 // leaves a name and a WhatsApp phone. The guest is a hidden PARENT user found by the
@@ -72,14 +72,23 @@ export const GUEST_GROUP_DAILY_LIMIT = 30;
 export const GUEST_USER_NAME = "Родитель без регистрации"; // i18n-ignore: stored in the database
 const GUEST_DOMAIN = "guest.synyp.invalid";
 
-export async function guestApply(input: unknown): Promise<{ accepted: true }> {
+export async function guestApply(
+  input: unknown,
+  headers: Headers = new Headers(),
+): Promise<{ accepted: true }> {
   const c = guestApplicationSchema.parse(input);
   // A bot that filled the hidden field gets the same answer and nothing is stored.
   if (c.website !== "") return { accepted: true };
-  // The phone bucket goes first, so one phone cannot use up the daily budget of a
-  // group. Every request counts, stored or silently dropped: counting only stored
-  // applications would answer differently for a known phone once the group is full.
-  await limit("guest-apply-global", "all", 120, 900);
+  // The phone bucket goes before the group, so one phone cannot use up the daily
+  // budget of a group. Every request counts, stored or silently dropped: counting only
+  // stored applications would answer differently for a known phone once the group is
+  // full. With the client address from the proxy each address has its own budget, so
+  // one client cannot close the form for everybody (auth/rate-limit.ts).
+  await clientLimit(headers, "guest-apply-global", {
+    perClient: 20,
+    ceiling: 600,
+    shared: 120,
+  });
   await limit("guest-apply", c.phone, 5, 86400);
   await limit("guest-apply-group", c.groupId, GUEST_GROUP_DAILY_LIMIT, 86400);
   return db.$transaction(async (tx) => {
@@ -95,6 +104,10 @@ export async function guestApply(input: unknown): Promise<{ accepted: true }> {
       where: { requestId: c.requestId },
     });
     if (!repeat) {
+      // The group, revision, seats and level go first: their errors do not depend on
+      // the phone. Checked after the silent drop below, a wrong revisionId answered 409
+      // for a new phone and 200 for a phone that already waits or takes part.
+      await checkApplicationTarget(tx, c);
       const [pending, busy, active] = await Promise.all([
         tx.application.count({
           where: {

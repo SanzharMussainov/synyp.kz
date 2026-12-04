@@ -49,6 +49,8 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       SYNYP_AVATAR_ROOT: /data/avatars
+      # Set by Caddy (ops/Caddyfile, header_up); the app has no published port.
+      SYNYP_CLIENT_IP_HEADER: x-synyp-client-ip
     networks: [data, web]
     volumes: [avatars:/data/avatars]
     depends_on:

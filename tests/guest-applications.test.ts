@@ -398,3 +398,72 @@ it("GUEST-05 база: гость не входит, отметку гостя �
   });
   expect(await db.user.count({ where: { phone } })).toBe(2);
 });
+
+it("GUEST-06 ошибка группы отвечает одинаково для нового, ожидающего и заблокированного телефона", async () => {
+  // Аудит безопасности 4 декабря 2026 года: проверки телефона шли раньше проверок
+  // группы, и неверная редакция давала 200 для телефона с заявкой и 409 для нового.
+  const waiting = "+77010000097",
+    blocked = "+77010000096",
+    fresh = "+77010000095";
+  expect((await guestApply(guestBody({ phone: waiting }))).status).toBe(200);
+  expect(
+    (
+      await guestApply(
+        guestBody({
+          phone: blocked,
+          groupId: groups[1]!.id,
+          revisionId: groups[1]!.revisionId,
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  await db.user.updateMany({
+    where: { phone: blocked },
+    data: { suspended: true },
+  });
+  const stored = await db.application.count();
+  const probes = [
+    { revisionId: randomUUID() }, // условия группы «изменились»
+    { educationLevelId: randomUUID() }, // несуществующий уровень
+    { groupId: randomUUID() }, // нет такой открытой группы
+  ];
+  for (const probe of probes) {
+    const answers = [];
+    for (const p of [fresh, waiting, blocked])
+      answers.push(await guestApply(guestBody({ ...probe, phone: p })));
+    expect(answers[0]!.status).not.toBe(200);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  }
+  expect(await db.application.count()).toBe(stored);
+  // Ошибка откатывает и создание гостя: новый телефон не остаётся в базе.
+  expect(await db.user.count({ where: { phone: fresh } })).toBe(0);
+});
+
+it("GUEST-07 один клиент не закрывает гостевую форму для всех (адрес от прокси)", async () => {
+  // Аудит безопасности 4 декабря 2026 года: общий бюджет 120 заявок за 15 минут на весь
+  // сайт позволял одному скрипту закрыть форму всем гостям.
+  const send = (ip: string, phoneNumber: string) =>
+    handleGuestApplication(
+      new Request(origin + "/api/guest-applications", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "X-Synyp-Client-Ip": ip,
+        },
+        body: JSON.stringify(guestBody({ phone: phoneNumber })),
+      }),
+    ).then((r) => r.status);
+  process.env.SYNYP_CLIENT_IP_HEADER = "x-synyp-client-ip";
+  try {
+    for (let i = 0; i < 20; i++)
+      expect(
+        await send("203.0.113.10", `+7701100${String(i).padStart(4, "0")}`),
+      ).toBe(200);
+    expect(await send("203.0.113.10", "+77012000001")).toBe(429);
+    expect(await send("203.0.113.11", "+77012000002")).toBe(200);
+  } finally {
+    delete process.env.SYNYP_CLIENT_IP_HEADER;
+  }
+});

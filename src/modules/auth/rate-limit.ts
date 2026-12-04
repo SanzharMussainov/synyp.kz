@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
 import { settings } from "./settings";
 import { DomainError } from "./errors";
+import { clientIp } from "./client-ip";
 
 // Текст ответа — ключ словаря (сообщения API переводятся по нему, docs/I18N.md), поэтому
 // сроки — из списка используемых окон, для прочих — «позже».
@@ -10,6 +11,25 @@ const retryText: Record<number, string> = {
   900: "Слишком много запросов. Повторите через 15 минут.",
   86400: "Слишком много запросов. Повторите через 24 ч.",
 };
+
+/**
+ * Лимит формы, открытой без входа (вход, регистрация, гостевая заявка). С адресом
+ * клиента от прокси (client-ip.ts) — свой бюджет у каждого адреса и общий потолок сайта
+ * выше: один клиент больше не может исчерпать лимит для всех. Сначала проверяется
+ * адрес, поэтому запросы сверх его бюджета потолок не расходуют. Без адреса — как
+ * раньше, один общий бюджет `shared`.
+ */
+export async function clientLimit(
+  headers: Headers,
+  scope: string,
+  budget: { perClient: number; ceiling: number; shared: number },
+  seconds = 900,
+) {
+  const ip = clientIp(headers);
+  if (!ip) return limit(scope, "all", budget.shared, seconds);
+  await limit(`${scope}-client`, ip, budget.perClient, seconds);
+  await limit(`${scope}-ceiling`, "all", budget.ceiling, seconds);
+}
 
 export async function limit(
   scope: string,

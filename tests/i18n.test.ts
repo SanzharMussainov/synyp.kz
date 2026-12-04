@@ -245,6 +245,10 @@ describe("i18n: адреса", () => {
       "/kk/groups?x=1&y=?#top",
     );
     expect(switchLocale("/kk?x=1#top", "ru")).toBe("/?x=1#top");
+    // Аудит безопасности: путь вида //host не становится ссылкой на чужой сайт.
+    expect(switchLocale("/kk//evil.example/x", "ru")).toBe("/");
+    expect(switchLocale("/kk/\\evil.example", "ru")).toBe("/");
+    expect(switchLocale("//evil.example", "kk")).toBe("/kk");
   });
   it("не возвращает после входа на страницу входа ни на одном языке", () => {
     expect(safeReturnPath("/kk/login")).toBeNull();

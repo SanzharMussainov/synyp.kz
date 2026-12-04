@@ -6,6 +6,9 @@ import { DomainError } from "@/modules/auth/errors";
 import { describeError, originError } from "@/modules/auth/error-help";
 import { requestLocale, translate } from "@/i18n/locale";
 let activeRequests = 0;
+// One upload at a time per account: four slow uploads of one account used to take all
+// four slots and turn everybody else away (security audit of 4 December 2026).
+const activeUsers = new Set<string>();
 const responseHeaders = {
   "Cache-Control": "no-store",
   "Referrer-Policy": "no-referrer",
@@ -21,10 +24,15 @@ export async function POST(request: Request) {
       { status: 429, headers: responseHeaders },
     );
   activeRequests++;
+  let owner: string | undefined;
   try {
     if (request.headers.get("origin") !== settings().origin)
       throw originError(locale);
     const user = await requireUser(request.headers);
+    if (activeUsers.has(user.id))
+      throw new DomainError(429, "Слишком много запросов. Повторите позже.");
+    activeUsers.add(user.id);
+    owner = user.id;
     await limit("contribution-http", user.id, 100, 900);
     const reader = request.body?.getReader();
     if (!reader) throw new DomainError(400, "Пустой запрос.");
@@ -74,5 +82,6 @@ export async function POST(request: Request) {
     );
   } finally {
     activeRequests--;
+    if (owner) activeUsers.delete(owner);
   }
 }

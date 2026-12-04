@@ -84,6 +84,27 @@ type ApplyInput = {
   requestId: string;
   educationLevelId: string;
 };
+/**
+ * The group takes an application on these terms: it is open, the revision is the
+ * published one, a seat is free and the level exists. Nothing here depends on who
+ * applies, so the guest form runs it before any check of the phone (guest.ts).
+ */
+export async function checkApplicationTarget(
+  tx: Prisma.TransactionClient,
+  c: ApplyInput,
+) {
+  await lockGroup(tx, c.groupId);
+  const group = await eligible(tx, c.groupId);
+  if (!group) throw new DomainError(404, "Группа недоступна для заявок.");
+  if (group.revisionId !== c.revisionId)
+    throw conflict("Условия группы изменились. Откройте форму заново.");
+  if (group.availableSeats < 1) throw conflict("Свободных мест пока нет.");
+  if (
+    c.educationLevelId &&
+    !(await tx.educationLevel.count({ where: { id: c.educationLevelId } }))
+  )
+    throw new DomainError(400, "Выберите существующий уровень.");
+}
 /** One application of a parent (registered or guest); the caller has checked the parent. */
 export async function createApplication(
   tx: Prisma.TransactionClient,
@@ -106,16 +127,7 @@ export async function createApplication(
       throw conflict("Идентификатор запроса уже использован.");
     return { id: duplicate.id };
   }
-  const group = await eligible(tx, c.groupId);
-  if (!group) throw new DomainError(404, "Группа недоступна для заявок.");
-  if (group.revisionId !== c.revisionId)
-    throw conflict("Условия группы изменились. Откройте форму заново.");
-  if (group.availableSeats < 1) throw conflict("Свободных мест пока нет.");
-  if (
-    c.educationLevelId &&
-    !(await tx.educationLevel.count({ where: { id: c.educationLevelId } }))
-  )
-    throw new DomainError(400, "Выберите существующий уровень.");
+  await checkApplicationTarget(tx, c);
   const revision = await tx.groupRevision.findUniqueOrThrow({
     where: { id: c.revisionId },
     select: { lessonPriceTiyn: true, timezone: true },
