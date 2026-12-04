@@ -18,6 +18,8 @@ import { api } from "@/i18n/kk/api";
 import { teacher } from "@/i18n/kk/teacher";
 import { teacherClient } from "@/i18n/kk/teacher.client";
 import { seoKk } from "@/i18n/kk/seo";
+import { admin, adminApi } from "@/i18n/kk/admin";
+import { adminClient } from "@/i18n/kk/admin.client";
 import { splitLocale, switchLocale, withLocale } from "@/i18n/paths";
 import { safeReturnPath } from "@/lib/return-path";
 
@@ -122,6 +124,19 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/modules/finance/payment-view.ts",
     ],
   },
+  admin: {
+    mode: "wrap",
+    files: [
+      "src/app/admin/layout.tsx",
+      "src/app/admin/page.tsx",
+      "src/app/admin/finance/page.tsx",
+      "src/app/admin/reviews/page.tsx",
+      "src/components/admin/forms.tsx",
+      "src/components/admin/stats.tsx",
+      "src/app/account/mfa/page.tsx",
+      "src/components/mfa-form.tsx",
+    ],
+  },
   api: {
     mode: "keys",
     files: [
@@ -140,6 +155,10 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/modules/finance/http.ts",
       "src/modules/finance/service.ts",
       "src/modules/notifications/outbox.ts",
+      "src/modules/admin/http.ts",
+      "src/modules/admin/service.ts",
+      "src/modules/auth/mfa.ts",
+      "src/modules/users/service.ts",
     ],
   },
 };
@@ -417,6 +436,9 @@ describe("i18n: словарь", () => {
       teacher,
       teacherClient,
       seoKk,
+      admin,
+      adminApi,
+      adminClient,
     };
     const seen = new Map<string, { part: string; value: string }>();
     const conflicts: string[] = [];

@@ -270,8 +270,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
             })
           ).id;
         } else if (c.action === "review") {
-          // i18n-ignore-start: проверка, пересмотр недели и выпуск ведомости — решения
-          // администратора, сообщения только по-русски (docs/I18N.md).
           const e = await tx.tuitionEvent.findUniqueOrThrow({
             where: { id: c.eventId },
             include: { review: true },
@@ -380,7 +378,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 );
               throw error;
             });
-          // i18n-ignore-end
         } else if (c.action === "report-transfer") {
           const s = await tx.financeStatement.findUniqueOrThrow({
             where: { id: c.statementId },
@@ -398,7 +395,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
             })
           ).id;
         } else if (c.action === "review-transfer") {
-          // i18n-ignore-start: поступление подтверждает администратор.
           const transfer = await tx.financeTransfer.findUniqueOrThrow({
             where: { id: c.transferId },
             include: {
@@ -439,7 +435,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
                 );
               throw error;
             });
-          // i18n-ignore-end
         } else {
           const s = await tx.financeStatement.findUniqueOrThrow({
             where: { id: c.statementId },
@@ -460,7 +455,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
             (disputed || c.reason !== "AMOUNT_DISAGREEMENT")
           )
             throw conflict("Спор уже открыт или причина неверна.");
-          // i18n-ignore-start: закрытие спора и отмена ведомости — администратор.
           if (
             c.kind === "RESOLVE" &&
             (!disputed || c.reason !== "REVIEW_COMPLETED")
@@ -478,7 +472,6 @@ export async function financeCommand(headers: Headers, input: unknown) {
             throw conflict(
               "Кредит этой ведомости уже использован. Нужна корректировка деклараций в новой ведомости.",
             );
-          // i18n-ignore-end
           if (c.kind === "DISPUTE") {
             // A dispute is opened by the teacher (or an administrator) directly.
             resultId = (

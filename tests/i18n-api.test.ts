@@ -175,10 +175,18 @@ describe("i18n API: describeError и originError", () => {
   });
 
   it("I18N-API: сообщение без перевода остаётся русским, совет переводится", () => {
-    // Решение администратора по финансам: в словаре его нет (только по-русски).
+    // Фразы нет в словаре: она остаётся русской, а совет переводится.
+    const plain = "Синтетическое сообщение без перевода.";
+    expect(describeError(400, plain, "kk")).toBe(plain);
+    expect(describeError(500, plain, "kk")).toBe(join(plain, kk(ru.help)));
+  });
+
+  it("I18N-API: решения администратора по финансам переводятся (этап 3)", () => {
     const admin = "Укажите основание решения.";
-    expect(describeError(400, admin, "kk")).toBe(admin);
-    expect(describeError(500, admin, "kk")).toBe(join(admin, kk(ru.help)));
+    // Перевод — в словаре администрирования (src/i18n/kk/admin.ts).
+    expect(describeError(400, admin, "kk")).toBe(
+      "Шешімнің негізін көрсетіңіз.",
+    );
   });
 
   it("I18N-API: ошибки кабинета преподавателя переводятся (этап 2)", () => {
