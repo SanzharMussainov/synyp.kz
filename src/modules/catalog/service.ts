@@ -63,6 +63,17 @@ export function demoAllowed() {
   );
 }
 
+/**
+ * Адрес из латиницы и цифр через дефис. Проверка обёрнута в COALESCE намеренно: по
+ * регулярному выражению PostgreSQL оценивает долю подходящих строк маленьких справочников
+ * (категории, города) почти в ноль, считает, что групп после соединения единицы, и выбирает
+ * вложенные циклы — на 3000 группах каталог читал все группы по разу на каждую категорию
+ * (0,2 с вместо 0,05 с). Для COALESCE он берёт обычную оценку «половина строк».
+ * Смысл тот же: NULL и неподходящий адрес не проходят.
+ */
+function safeSlug(column: Prisma.Sql) {
+  return Prisma.sql`COALESCE(${column} ~ '^[a-z0-9]+(-[a-z0-9]+)*$', FALSE)`;
+}
 // Один предикат публикации для каталога, detail, фасетов, SEO и sitemap.
 // SELECT намеренно не читает User.email/phone/name, Account, Session или черновые редакции.
 export function publicCte(realOnly = false) {
@@ -92,9 +103,9 @@ export function publicCte(realOnly = false) {
     LEFT JOIN "ExamComponentLink" el ON el."examId" = r."examId" AND el."componentId" = r."examComponentId"
     LEFT JOIN "City" city ON city."id" = r."cityId"
   WHERE g."status" = 'PUBLISHED' AND g."slug" IS NOT NULL AND g."publishedAt" IS NOT NULL
-    AND g."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND p."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
-    AND s."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND c."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
-    AND (city."slug" IS NULL OR city."slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
+    AND ${safeSlug(Prisma.sql`g."slug"`)} AND ${safeSlug(Prisma.sql`p."slug"`)}
+    AND ${safeSlug(Prisma.sql`s."slug"`)} AND ${safeSlug(Prisma.sql`c."slug"`)}
+    AND (city."slug" IS NULL OR ${safeSlug(Prisma.sql`city."slug"`)})
     AND r."status" = 'APPROVED' AND r."approvedAt" IS NOT NULL AND NOT r."contactReviewRequired"
     AND t."status" = 'APPROVED' AND t."approvedAt" IS NOT NULL AND NOT t."contactReviewRequired"
     AND p."slug" IS NOT NULL AND u."role" = 'TEACHER' AND u."emailVerified" AND NOT u."suspended"
@@ -126,7 +137,6 @@ function conditions(f: CatalogFilters, scope: Scope) {
     parts.push(Prisma.sql`"monthlyPriceTiyn" >= ${tiyn(f.minPrice)}`);
   if (f.maxPrice)
     parts.push(Prisma.sql`"monthlyPriceTiyn" <= ${tiyn(f.maxPrice)}`);
-  if (f.seats) parts.push(Prisma.sql`"availableSeats" > 0`);
   if (f.trial) parts.push(Prisma.sql`"trialLesson"`);
   if (f.weekday || f.time) {
     const day =
@@ -191,30 +201,59 @@ function safeGroup(row: PublicGroup): PublicGroup {
     schedule: row.schedule,
   };
 }
-export async function catalog(filters = parseFilters(), scope: Scope = {}) {
+/**
+ * Группы каталога после фильтров. «Есть места» проверяется над уже отобранными группами
+ * (OFFSET 0 не даёт PostgreSQL внести условие внутрь соединений): иначе он оценивает
+ * подзапрос мест как отсекающий две трети групп и снова выбирает вложенные циклы по всем
+ * таблицам (0,23 с вместо 0,1 с на 3000 группах).
+ */
+function matchedGroups(filters: CatalogFilters, scope: Scope) {
   const where = conditions(filters, scope);
+  return filters.seats && !filters.invalid
+    ? Prisma.sql`(SELECT * FROM public_groups WHERE ${where} OFFSET 0) AS public_groups WHERE "availableSeats" > 0`
+    : Prisma.sql`public_groups WHERE ${where}`;
+}
+export async function catalog(filters = parseFilters(), scope: Scope = {}) {
+  const matched = matchedGroups(filters, scope);
   const sort = {
     latest: Prisma.sql`"publishedAt" DESC, "id"`,
     "price-asc": Prisma.sql`"monthlyPriceTiyn" ASC, "id"`,
     "price-desc": Prisma.sql`"monthlyPriceTiyn" DESC, "id"`,
     start: Prisma.sql`"startDate" ASC, "id"`,
   }[filters.sort];
-  const [count, rows] = await db.$transaction(
-    [
-      db.$queryRaw<{ total: number }[]>(
-        Prisma.sql`${publicCte(scope.realOnly)} SELECT COUNT(*)::int AS total FROM public_groups WHERE ${where}`,
-      ),
-      db.$queryRaw<PublicGroup[]>(
-        Prisma.sql`${publicCte(scope.realOnly)} SELECT * FROM public_groups WHERE ${where} ORDER BY ${sort} LIMIT ${PAGE_SIZE} OFFSET ${(filters.page - 1) * PAGE_SIZE}`,
-      ),
-    ],
-    { isolationLevel: "RepeatableRead" },
+  const offset = (filters.page - 1) * PAGE_SIZE;
+  // Без транзакции: под нагрузкой ожидание свободного соединения для транзакции кончалось
+  // за 2 с (P2028) и страница отвечала 500. Первый запрос читает по всем подходящим группам
+  // только адрес и ключ сортировки, второй — все поля, места, рейтинг и расписание только
+  // для групп страницы. Между запросами группу могут снять с публикации — тогда на странице
+  // будет на одну карточку меньше; счётчик и состав страницы взяты из одного снимка.
+  const ids = await db.$queryRaw<{ id: string; total: number }[]>(
+    Prisma.sql`${publicCte(scope.realOnly)} SELECT "id", (count(*) OVER ())::int AS total FROM ${matched} ORDER BY ${sort} LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
   );
+  let total = ids[0]?.total ?? 0;
+  if (!ids.length && offset > 0)
+    // Номер страницы за концом списка: окно пустое, общее число узнаём отдельно.
+    total =
+      (
+        await db.$queryRaw<{ total: number }[]>(
+          Prisma.sql`${publicCte(scope.realOnly)} SELECT COUNT(*)::int AS total FROM ${matched}`,
+        )
+      )[0]?.total ?? 0;
+  const rows = ids.length
+    ? await db.$queryRaw<PublicGroup[]>(
+        Prisma.sql`${publicCte(scope.realOnly)} SELECT * FROM public_groups WHERE "id" IN (${Prisma.join(ids.map((r) => r.id))})`,
+      )
+    : [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const groups = ids.flatMap((r) => {
+    const row = byId.get(r.id);
+    return row ? [safeGroup(row)] : [];
+  });
   return {
-    groups: rows.map(safeGroup),
-    total: count[0]?.total ?? 0,
+    groups,
+    total,
     page: filters.page,
-    pages: Math.ceil((count[0]?.total ?? 0) / PAGE_SIZE),
+    pages: Math.ceil(total / PAGE_SIZE),
   };
 }
 export async function publicGroup(slug: string) {
@@ -424,22 +463,23 @@ export async function landingFacts(scope: LandingScope): Promise<LandingFacts> {
     : scope.exam
       ? Prisma.sql`"examSlug" = ${scope.exam}`
       : null;
-  const [rows, related] = await db.$transaction(
-    [
-      db.$queryRaw<
-        {
-          total: number;
-          online: number;
-          offline: number;
-          trial: number;
-          minPrice: bigint | null;
-          maxPrice: bigint | null;
-          languages: string[] | null;
-          levels: string[] | null;
-          nextStart: Date | null;
-        }[]
-      >(
-        Prisma.sql`${publicCte()} SELECT count(*)::int AS total,
+  // Два чтения без транзакции (как onlineElsewhere ниже): тексты подборки не требуют одного
+  // снимка, а ожидание соединения для транзакции под нагрузкой давало 500 (P2028).
+  const [rows, related] = await Promise.all([
+    db.$queryRaw<
+      {
+        total: number;
+        online: number;
+        offline: number;
+        trial: number;
+        minPrice: bigint | null;
+        maxPrice: bigint | null;
+        languages: string[] | null;
+        levels: string[] | null;
+        nextStart: Date | null;
+      }[]
+    >(
+      Prisma.sql`${publicCte()} SELECT count(*)::int AS total,
           count(*) FILTER (WHERE "format" = 'ONLINE')::int AS online,
           count(*) FILTER (WHERE "format" = 'OFFLINE')::int AS offline,
           count(*) FILTER (WHERE "trialLesson")::int AS trial,
@@ -448,21 +488,19 @@ export async function landingFacts(scope: LandingScope): Promise<LandingFacts> {
           array_agg(DISTINCT "levelName") FILTER (WHERE "levelName" IS NOT NULL) AS levels,
           min("startDate") FILTER (WHERE "startDate" >= ((now() AT TIME ZONE 'UTC') + interval '5 hours')::date) AS "nextStart"
         FROM public_groups WHERE ${where}`,
-      ),
-      topic && !scope.city && !scope.online
+    ),
+    topic && !scope.city && !scope.online
+      ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
+          Prisma.sql`${publicCte()} SELECT "citySlug" AS slug, "cityName" AS name, count(*)::int AS total FROM public_groups WHERE ${topic} AND "citySlug" IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
+        )
+      : scope.city && !topic
         ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
-            Prisma.sql`${publicCte()} SELECT "citySlug" AS slug, "cityName" AS name, count(*)::int AS total FROM public_groups WHERE ${topic} AND "citySlug" IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
+            Prisma.sql`${publicCte()} SELECT "subjectSlug" AS slug, "subjectName" AS name, count(*)::int AS total FROM public_groups WHERE "citySlug" = ${scope.city} GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
           )
-        : scope.city && !topic
-          ? db.$queryRaw<{ slug: string; name: string; total: number }[]>(
-              Prisma.sql`${publicCte()} SELECT "subjectSlug" AS slug, "subjectName" AS name, count(*)::int AS total FROM public_groups WHERE "citySlug" = ${scope.city} GROUP BY 1, 2 ORDER BY 3 DESC, 2`,
-            )
-          : db.$queryRaw<{ slug: string; name: string; total: number }[]>(
-              Prisma.sql`SELECT NULL::text AS slug, NULL::text AS name, 0 AS total WHERE FALSE`,
-            ),
-    ],
-    { isolationLevel: "RepeatableRead" },
-  );
+        : db.$queryRaw<{ slug: string; name: string; total: number }[]>(
+            Prisma.sql`SELECT NULL::text AS slug, NULL::text AS name, 0 AS total WHERE FALSE`,
+          ),
+  ]);
   const r = rows[0]!;
   const onlineElsewhere = scope.city
     ? (
