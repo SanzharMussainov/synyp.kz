@@ -2,8 +2,8 @@
 import Image from "next/image";
 import { useState } from "react";
 import { useI18n } from "@/i18n/client";
-// Initials shown when there is no photo. The account menu repeats them in its
-// accessible name, so speech users can say what they see (WCAG 2.5.3).
+// Инициалы вместо фото. Меню аккаунта повторяет их в доступном имени кнопки, чтобы
+// пользователь голосового управления мог назвать то, что видит (WCAG 2.5.3).
 export function initials(name: string) {
   return name
     .trim()

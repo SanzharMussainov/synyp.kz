@@ -1,6 +1,5 @@
-import { headers } from "next/headers";
 import Link from "next/link";
-import { currentUser } from "@/modules/auth/service";
+import { requestUser } from "@/modules/auth/page-user";
 import { db } from "@/lib/db";
 import { appConfig } from "@/lib/config";
 import { getI18n } from "@/i18n/server";
@@ -11,7 +10,7 @@ import { LogoMark } from "@/components/brand/logo-mark";
 import { LanguageSwitch } from "./language-switch";
 // Подписи и адреса меню переводятся здесь: клиентские меню получают готовый текст.
 export async function SiteHeader() {
-  const user = await currentUser(await headers());
+  const user = await requestUser();
   const { t, lp } = await getI18n();
   const avatar =
     user?.role === "TEACHER"

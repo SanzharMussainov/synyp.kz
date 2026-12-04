@@ -34,9 +34,12 @@ function SwitchLink({ search }: { search: string }) {
       href={switchLocale(pathname + search, to)}
       hrefLang={to}
       lang={to}
-      // Подпись — на языке, на который переключаем. i18n-ignore
+      // Подпись — на языке, на который переключаем, и начинается с видимого «Қаз» /
+      // «Рус»: голосом нажимают то, что видят (WCAG 2.5.3). i18n-ignore
       aria-label={
-        to === "kk" ? "Қазақ тіліне ауысу" : "Переключить на русский язык" // i18n-ignore
+        to === "kk"
+          ? "Қаз — қазақ тіліне ауысу" // i18n-ignore
+          : "Рус — переключить на русский язык" // i18n-ignore
       }
       className="rounded-full bg-card px-3 py-2 text-xs font-bold shadow-soft hover:bg-muted sm:text-sm"
     >

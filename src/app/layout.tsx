@@ -4,6 +4,7 @@ import { appConfig } from "@/lib/config";
 import { siteOrigin } from "@/modules/catalog/seo";
 import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
+import { kkClient } from "@/i18n/kk/client";
 import "./globals.css";
 
 // Read at request time: the site address comes from the runtime environment.
@@ -27,7 +28,10 @@ export default async function RootLayout({
   return (
     <html lang={locale}>
       <body>
-        <I18nProvider locale={locale}>
+        <I18nProvider
+          locale={locale}
+          dictionary={locale === "kk" ? kkClient : undefined}
+        >
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-4"

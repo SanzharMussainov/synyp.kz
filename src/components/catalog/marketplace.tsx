@@ -72,7 +72,8 @@ export async function SearchForm() {
       action={lp("/groups")}
       method="get"
       role="search"
-      className="flex w-full flex-col gap-2 rounded-[2rem] bg-card p-2 shadow-glow sm:flex-row sm:rounded-full"
+      // У поля своей рамки нет: в фокусе обводится вся «таблетка» поиска (WCAG 2.4.7).
+      className="flex w-full flex-col gap-2 rounded-[2rem] bg-card p-2 shadow-glow outline-offset-2 outline-ring has-[input:focus-visible]:outline-2 sm:flex-row sm:rounded-full"
     >
       <label className="flex min-w-0 flex-1 items-center gap-3 px-4">
         <Search

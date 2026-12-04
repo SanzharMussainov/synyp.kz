@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -173,6 +173,12 @@ export function GuestApplicationForm({
     [message, setMessage] = useState(""),
     [sent, setSent] = useState(false);
   const requestId = useRef<string | null>(null);
+  // Форма исчезает вместе с кнопкой «Отправить»: фокус переходит на итог, иначе он
+  // теряется, а экранный диктор не читает новый блок role="status".
+  const done = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sent) done.current?.focus();
+  }, [sent]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     requestId.current ??= crypto.randomUUID();
@@ -210,6 +216,8 @@ export function GuestApplicationForm({
   if (sent)
     return (
       <div
+        ref={done}
+        tabIndex={-1}
         role="status"
         className="mt-6 rounded-2xl bg-mint p-6 text-mint-ink shadow-soft"
       >

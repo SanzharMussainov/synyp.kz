@@ -121,7 +121,7 @@ export function AccountMenu({
               key={label}
               role="menuitem"
               tabIndex={0}
-              className="block rounded-full px-3 py-2 text-sm font-semibold hover:bg-muted focus:bg-muted focus:outline-none"
+              className="block rounded-full px-3 py-2 text-sm font-semibold hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               href={href!}
               onClick={() => setOpen(false)}
             >
@@ -133,7 +133,7 @@ export function AccountMenu({
             role="menuitem"
             disabled={busy}
             onClick={logout}
-            className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-muted focus:outline-none"
+            className="mt-2 block w-full rounded-full bg-muted px-3 py-2 text-left text-sm font-bold hover:bg-border focus:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           >
             {busy ? t("Выходим…") : t("Выйти")}
           </button>
