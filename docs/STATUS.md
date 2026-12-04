@@ -49,7 +49,7 @@
   - тайм-ауты `WEEK-CONSOLIDATED` и похожие — от нагрузки ЦП;
   - исправление `PRIV-ERASE` уже есть в неслитой `claude/overnight-checks` (`a745169`), здесь не дублировалось.
 - `npm test` даже для одного файла пересоздаёт пароли ролей `synyp_test` и мешает параллельным прогонам. Правило общей блокировки записано в `docs/SAFE_LOCAL_COMMANDS.md` и `AGENTS.md`.
-- Проверки на Windows (запускал Claude Code, 4 декабря, под общей блокировкой, 05:16–05:30): `npm run test:all` — typecheck, lint, build PASS; Vitest 376 PASS, 10 SKIP; E2E 53/53 PASS. Первый прогон в 03:20 упал на lint: ESLint проверял HTML-отчёт покрытия, `coverage/` исключён (`67209c3`). `npm run test:load` и `npm run test:schema-compat` — в 03:0x–03:20 на сборке этой ветки, результаты выше.
+- Проверки на Windows (запускал Claude Code, 4 декабря, под общей блокировкой, 05:16–05:30): `npm run test:all` — typecheck, lint, build PASS; Vitest 376 PASS, 10 SKIP; E2E 53/53 PASS. Первый прогон в 03:20 упал на lint: ESLint проверял HTML-отчёт покрытия, `coverage/` исключён (`67209c3`). `npm run test:load` и `npm run test:schema-compat` — до 03:20 на сборке этой ветки, результаты выше.
 
 3 декабря 2026 года, ночь (Claude Code). Ветка `claude/motion-refresh` от `main` (`1d13ba0`) — публичные страницы живее, по мотивам smartestprep.com (поручение владельца). Палитра, шрифт, скругления и тени — прежние токены «Мягкого света»; тексты, маршруты, API, схема и миграции не менялись, JavaScript не добавлен.
 
