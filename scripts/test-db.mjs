@@ -22,6 +22,9 @@ const env = {
   AUTH_SECRET: "synthetic-test-secret-that-is-longer-than-32",
   MAIL_ENCRYPTION_KEY: "a".repeat(64),
   APP_ORIGIN: "http://127.0.0.1:3000",
+  // .env.local выше задаёт адрес локального сайта (3001): канонические адреса в тестах
+  // строятся от SITE_URL, поэтому он закреплён, как APP_ORIGIN.
+  SITE_URL: "http://127.0.0.1:3000",
   SMTP_MODE: "local",
 };
 // Vitest plays the trusted administrative tool as well (tests/review-confirm-helper.ts).
