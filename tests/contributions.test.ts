@@ -628,3 +628,33 @@ it("SEC email revocation and suspended account prohibit new reviews", async () =
     status: 401,
   });
 });
+it("REV lesson concern: only ADMIN resolves it, once, with an audit record", async () => {
+  await contribute(
+    parent,
+    form({ action: "lesson-concern", id: enrollmentId }),
+  );
+  const concern = await fixture.lessonConcern.findFirstOrThrow();
+  expect(concern.resolvedAt).toBeNull();
+  const resolve = form({ action: "resolve-lesson-concern", id: concern.id });
+  for (const who of [parent, teacher, outsider])
+    await expect(contribute(who, resolve)).rejects.toMatchObject({
+      status: 403,
+    });
+  // A foreign enrollment cannot be reported.
+  await expect(
+    contribute(teacher, form({ action: "lesson-concern", id: enrollmentId })),
+  ).rejects.toMatchObject({ status: 403 });
+  await Promise.all([contribute(admin, resolve), contribute(admin, resolve)]);
+  expect(
+    (
+      await fixture.lessonConcern.findUniqueOrThrow({
+        where: { id: concern.id },
+      })
+    ).resolvedAt,
+  ).not.toBeNull();
+  expect(
+    await fixture.auditEvent.count({
+      where: { action: "LESSON_CONCERN_RESOLVED", targetId: concern.id },
+    }),
+  ).toBe(1);
+});

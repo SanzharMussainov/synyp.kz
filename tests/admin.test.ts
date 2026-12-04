@@ -9,6 +9,7 @@ import { handleAdmin } from "@/modules/admin/http";
 import { teachingCommand } from "@/modules/teaching/service";
 import { publicGroup } from "@/modules/catalog/service";
 import { createCatalogFixture } from "../scripts/catalog-fixture";
+import { seedTaxonomies } from "@/modules/admin/taxonomy-seed";
 if (
   process.env.RUN_DB_TESTS !== "1" ||
   new URL(process.env.DATABASE_URL!).pathname !== "/synyp_test" ||
@@ -80,7 +81,10 @@ beforeEach(async () => {
       parentId = u.id;
     }
   }
-  await adminCommand(admin, { action: "seed-taxonomies", confirm: true });
+  // Справочники для каждого теста — напрямую, с запасом по времени: команда панели
+  // ограничивает транзакцию 15 с, и под нагрузкой ЦП подготовка падала по таймауту
+  // (docs/STATUS.md). Саму команду проверяют отдельные тесты ниже.
+  await db.$transaction(seedTaxonomies, { timeout: 60000 });
 });
 afterAll(async () => db.$disconnect());
 async function createGroup(title = "Синтетическая группа", capacity = 3) {

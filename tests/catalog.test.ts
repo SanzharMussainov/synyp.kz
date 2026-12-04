@@ -7,6 +7,7 @@ import {
   publicTeacher,
   facets,
   landing,
+  popularCategories,
 } from "@/modules/catalog/service";
 import { parseFilters, tiyn, filterUrl } from "@/modules/catalog/filters";
 import { publicText } from "@/modules/catalog/public-text";
@@ -270,5 +271,47 @@ describe("Публичный каталог — PostgreSQL", () => {
         },
       }),
     ).rejects.toThrow();
+  });
+  it("CAT-FACETS фасеты фильтра и популярные категории строятся только из публикаций", async () => {
+    const options = await facets();
+    expect(options.subjects.map((s) => s.slug).sort()).toEqual([
+      "demo-english",
+      "demo-math",
+      "demo-music",
+      "demo-python",
+    ]);
+    // Названия по алфавиту, без повторов; у онлайн-групп города нет.
+    expect(options.subjects.map((s) => s.name)).toEqual(
+      [...options.subjects.map((s) => s.name)].sort((a, b) =>
+        a.localeCompare(b, "ru"),
+      ),
+    );
+    expect(options.cities.map((c) => c.slug)).toEqual(["demo-almaty"]);
+    expect(options.exams.map((e) => e.slug)).toEqual(["demo-ent"]);
+    expect(options.languages.map((l) => l.slug).sort()).toEqual([
+      "Казахский",
+      "Русский",
+    ]);
+    expect(options.categories).toHaveLength(2);
+    const popular = await popularCategories();
+    expect(popular.map((c) => [c.slug, c.total])).toEqual([
+      ["demo-new-skills", 8],
+      ["demo-school", 3],
+    ]);
+    // Черновик (demo-lesson-12) и отклонённое не считаются.
+    expect(popular.reduce((sum, c) => sum + c.total, 0)).toBe(
+      (await catalog()).total,
+    );
+  });
+  it("CAT-INDEX свободные места считаются по индексу ParentGroupRelationship(groupId)", async () => {
+    // Без него каждый запрос каталога читает все связи для каждой группы: при 3000 групп
+    // главная отвечала 500 (npm run test:load, миграция 202612040001).
+    const rows = await db.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'ParentGroupRelationship'`;
+    expect(
+      rows.some((r) => /\("groupId"\)$/.test(r.indexdef)),
+      rows.map((r) => r.indexdef).join("; "),
+    ).toBe(true);
   });
 });

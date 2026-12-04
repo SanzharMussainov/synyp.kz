@@ -87,6 +87,7 @@ Synyp (synyp.kz) — маркетплейс групповых занятий в
 
 - Node.js 22, npm, Docker Desktop с Linux containers (контекст `desktop-linux`).
 - Проверки: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`; полный набор — `npm run test:all`. Подробности и риски — [docs/SAFE_LOCAL_COMMANDS.md](docs/SAFE_LOCAL_COMMANDS.md).
+- Покрытие — `npm run test:coverage`, нагрузка — `npm run test:load` (сборка на 3003 с `synyp_test` и 3000 синтетических групп). Меняя запрос каталога (`publicCte` в `src/modules/catalog/service.ts`) или его индексы, прогоните `test:load`: подзапрос свободных мест держится на индексе `ParentGroupRelationship(groupId)` (миграция 29), без него главная при 3000 групп отвечала 500. `npm test -- <файл>` всегда пересоздаёт пароли ролей `synyp_test`; unit-файл без БД запускайте через `npx vitest run <файл>`.
 - Сборку текущей ветки делать только с тестовым `DATABASE_URL`, иначе Next.js возьмёт `.env.local`.
 - Git на Windows работает с `core.autocrlf=true`: часть файлов в рабочем дереве имеет CRLF, в репозитории — LF.
 - Next.js 16 отличается от прежних версий: см. блок в начале файла и `node_modules/next/dist/docs/`.

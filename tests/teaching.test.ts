@@ -357,7 +357,7 @@ it("не публикует группу без контактного теле�
 });
 
 it("exam components: explicit many-to-many, server validation and legacy compatibility", async () => {
-  await db.$transaction(seedTaxonomies);
+  await db.$transaction(seedTaxonomies, { timeout: 60000 });
   const sat = await db.examType.findUniqueOrThrow({ where: { slug: "sat" } });
   const ielts = await db.examType.findUniqueOrThrow({
     where: { slug: "ielts" },
@@ -400,7 +400,7 @@ it("exam components: explicit many-to-many, server validation and legacy compati
       .examComponentId,
   ).toBeNull();
   const before = await db.examComponent.count();
-  await db.$transaction(seedTaxonomies);
+  await db.$transaction(seedTaxonomies, { timeout: 60000 });
   expect(await db.examComponent.count()).toBe(before);
 });
 

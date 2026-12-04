@@ -597,3 +597,73 @@ describe("Регистрация с Unicode", () => {
     },
   );
 });
+describe("HTTP входа: сессия, ошибки запроса и заблокированный вход", () => {
+  const get = (action: string, cookie = "") =>
+    handleAuth(
+      new Request(`${origin}/api/auth/${action}`, {
+        headers: { Cookie: cookie },
+      }),
+      action,
+    );
+  it("AUTH-HTTP-01 GET session отдаёт только своего пользователя; прочие GET — 404", async () => {
+    expect(await (await get("session")).json()).toEqual({ user: null });
+    await verified();
+    const cookie = await login();
+    const own = (await (await get("session", cookie)).json()) as {
+      user: { email: string; role: string };
+    };
+    expect(own.user).toMatchObject({ email, role: "PARENT" });
+    expect(JSON.stringify(own)).not.toMatch(/password|token/i);
+    expect((await get("login", cookie)).status).toBe(404);
+    expect(
+      (
+        await handleAuth(
+          new Request(`${origin}/api/auth/login`, { method: "DELETE" }),
+          "login",
+        )
+      ).status,
+    ).toBe(405);
+  });
+  it("AUTH-HTTP-02 неверный JSON, длинное тело, неизвестное действие и удаление без подтверждения", async () => {
+    await verified();
+    const cookie = await login();
+    const raw = (body: string, headers: Record<string, string> = {}) =>
+      handleAuth(
+        new Request(`${origin}/api/auth/profile`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: origin,
+            Cookie: cookie,
+            ...headers,
+          },
+          body,
+        }),
+        "profile",
+      );
+    expect((await raw("{oops")).status).toBe(400);
+    expect((await raw("{}", { "Content-Length": "9000" })).status).toBe(413);
+    expect((await post("no-such-action", {}, cookie)).status).toBe(404);
+    const unconfirmed = await post("delete-request", {}, cookie);
+    expect(unconfirmed.status).toBe(400);
+    expect(await db.accountDeletionRequest.count()).toBe(0);
+    expect(
+      (await post("delete-request", { confirm: true }, cookie)).status,
+    ).toBe(200);
+    expect(await db.accountDeletionRequest.count()).toBe(1);
+  });
+  it("AUTH-HTTP-03 заблокированный с верным паролем не получает сессию, она удаляется сразу", async () => {
+    await verified();
+    await db.user.update({ where: { email }, data: { suspended: true } });
+    const response = await post("login", { email, password });
+    expect(response.status).toBe(401);
+    const user = await db.user.findUniqueOrThrow({ where: { email } });
+    expect(await db.session.count({ where: { userId: user.id } })).toBe(0);
+    // Ответ такой же, как при неверном пароле: блокировку по нему не узнать.
+    await db.user.update({ where: { email }, data: { suspended: false } });
+    const wrong = await post("login", { email, password: password + "x" });
+    expect(((await wrong.json()) as { message: string }).message).toBe(
+      ((await response.json()) as { message: string }).message,
+    );
+  });
+});

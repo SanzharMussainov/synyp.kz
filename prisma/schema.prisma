@@ -258,6 +258,8 @@ model ParentGroupRelationship {
   enrollments          Enrollment[]
 
   @@unique([parentId, groupId])
+  // Free seats of a group in the public catalog (migration 202612040001).
+  @@index([groupId])
 }
 
 enum ListingStatus {
