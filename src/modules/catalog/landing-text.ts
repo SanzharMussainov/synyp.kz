@@ -202,7 +202,7 @@ function faqKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
       )}.`,
     });
   faq.push({
-    question: "Топқа қалай жазылуға болады?",
+    question: ENROLL_QUESTION_KK,
     answer:
       "Топты таңдап, өтінім қалдырыңыз: ата-ана аккаунтынан — сонда өтінімнің мәртебесі кабинетте көрінеді, немесе тіркелусіз, атыңыз бен WhatsApp нөміріңізді көрсетіп. Мұғалім өтінімді мақұлдаған кезде орын бекітіледі.",
   });
@@ -263,6 +263,10 @@ export function landingIntro(
 }
 
 /** Вопросы и ответы страницы; те же тексты идут в разметку FAQPage. */
+/** Одинаковый на всех страницах вопрос: в разметку FAQPage он не входит. */
+export const ENROLL_QUESTION = "Как записаться в группу?";
+const ENROLL_QUESTION_KK = "Топқа қалай жазылуға болады?";
+export const ENROLL_QUESTIONS = new Set([ENROLL_QUESTION, ENROLL_QUESTION_KK]);
 export function landingFaq(
   n: LandingNames,
   f: LandingFacts,
@@ -299,7 +303,7 @@ export function landingFaq(
       answer: `Язык указан в каждой группе. Сейчас: ${list(f.languages.map(language), 10)}.`,
     });
   faq.push({
-    question: "Как записаться в группу?",
+    question: ENROLL_QUESTION,
     answer:
       "Выберите группу и оставьте заявку: из аккаунта родителя — тогда статус виден в кабинете, или без регистрации, указав имя и телефон с WhatsApp. Место закрепляется, когда преподаватель одобрит заявку.",
   });

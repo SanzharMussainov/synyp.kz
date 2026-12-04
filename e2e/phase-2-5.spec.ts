@@ -2209,6 +2209,12 @@ test("GUEST01 заявка без регистрации: две кнопки, �
     await expect(
       page.getByRole("link", { name: "Войти и подать заявку" }),
     ).toBeVisible();
+    // Длинные подписи кнопок переносятся: страница не шире экрана телефона.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
     await expect(
       page.getByText("Хотите следить за статусом заявки — зарегистрируйтесь."),
     ).toBeVisible();

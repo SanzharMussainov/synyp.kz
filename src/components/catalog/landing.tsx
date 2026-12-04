@@ -6,14 +6,20 @@ import {
   comboLanding,
   landing,
   landingFacts,
+  MIN_INDEX_GROUPS,
   seoTaxonomies,
   type LandingFacts,
 } from "@/modules/catalog/service";
-import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
+import {
+  parseFilters,
+  withoutTracking,
+  type SearchParams,
+} from "@/modules/catalog/filters";
 import { publicMetadata } from "@/modules/catalog/seo";
 import { getI18n } from "@/i18n/server";
 import type { I18n } from "@/i18n/core";
 import {
+  ENROLL_QUESTIONS,
   landingFaq,
   landingIntro,
   landingTitle,
@@ -33,7 +39,7 @@ export type ComboProps = {
 };
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 async function page(props: { searchParams: Promise<SearchParams> }) {
-  const query = await props.searchParams;
+  const query = withoutTracking(await props.searchParams);
   const f = parseFilters(query);
   if (f.invalid || Object.keys(query).some((k) => k !== "page")) notFound();
   return f.page;
@@ -63,14 +69,17 @@ async function metadata(
   names: LandingNames,
   facts: LandingFacts,
   path: string,
-  current: number,
+  item: { page: number; total: number },
 ) {
   const i18n = await getI18n();
+  const current = item.page;
   const suffix = current > 1 ? i18n.t(" — страница {n}", { n: current }) : "";
   return publicMetadata(
     landingTitle(names, facts, i18n) + suffix,
     snippet(landingIntro(names, facts, i18n)) + suffix,
     path + (current > 1 ? `?page=${current}` : ""),
+    // Подборка из одной-двух групп повторяет их страницы: в поиск — от трёх.
+    item.total >= MIN_INDEX_GROUPS,
   );
 }
 export async function landingMetadata(
@@ -82,7 +91,7 @@ export async function landingMetadata(
     names,
     facts,
     `/${kind === "subject" ? "subjects" : "cities"}/${item.slug}`,
-    item.page,
+    item,
   );
 }
 export async function comboMetadata(props: ComboProps) {
@@ -91,7 +100,7 @@ export async function comboMetadata(props: ComboProps) {
     names,
     facts,
     `/subjects/${item.subject.slug}/${item.city.slug}`,
-    item.page,
+    item,
   );
 }
 
@@ -142,12 +151,18 @@ function Faq({
   names,
   facts,
   i18n,
+  page,
 }: {
   names: LandingNames;
   facts: LandingFacts;
   i18n: I18n;
+  page: number;
 }) {
   const faq = landingFaq(names, facts, i18n);
+  // Разметка FAQPage — один раз: только на первой странице и без вопроса, общего для
+  // всех страниц (правило Google для повторяющихся вопросов).
+  const marked =
+    page === 1 ? faq.filter((q) => !ENROLL_QUESTIONS.has(q.question)) : [];
   return (
     <section aria-labelledby="faq" className="mt-12 max-w-3xl">
       <h2 id="faq" className="text-2xl font-black">
@@ -163,17 +178,19 @@ function Faq({
           </div>
         ))}
       </dl>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: faq.map((q) => ({
-            "@type": "Question",
-            name: q.question,
-            acceptedAnswer: { "@type": "Answer", text: q.answer },
-          })),
-        }}
-      />
+      {marked.length > 0 && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: marked.map((q) => ({
+              "@type": "Question",
+              name: q.question,
+              acceptedAnswer: { "@type": "Answer", text: q.answer },
+            })),
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -228,7 +245,7 @@ export async function Landing({
         pages={item.pages}
         href={(page) => lp(path + (page > 1 ? `?page=${page}` : ""))}
       />
-      <Faq names={names} facts={facts} i18n={i18n} />
+      <Faq names={names} facts={facts} i18n={i18n} page={item.page} />
     </Marketplace>
   );
 }
@@ -268,7 +285,7 @@ export async function ComboLanding({ props }: { props: ComboProps }) {
         pages={item.pages}
         href={(page) => lp(path + (page > 1 ? `?page=${page}` : ""))}
       />
-      <Faq names={names} facts={facts} i18n={i18n} />
+      <Faq names={names} facts={facts} i18n={i18n} page={item.page} />
     </Marketplace>
   );
 }

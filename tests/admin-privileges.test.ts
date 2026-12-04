@@ -11,6 +11,9 @@ import { handleAuth } from "@/modules/auth/http";
 import { requireUser } from "@/modules/auth/service";
 import { bootstrapAdmin } from "@/modules/auth/bootstrap";
 import { totp } from "@/modules/auth/totp";
+import { newFactor } from "@/modules/auth/mfa-operator";
+import { adminCommand } from "@/modules/admin/service";
+import { financeData } from "@/modules/finance/service";
 
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -347,7 +350,6 @@ it("ADMIN-PRIV-07 TOTP в PostgreSQL совпадает с RFC 6238 и с при
       SELECT synyp_admin.totp(${rfc}, ${BigInt(Math.floor(time / 30))}) AS c`;
     expect(row!.c).toBe(expected);
   }
-  const { newFactor } = await import("@/modules/auth/mfa-operator");
   const f = newFactor("cross-check");
   for (const s of [0, 1, step(), step() + 1, 2 ** 40]) {
     const [row] = await db.$queryRaw<{ c: string }[]>`
@@ -362,8 +364,6 @@ it("ADMIN-PRIV-08 административные операции требую
   const parent = await account("privilege-other@example.test", "PARENT");
   const cookie = await login("privilege-admin@example.test");
   const h = new Headers({ Cookie: cookie });
-  const { adminCommand } = await import("@/modules/admin/service");
-  const { financeData } = await import("@/modules/finance/service");
   await expect(
     adminCommand(h, { action: "seed-taxonomies", confirm: true }),
   ).rejects.toMatchObject({ status: 403 });

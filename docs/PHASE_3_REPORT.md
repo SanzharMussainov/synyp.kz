@@ -14,36 +14,36 @@ SEO: SSR, title/description, canonical, Open Graph, robots/sitemap, страни
 
 ## Созданные и изменённые файлы
 
-| Область | Файлы |
-| --- | --- |
-| БД | `prisma/schema.prisma`, `prisma/migrations/202611020002_catalog/migration.sql` |
-| Публичные страницы | `src/app/page.tsx`, `src/app/groups/page.tsx`, `src/app/groups/[slug]/page.tsx`, `src/app/teachers/[slug]/page.tsx`, `src/app/subjects/[slug]/page.tsx`, `src/app/cities/[slug]/page.tsx` |
-| SEO/ошибки | `src/app/sitemap.ts`, `src/app/robots.ts`, `src/app/error.tsx` |
-| UI | `src/components/catalog/marketplace.tsx`, `filters.tsx`, `landing.tsx` |
-| Серверный модуль | `src/modules/catalog/service.ts`, `filters.ts`, `public-text.ts`, `presentation.ts`, `seo.ts`, `README.md` |
-| Синтетические данные | `scripts/catalog-fixture.ts`, `scripts/seed-catalog.ts` |
-| Проверки | `tests/catalog.test.ts`, `scripts/catalog-http.ts`, `scripts/test-catalog-http.mjs`, `scripts/smoke.mjs` |
-| Конфигурация/документы | `package.json`, `.env.example`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PHASE_3.md`, этот отчёт |
-| Скриншоты | `docs/screenshots/phase3-desktop.jpg`, `phase3-mobile.jpg`, `phase3-mobile-catalog.jpg` |
+| Область                | Файлы                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| БД                     | `prisma/schema.prisma`, `prisma/migrations/202611020002_catalog/migration.sql`                                                                                                            |
+| Публичные страницы     | `src/app/page.tsx`, `src/app/groups/page.tsx`, `src/app/groups/[slug]/page.tsx`, `src/app/teachers/[slug]/page.tsx`, `src/app/subjects/[slug]/page.tsx`, `src/app/cities/[slug]/page.tsx` |
+| SEO/ошибки             | `src/app/sitemap.ts`, `src/app/robots.ts`, `src/app/error.tsx`                                                                                                                            |
+| UI                     | `src/components/catalog/marketplace.tsx`, `filters.tsx`, `landing.tsx`                                                                                                                    |
+| Серверный модуль       | `src/modules/catalog/service.ts`, `filters.ts`, `public-text.ts`, `presentation.ts`, `seo.ts`, `README.md`                                                                                |
+| Синтетические данные   | `scripts/catalog-fixture.ts`, `scripts/seed-catalog.ts`                                                                                                                                   |
+| Проверки               | `tests/catalog.test.ts`, `scripts/catalog-http.ts`, `scripts/test-catalog-http.mjs`, `scripts/smoke.mjs`                                                                                  |
+| Конфигурация/документы | `package.json`, `.env.example`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PHASE_3.md`, этот отчёт                                                                                        |
+| Скриншоты              | `docs/screenshots/phase3-desktop.jpg`, `phase3-mobile.jpg`, `phase3-mobile-catalog.jpg`                                                                                                   |
 
 Зависимости и package-lock не изменялись. Временная копия схемы для генерации миграции удалена. Изменений auth-сервисов/приватных кабинетов нет.
 
 ## Фактически выполненные проверки
 
-| Команда / проверка | Результат |
-| --- | --- |
-| `npx prisma format`, `npx prisma generate`, `prisma migrate diff` | Схема отформатирована, клиент и SQL миграции сгенерированы |
-| `npm run db:migrate` | Миграция каталога применена к локальной dev PostgreSQL |
-| `npm test` | **29 passed**: 19 существующих auth-тестов и 10 новых catalog/SEO-тестов; настоящая PostgreSQL 17 в Docker, изолированная БД на 5434 |
-| Миграции на чистой тестовой БД | Успешно применены обе миграции — phase2 и catalog |
-| `npm run typecheck` | Успешно: Next typegen и TypeScript |
-| `npm run lint` | Успешно, предупреждений нет |
-| `npm run build` | Успешная production-сборка; публичные маршруты отмечены как динамический SSR |
-| `npm run test:catalog:http` | Успешно на production build: SSR, маршруты/404, фильтры, пагинация, canonical/OG/noindex, sitemap/robots, отсутствие приватных маркеров в HTML/RSC, перенаправление четырёх закрытых кабинетов на вход |
-| `SMOKE_BASE_URL=http://127.0.0.1:3001 npm run test:smoke` (переменная задана средствами PowerShell) | Успешно: главная HTTP 200, русский SSR, поиск, canonical, защитные заголовки, русская HTTP 404 |
-| `npm run seed:demo -- --confirm-synthetic` | Создан явно синтетический локальный каталог, без пароля демонстрационного преподавателя |
-| Визуальная проверка браузером | Главная 1440×900 и 390×844; мобильный каталог/сворачивание фильтров/detail; фильтрация математики со свободными местами дала 2 группы; у мобильного каталога нет горизонтального переполнения |
-| `git diff --check` | Без ошибок пробелов |
+| Команда / проверка                                                                                  | Результат                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npx prisma format`, `npx prisma generate`, `prisma migrate diff`                                   | Схема отформатирована, клиент и SQL миграции сгенерированы                                                                                                                                             |
+| `npm run db:migrate`                                                                                | Миграция каталога применена к локальной dev PostgreSQL                                                                                                                                                 |
+| `npm test`                                                                                          | **29 passed**: 19 существующих auth-тестов и 10 новых catalog/SEO-тестов; настоящая PostgreSQL 17 в Docker, изолированная БД на 5434                                                                   |
+| Миграции на чистой тестовой БД                                                                      | Успешно применены обе миграции — phase2 и catalog                                                                                                                                                      |
+| `npm run typecheck`                                                                                 | Успешно: Next typegen и TypeScript                                                                                                                                                                     |
+| `npm run lint`                                                                                      | Успешно, предупреждений нет                                                                                                                                                                            |
+| `npm run build`                                                                                     | Успешная production-сборка; публичные маршруты отмечены как динамический SSR                                                                                                                           |
+| `npm run test:catalog:http`                                                                         | Успешно на production build: SSR, маршруты/404, фильтры, пагинация, canonical/OG/noindex, sitemap/robots, отсутствие приватных маркеров в HTML/RSC, перенаправление четырёх закрытых кабинетов на вход |
+| `SMOKE_BASE_URL=http://127.0.0.1:3001 npm run test:smoke` (переменная задана средствами PowerShell) | Успешно: главная HTTP 200, русский SSR, поиск, canonical, защитные заголовки, русская HTTP 404                                                                                                         |
+| `npm run seed:demo -- --confirm-synthetic`                                                          | Создан явно синтетический локальный каталог, без пароля демонстрационного преподавателя                                                                                                                |
+| Визуальная проверка браузером                                                                       | Главная 1440×900 и 390×844; мобильный каталог/сворачивание фильтров/detail; фильтрация математики со свободными местами дала 2 группы; у мобильного каталога нет горизонтального переполнения          |
+| `git diff --check`                                                                                  | Без ошибок пробелов                                                                                                                                                                                    |
 
 Во время работы обнаружена потоковая HTTP 200 вместо 404 для страницы за пределами пагинации: убрана граница loading, проверка добавлена в metadata; повторный HTTP-тест прошёл. Первый запуск tsx в Windows-песочнице завершился `uv_os_get_passwd ENOMEM`; повторный разрешённый локальный запуск вне песочницы прошёл. Это не скрытые успешные проверки.
 

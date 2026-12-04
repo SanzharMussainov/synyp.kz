@@ -1,5 +1,6 @@
 import pg from "pg";
 import { expect, it } from "vitest";
+import { requireRuntimeRole } from "../src/lib/runtime-role";
 const url = new URL(process.env.DATABASE_URL!);
 if (
   process.env.RUN_DB_TESTS !== "1" ||
@@ -71,7 +72,6 @@ it("PG-DENY: реальные команды изменения финансов
 });
 
 it("PG-CONNECT: пул отклоняет привилегированную роль до передачи соединения Prisma", async () => {
-  const { requireRuntimeRole } = await import("../src/lib/runtime-role");
   const fixture = new URL(process.env.FIXTURE_DATABASE_URL!);
   if (
     fixture.host !== url.host ||

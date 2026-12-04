@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { paymentView } from "../src/modules/finance/payment-view";
+import {
+  matchesPaymentFilter,
+  paymentView,
+} from "../src/modules/finance/payment-view";
 it("статусы платежа используют подтверждённый остаток, учитывают спор и отмену", () => {
   const base = {
     cancelled: false,
@@ -20,8 +23,6 @@ it("статусы платежа используют подтверждённ�
   );
 });
 it("история платежей содержит переводы и зачёты, ожидающий пустой счёт остаётся в ожидании", async () => {
-  const { matchesPaymentFilter } =
-    await import("../src/modules/finance/payment-view");
   const statement = {
     cancelled: false,
     disputed: false,

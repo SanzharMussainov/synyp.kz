@@ -9,7 +9,11 @@ import {
   Pagination,
 } from "@/components/catalog/marketplace";
 import { catalog, publicTeacher } from "@/modules/catalog/service";
-import { parseFilters, type SearchParams } from "@/modules/catalog/filters";
+import {
+  parseFilters,
+  withoutTracking,
+  type SearchParams,
+} from "@/modules/catalog/filters";
 import { publicMetadata } from "@/modules/catalog/seo";
 import { getI18n } from "@/i18n/server";
 export const dynamic = "force-dynamic";
@@ -21,7 +25,7 @@ const load = cache(publicTeacher);
 export async function generateMetadata({ params, searchParams }: Props) {
   const p = await load((await params).slug);
   if (!p) notFound();
-  const query = await searchParams;
+  const query = withoutTracking(await searchParams);
   const f = parseFilters(query);
   const { t } = await getI18n();
   return publicMetadata(
@@ -36,7 +40,7 @@ export async function generateMetadata({ params, searchParams }: Props) {
 export default async function Teacher({ params, searchParams }: Props) {
   const p = await load((await params).slug);
   if (!p) notFound();
-  const query = await searchParams;
+  const query = withoutTracking(await searchParams);
   const f = parseFilters(query);
   const reviewsPage = Number(query.reviewsPage || 1);
   if (

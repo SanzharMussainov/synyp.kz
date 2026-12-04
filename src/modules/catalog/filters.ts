@@ -20,12 +20,36 @@ export type CatalogFilters = {
   invalid: boolean;
 };
 export const PAGE_SIZE = 6;
+// Метки рекламы и соцсетей (utm_*, fbclid и т. п.) к ссылке добавляют снаружи: страницы
+// их не читают и не считают ошибкой, а canonical строится без них.
+const TRACKING = new Set([
+  "fbclid",
+  "gclid",
+  "gbraid",
+  "wbraid",
+  "dclid",
+  "msclkid",
+  "yclid",
+  "ysclid",
+  "ttclid",
+  "igshid",
+  "_openstat",
+]);
+export function isTrackingParam(key: string) {
+  return /^utm_[a-z0-9_]+$/i.test(key) || TRACKING.has(key.toLowerCase());
+}
+export function withoutTracking(params: SearchParams = {}): SearchParams {
+  return Object.fromEntries(
+    Object.entries(params).filter(([key]) => !isTrackingParam(key)),
+  );
+}
 export function tiyn(value: string): bigint | null {
   if (!/^\d{1,9}([.,]\d{1,2})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.replace(",", ".").split(".");
   return BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0"));
 }
-export function parseFilters(params: SearchParams = {}): CatalogFilters {
+export function parseFilters(query: SearchParams = {}): CatalogFilters {
+  const params = withoutTracking(query);
   let invalid = Object.values(params).some(Array.isArray);
   const get = (key: string) =>
     typeof params[key] === "string" ? params[key].trim() : "";

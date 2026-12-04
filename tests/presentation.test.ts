@@ -4,6 +4,7 @@ import {
   timezoneCities,
   timezoneText,
 } from "@/modules/catalog/presentation";
+import { groupSchema } from "@/modules/teaching/validation";
 
 describe("подписи каталога", () => {
   it("классы идут по порядку, подготовка к школе первой, остальное по алфавиту", () => {
@@ -38,7 +39,6 @@ describe("подписи каталога", () => {
     expect(timezoneText("Europe/Moscow")).toBe("Europe/Moscow");
   });
   it("каждый допустимый часовой пояс группы имеет город", async () => {
-    const { groupSchema } = await import("@/modules/teaching/validation");
     const zones = (
       groupSchema as unknown as {
         shape?: { timezone?: { options?: string[] } };

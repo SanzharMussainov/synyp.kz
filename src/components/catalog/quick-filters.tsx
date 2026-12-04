@@ -50,8 +50,9 @@ const chips: Chip[] = [
     label: msg("До {sum} ₸"),
     vars: { sum: Number(max).toLocaleString("ru-RU") },
     active: (f: CatalogFilters) => f.maxPrice === max && !f.minPrice,
+    // Снимает цену, только когда кнопка выделена; иначе ставит свой предел.
     toggle: (f: CatalogFilters) => ({
-      maxPrice: f.maxPrice === max ? "" : max,
+      maxPrice: f.maxPrice === max && !f.minPrice ? "" : max,
       minPrice: "",
     }),
   })),

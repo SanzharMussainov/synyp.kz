@@ -4,16 +4,16 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { parse } from "dotenv";
 const historical = process.argv.includes("--historical");
 const secret = historical
-  ? [...(
-      execFileSync(
+  ? [
+      ...execFileSync(
         "git",
         [
           "show",
           "cb67fc65627eb686bb3386cfe5117787f3e17898:docs/PHASE_1_REPORT.md",
         ],
         { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      )
-    ).matchAll(/POSTGRES_PASSWORD='([^'\r\n]+)'/g)].at(1)?.[1]
+      ).matchAll(/POSTGRES_PASSWORD='([^'\r\n]+)'/g),
+    ].at(1)?.[1]
   : parse(readFileSync(".env.docker")).POSTGRES_PASSWORD;
 if (!secret || /[\r\n]/.test(secret))
   throw Error("Expected a configured single-line local credential");

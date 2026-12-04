@@ -2,7 +2,11 @@ import { ImageResponse } from "next/og";
 import { OgCard, ogSize } from "@/components/brand/og-card";
 import { subjectStyle } from "@/components/ui/tone";
 import { publicGroup } from "@/modules/catalog/service";
-import { scheduleText, timezoneText } from "@/modules/catalog/presentation";
+import {
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
 import { cachedPng, pngResponse } from "@/components/brand/og-cache";
 import { getI18n } from "@/i18n/server";
 
@@ -33,9 +37,9 @@ export default async function Image({
       `${scheduleText(g.schedule, locale)} · ${timezoneText(g.timezone, locale)}`,
       t("Преподаватель: {name}", { name: g.teacherName }),
     ],
-    // В шрифте превью нет знака ₸.
+    // Как на странице группы, с тиынами; в шрифте превью нет знака ₸.
     price: t("{price} тг / месяц", {
-      price: (g.monthlyPriceTiyn / 100n).toLocaleString("ru-RU"),
+      price: priceText(g.monthlyPriceTiyn).replace(" ₸", ""),
     }),
     badge: g.trialLesson ? t("Первое занятие бесплатно") : undefined,
     footer:

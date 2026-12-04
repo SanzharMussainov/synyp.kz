@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { ogPalette, ogTokenNames } from "@/components/brand/og-palette";
+import { ogSafe, ogSupported } from "@/components/brand/og-glyphs";
 
 // Картинки превью не видят CSS-переменных: их цвета обязаны совпадать с токенами.
 it("цвета картинок превью совпадают с токенами «Мягкого света»", () => {
@@ -24,8 +25,7 @@ it("цвета картинок превью совпадают с токена�
 });
 
 // Текст картинки — только символы её шрифта, иначе next/og скачивает шрифты из сети.
-it("таблица символов превью совпадает со шрифтом next/og и очищает текст", async () => {
-  const { ogSafe, ogSupported } = await import("@/components/brand/og-glyphs");
+it("таблица символов превью совпадает со шрифтом next/og и очищает текст", () => {
   const font = readFileSync(
     "node_modules/next/dist/compiled/@vercel/og/Geist-Regular.ttf",
   );
