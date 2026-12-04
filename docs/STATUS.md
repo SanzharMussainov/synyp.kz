@@ -1,5 +1,11 @@
 # Текущее состояние Synyp
 
+4 декабря 2026 года, день, после слияния (Claude Code, по поручению владельца). Основная БД `toptap_dev` обновлена 28 → 29 миграций, релиз `1f28d5c` активирован.
+
+- Порядок: `npm run local:release` (релиз `1f28d5c` собран) → `npm run local:stop` → `docker stop -t 60 toptap-dev-db-1` (код 0) → `npm run db:rehearse-main` — PASS на копии, `toptap_dev` не менялась → `npm run db:migrate-main -- --after-verified-rehearsal --update`: резервная копия `820a83c3-…` с проверкой восстановления, все проверки PASS (роли, права `synyp_runtime` и `synyp_finance_admin`, история пересмотров), данные 52 таблиц не изменились, пароли не менялись, релиз активирован → `npm run local:start`.
+- После запуска: `/api/health` — `ready: true`; `npm run db:schema-check` — «совместима (29 миграций)», контрольная сумма миграции 29 совпадает; `/`, `/kk`, `/groups`, `/for-teachers`, `/help` — 200. Сайт на 3001 не работал около 5 минут.
+- Уборка: удалены рабочие копии `C:\Users\Asus\worktrees\synyp-*` и слитые локальные ветки `claude/*` (весь их код в `main`), временные каталоги тестов, кэш npm и кэш сборки Docker. Образы, тома и данные Docker не трогались. Диск C был заполнен полностью (0 ГБ свободно, `npm ci` падал с ENOSPC), после уборки — около 39 ГБ.
+
 4 декабря 2026 года, день (Claude Code, по поручению владельца). Шесть веток объединены в `claude/integration` от `main` (`0135120`) слияниями без перезаписи истории, по порядку: `claude/overnight-checks`, `claude/security-audit`, `claude/tests-load`, `claude/perf-a11y`, `claude/kazakh-stage2`, `claude/seo-pages`. Записи веток ниже.
 
 - Конфликты решены с сохранением обеих сторон: казахские подписи и правки `overnight-checks` (инициалы в имени кнопки меню, перенос кнопок на 375 px, цена превью с тиынами, разметка FAQPage только на первой странице — теперь и для казахского вопроса «Топқа қалай жазылуға болады?», `ENROLL_QUESTIONS`); страницы подборок взяты из `seo-pages`, в общий `ListingPage` перенесены `withoutTracking()` и правило FAQPage; правило подборок в `AGENTS.md` — расширенное из `seo-pages`. Новый ключ словаря: «{short} — меню аккаунта».
