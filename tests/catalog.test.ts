@@ -85,6 +85,27 @@ describe("Публичный каталог — PostgreSQL", () => {
       (await catalog(parseFilters({ weekday: "1", time: "morning" }))).total,
     ).toBe(1);
     expect((await catalog(parseFilters({ seats: "1" }))).total).toBe(10);
+    // «Есть места» вместе с днём и временем: условие расписания работает и внутри
+    // подзапроса мест (matchedGroups), и на странице за концом списка.
+    // Единственная группа утра понедельника заполнена, дневная — со свободными местами.
+    expect(
+      (
+        await catalog(
+          parseFilters({ weekday: "1", time: "morning", seats: "1" }),
+        )
+      ).total,
+    ).toBe(0);
+    const slot = { weekday: "1", time: "afternoon", seats: "1" };
+    expect(
+      (await catalog(parseFilters({ weekday: "1", time: "afternoon" }))).total,
+    ).toBe(1);
+    const withSeats = await catalog(parseFilters(slot));
+    expect(withSeats.total).toBe(1);
+    expect(withSeats.groups).toHaveLength(1);
+    expect(withSeats.groups[0]!.availableSeats).toBeGreaterThan(0);
+    const beyond = await catalog(parseFilters({ ...slot, page: "5" }));
+    expect(beyond.groups).toHaveLength(0);
+    expect(beyond.total).toBe(1);
     const g = await publicGroup("demo-lesson-2");
     const parent = await db.user.create({
       data: {

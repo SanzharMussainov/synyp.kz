@@ -46,27 +46,37 @@ export const LOGIN_ACCOUNT_CEILING = 30;
  *
  * Попытка резервируется до проверки пароля атомарно: параллельные запросы не обходят
  * лимит. Успешный вход возвращает её (`succeeded`), поэтому считаются только неудачные.
+ * Отказ потолка тоже возвращает попытку пары: пароль не проверялся, и владелец, пока
+ * потолок исчерпан чужими попытками, не тратит свой бюджет. Возврат, который не удался,
+ * вход не отменяет: попытка просто остаётся засчитанной.
  */
 export async function loginLimit(headers: Headers, email: string) {
   const ip = clientIp(headers);
-  const keys = ip
-    ? [
-        await limit(
-          "login-client",
-          JSON.stringify([ip, email]),
-          LOGIN_ATTEMPTS,
-        ),
-        await limit("login-ceiling", email, LOGIN_ACCOUNT_CEILING),
-      ]
-    : [await limit("login", email, LOGIN_ATTEMPTS)];
-  return {
-    async succeeded() {
+  const release = async (keys: string[]) => {
+    try {
       for (const key of keys)
         await db.$executeRaw`
           UPDATE "RateLimitBucket" SET "count" = "count" - 1
           WHERE "key" = ${key} AND "count" > 0 AND "expiresAt" > ${new Date()}`;
-    },
+    } catch {
+      // Ошибка возврата не должна ни отменить успешный вход, ни скрыть отказ потолка.
+    }
   };
+  let keys: string[];
+  if (ip) {
+    const pair = await limit(
+      "login-client",
+      JSON.stringify([ip, email]),
+      LOGIN_ATTEMPTS,
+    );
+    try {
+      keys = [pair, await limit("login-ceiling", email, LOGIN_ACCOUNT_CEILING)];
+    } catch (error) {
+      await release([pair]);
+      throw error;
+    }
+  } else keys = [await limit("login", email, LOGIN_ATTEMPTS)];
+  return { succeeded: () => release(keys) };
 }
 
 export async function limit(

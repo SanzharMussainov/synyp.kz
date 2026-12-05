@@ -421,6 +421,13 @@ describe("Защита HTTP и почта", () => {
     // Исчерпанный лимит закрывает и верный пароль: подбор не продолжить.
     expect((await post("login", { email, password })).status).toBe(429);
   });
+  it("LOGIN-LIMIT-03 заблокированный с верным паролем попытку не возвращает", async () => {
+    await verified();
+    await db.user.update({ where: { email }, data: { suspended: true } });
+    for (let i = 0; i < LOGIN_ATTEMPTS; i++)
+      expect((await post("login", { email, password })).status).toBe(401);
+    expect((await post("login", { email, password })).status).toBe(429);
+  });
   it("LOGIN-LIMIT-02 посторонний с одного адреса не закрывает вход владельцу аккаунта", async () => {
     await verified();
     const from = (ip: string, pass: string) =>
@@ -462,6 +469,15 @@ describe("Защита HTTP и почта", () => {
       expect(blocked.status).toBe(429);
       expect(blocked.headers.get("retry-after")).toBe("900");
       expect((await from("192.0.2.201", password)).status).toBe(429);
+      // Отказ потолка не тратит бюджет пары: пока потолок исчерпан чужими попытками,
+      // владелец пробует войти, а когда потолок освободится — входит сразу.
+      for (let i = 0; i < LOGIN_ATTEMPTS + 1; i++)
+        expect((await from("198.51.100.10", password)).status).toBe(429);
+      await db.rateLimitBucket.update({
+        where: { key: ceilingKey },
+        data: { count: 0 },
+      });
+      expect((await from("198.51.100.10", password)).status).toBe(200);
       // Ключи не содержат email и адрес.
       for (const row of await db.rateLimitBucket.findMany())
         expect(row.key).not.toMatch(/example|203\.0/);
