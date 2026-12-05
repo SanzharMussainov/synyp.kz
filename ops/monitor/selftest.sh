@@ -76,6 +76,8 @@ export PATH="$work/bin:$PATH"
 
 # --- notify.sh: alert, silence, reminder, change, recovery, fallback ----------------------
 export SYNYP_DOMAIN=example.test MONITOR_STATE_DIR="$work/state" MONITOR_REPEAT_HOURS=6
+# The cases below alert at once; the default of two runs in a row has its own cases.
+export MONITOR_CONFIRM_RUNS=1
 export MONITOR_ALERT_COMMAND='cat >"$T/msg"; exit "${PRIMARY_EXIT:-0}"'
 export MONITOR_ALERT_FALLBACK_COMMAND='cat >"$T/fallback"; exit "${FALLBACK_EXIT:-0}"'
 state="$work/state/state"
@@ -125,6 +127,35 @@ MONITOR_ALERT_COMMAND='' notify "$tls"
 check "no alert command: nothing" absent "$work/msg" "$state"
 MONITOR_REPEAT_HOURS=abc notify "$tls" 2>/dev/null
 check "bad MONITOR_REPEAT_HOURS: exit 2" test $? -eq 2
+
+# A new failure is reported after MONITOR_CONFIRM_RUNS runs in a row (default 2).
+rm -rf "$work/state"
+MONITOR_CONFIRM_RUNS=2 notify "$tls"
+check "confirm 2, first failing run: silent" absent "$work/msg" "$state"
+MONITOR_CONFIRM_RUNS=2 notify ''
+check "confirm 2, one-run blip: nothing sent" absent "$work/msg" "$state"
+MONITOR_CONFIRM_RUNS=2 notify "$tls"
+check "confirm 2, counted anew after a clean run" test ! -e "$work/msg"
+MONITOR_CONFIRM_RUNS=2 notify "$tls"
+check "confirm 2, second run in a row: alert" first_line "$work/msg" "Synyp example.test: ошибка"
+MONITOR_CONFIRM_RUNS=2 notify "$tls$disk90"
+check "confirm 2, new failure next to a known one: waits" test ! -e "$work/msg"
+MONITOR_CONFIRM_RUNS=2 notify "$tls$disk90"
+check "confirm 2, new failure confirmed: changed" first_line "$work/msg" "Synyp example.test: ошибки изменились"
+MONITOR_CONFIRM_RUNS=2 notify ''
+check "confirm 2, recovery is immediate" first_line "$work/msg" "Synyp example.test: восстановлено"
+MONITOR_CONFIRM_RUNS=0 notify "$tls" 2>/dev/null
+check "bad MONITOR_CONFIRM_RUNS: exit 2" test $? -eq 2
+
+# The state cannot be written (a file stands where the directory should be): the message is
+# still delivered, says so, and the exit code is 3.
+rm -rf "$work/state"
+: >"$work/state"
+notify "$tls"
+check "state not writable: exit 3" test $? -eq 3
+check "state not writable: still delivered" first_line "$work/msg" "Synyp example.test: ошибка"
+check "state not writable: the message says so" has "$work/msg" "Состояние мониторинга не записывается"
+rm -f "$work/state"
 
 # --- alert-telegram.sh -------------------------------------------------------------------
 token='123456:TEST-token_abc'

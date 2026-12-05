@@ -10,8 +10,10 @@ done
 # Marker for ops/monitor/check.sh: its age is the time since both archives of the last run
 # were verified in the second storage. Holds only the archive names and the time.
 marker="${BACKUP_DIR:?}/offsite-last-success"
-printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${archives[*]}" >"$marker.tmp"
-mv -f "$marker.tmp" "$marker"
+# A marker that cannot be written (full disk) must not stop the cleanup below: the monitor
+# reports the missing marker within 26 hours anyway.
+{ printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${archives[*]}" >"$marker.tmp" && mv -f "$marker.tmp" "$marker"; } ||
+  echo "synyp backup: offsite marker $marker was not written" >&2
 # Old local archives go only after the new pair is safely in the second storage.
 bash ops/backup/prune.sh
 

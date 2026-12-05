@@ -8,4 +8,6 @@ WorkingDirectory=/opt/synyp
 # mode 0600. Alert state: /var/lib/synyp/monitor (ops/monitor/notify.sh).
 EnvironmentFile=/etc/synyp/monitor.env
 UMask=0077
+# A hung check must not stop the monitoring: the timer starts the unit again only after it ends.
+TimeoutStartSec=4min
 ExecStart=/bin/bash /opt/synyp/ops/monitor/check.sh

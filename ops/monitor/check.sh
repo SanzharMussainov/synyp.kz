@@ -20,8 +20,10 @@ failures=()
 # (the text may change, e.g. the disk percentage); notify.sh compares keys only.
 fail() { failures+=("$1"$'\t'"$2"); }
 
+# docker and openssl get a time limit: a hung Docker daemon or TLS handshake would otherwise
+# keep the oneshot unit running forever, and the timer would never start it again.
 for service in db app proxy; do
-  health=$(docker compose --env-file "$COMPOSE_ENV" -f compose.production.yaml ps --format '{{.Health}}' "$service" 2>/dev/null | head -1)
+  health=$(timeout 30 docker compose --env-file "$COMPOSE_ENV" -f compose.production.yaml ps --format '{{.Health}}' "$service" 2>/dev/null | head -1)
   [[ "$health" == healthy ]] || fail "service:$service" "service $service: ${health:-not running}"
 done
 
@@ -31,7 +33,7 @@ else
   fail health "health endpoint https://$SYNYP_DOMAIN/api/health unavailable"
 fi
 
-expiry=$(openssl s_client -servername "$SYNYP_DOMAIN" -connect "$SYNYP_DOMAIN:443" </dev/null 2>/dev/null |
+expiry=$(timeout 30 openssl s_client -servername "$SYNYP_DOMAIN" -connect "$SYNYP_DOMAIN:443" </dev/null 2>/dev/null |
   openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
 if [[ -n "$expiry" ]]; then
   days=$(( ($(date -d "$expiry" +%s) - $(date +%s)) / 86400 ))
@@ -76,7 +78,11 @@ else
   echo "synyp monitor: all checks passed"
 fi
 if [[ -n "${MONITOR_ALERT_COMMAND:-}" ]]; then
-  printf '%s\n' "${failures[@]}" | bash ops/monitor/notify.sh ||
-    echo "synyp monitor: alert not delivered, retrying on the next run" >&2
+  printf '%s\n' "${failures[@]}" | bash ops/monitor/notify.sh
+  case $? in
+    0) ;;
+    3) echo "synyp monitor: alert delivered, but its state was not saved: it will repeat on every run" >&2 ;;
+    *) echo "synyp monitor: alert not delivered, retrying on the next run" >&2 ;;
+  esac
 fi
 (( ${#failures[@]} == 0 ))
