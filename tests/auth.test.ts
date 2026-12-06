@@ -12,7 +12,10 @@ import {
   limit,
 } from "@/modules/auth/rate-limit";
 import { bootstrapAdmin } from "@/modules/auth/bootstrap";
-import { sendPendingMail } from "@/modules/notifications/outbox";
+import {
+  deliveryFailure,
+  sendPendingMail,
+} from "@/modules/notifications/outbox";
 import { totp } from "@/modules/auth/totp";
 
 if (
@@ -566,6 +569,47 @@ describe("Защита HTTP и почта", () => {
     } finally {
       process.env.SMTP_HOST = old || "127.0.0.1";
     }
+  });
+  it("сбой доставки называет код и этап, без адресов, и оставляет письмо в очереди", async () => {
+    expect(deliveryFailure({ code: "ETIMEDOUT", command: "CONN" })).toBe(
+      " (ETIMEDOUT CONN)",
+    );
+    expect(
+      deliveryFailure({
+        code: "ESOCKET",
+        originalCode: "ECONNRESET",
+        command: "CONN",
+      }),
+    ).toBe(" (ESOCKET ECONNRESET CONN)");
+    expect(
+      deliveryFailure({
+        code: "EENVELOPE",
+        command: "RCPT TO",
+        responseCode: 550,
+      }),
+    ).toBe(" (EENVELOPE RCPT TO 550)");
+    expect(
+      deliveryFailure({
+        code: "EMESSAGE",
+        command: "RCPT TO:<x@example.test>",
+      }),
+    ).toBe(" (EMESSAGE)");
+    expect(deliveryFailure(new Error("x@example.test"))).toBe("");
+    expect(deliveryFailure(null)).toBe("");
+    await signup();
+    const old = process.env.SMTP_PORT;
+    process.env.SMTP_PORT = "1"; // nothing listens there: the connection is refused
+    try {
+      await expect(sendPendingMail()).rejects.toThrow(
+        /^Не удалось доставить локальную почту \([A-Z]+( [A-Z]+)? CONN\)\. Проверьте Mailpit; очередь сохранена\.$/,
+      );
+    } finally {
+      if (old === undefined) delete process.env.SMTP_PORT;
+      else process.env.SMTP_PORT = old;
+    }
+    const queued = await db.outboxMessage.findFirstOrThrow();
+    expect(queued.sentAt).toBeNull();
+    expect(queued.encryptedPayload).not.toBe("");
   });
   it("новая связь родитель/группа уникальна и хранит независимый снимок комиссии", async () => {
     await verified();

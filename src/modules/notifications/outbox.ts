@@ -185,6 +185,23 @@ export async function queueReviewReminder(
     },
   });
 }
+/**
+ * " (ESOCKET ECONNREFUSED CONN)": the code, the system error code (nodemailer keeps it as
+ * originalCode), the SMTP stage and reply code of a failed delivery, so the operator (and a
+ * failed test) sees why without a debugger. Only short tokens of letters, digits, spaces,
+ * "_" and "-" pass: no address or server reply text gets into the message.
+ */
+export function deliveryFailure(error: unknown) {
+  const { code, originalCode, command, responseCode } = (error ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const parts = [code, originalCode, command, responseCode]
+    .filter((part) => typeof part === "string" || typeof part === "number")
+    .map(String)
+    .filter((part) => /^[A-Za-z0-9 _-]{1,32}$/.test(part));
+  return parts.length ? ` (${parts.join(" ")})` : "";
+}
 export async function sendPendingMail() {
   const host = process.env.SMTP_HOST || "127.0.0.1";
   const local =
@@ -245,11 +262,11 @@ export async function sendPendingMail() {
         data: { sentAt: new Date(), encryptedPayload: "", lockedUntil: null },
       });
       sent++;
-    } catch {
-      // Не выводим адреса, SMTP-ответы или токены в журналы.
+    } catch (error) {
+      // Не выводим адреса, SMTP-ответы или токены в журналы: только код и этап ошибки.
       throw new Error(
         // i18n-ignore: сообщение для оператора.
-        "Не удалось доставить локальную почту. Проверьте Mailpit; очередь сохранена.",
+        `Не удалось доставить локальную почту${deliveryFailure(error)}. Проверьте Mailpit; очередь сохранена.`,
       );
     }
   }
