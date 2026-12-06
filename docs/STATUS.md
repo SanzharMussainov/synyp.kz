@@ -4,6 +4,7 @@
 
 - `toptap_dev` — 29 миграций, а не 10; локальный сайт — релиз из `current.txt` (`d9de788`), а не `3306793`: `AGENTS.md`, `README.md`, `docs/SAFE_LOCAL_COMMANDS.md`, `docs/ARCHITECTURE.md`, раздел «Базы данных и миграции» этого файла.
 - `docs/SAFE_LOCAL_COMMANDS.md`: `local:start` без релиза больше не запускает сборку из папки проекта (только с `SYNYP_LOCAL_ALLOW_PROJECT_BUILD=1` после `db:schema-check`); раздел про код с 13 миграциями помечен как история.
+- «Открытые задачи»: перенос схемы с pgcrypto, отзывы и фото в `toptap_dev`, MFA администратора отмечены выполненными (сделано 13 ноября, подтверждено отчётом обновления базы 4 декабря).
 - `docs/MAIN_DB_MIGRATION_RUNBOOK.md`: новый раздел 5 — следующие миграции основной базы режимом `--update` (порядок с наименьшим простоем сайта, Exited (255), список обновлений 26–29 с номерами резервных копий).
 
 4 декабря 2026 года, поздний вечер (Claude Code, по поручению владельца). Пять веток слиты в `claude/evening-merge` от `main` (`3cd979b`) без перезаписи истории, по порядку: `claude/dev-tooling`, `claude/catalog-query`, `claude/login-limit`, `claude/kazakh-admin`, `claude/monitoring`; затем `main` перенесён на неё и отправлен. Конфликты — только записи этого файла, сохранены обе стороны. Миграций нет, `toptap_dev` не менялась.
@@ -417,9 +418,9 @@ Production не развёрнут и не разрешён. Основная л
 - [x] Пересмотр первой недели после выпуска реализован (`claude/week-anchor-correction`, миграция 14). Исходная реализация прошла 191/191 тестов и 42/42 Playwright на Windows с реальными Prisma и Mailpit. Подделка решения прямым SQL закрыта миграцией 15 (`claude/secure-week-revisions`). Перенос в `toptap_dev` требует отдельного разрешения.
 - [ ] Закрыто: повышение до администратора, подделка MFA (этап 1), решения по декларациям (2a), банковские поступления и зачёты (2b), отмена ведомости и закрытие спора (2c), пересмотр недели (2d), выпуск ведомости и запись `weekStart` (2e, `claude/finance-statement-issue-boundary`). Из диагностических проб остаётся только `HISTORICAL-PROBE` (предпроверка миграции 15; случай ловит миграция 17). Оставшиеся риски — в [FINANCE_STATEMENT_ISSUE_BOUNDARY.md](FINANCE_STATEMENT_ISSUE_BOUNDARY.md), раздел 7.
 - [x] Скрипт создания роли `synyp_finance_admin` для основной БД: `ops/postgres/finance-admin-role.sql` (без пароля), проверен репетицией на синтетической базе.
-- [ ] Решение владельца: pgcrypto и схемы `synyp_admin`/`synyp_crypto` в `toptap_dev`; повторная настройка MFA администраторов оператором.
-- [ ] Перенос отзывов и фотографий в `toptap_dev` — чек-лист в [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
-- [ ] Настроить MFA администратора в `toptap_dev`.
+- [x] Решение владельца: pgcrypto и схемы `synyp_admin`/`synyp_crypto` в `toptap_dev`; повторная настройка MFA администраторов оператором — разрешено и выполнено 13 ноября 2026 года (перенос 10 → 25 миграций, [MAIN_DB_MIGRATION_RUNBOOK.md](MAIN_DB_MIGRATION_RUNBOOK.md)).
+- [x] Перенос отзывов и фотографий в `toptap_dev` — таблицы есть с переноса 13 ноября 2026 года (миграции 11–13); чек-лист — [CLAUDE_HANDOFF_STABILIZATION.md](CLAUDE_HANDOFF_STABILIZATION.md).
+- [x] Настроить MFA администратора в `toptap_dev` — один администратор, у него второй фактор (отчёт обновления базы 4 декабря 2026 года).
 - [x] Том фотографий, `SYNYP_AVATAR_ROOT` и их резервирование в `compose.production.yaml` (13 ноября 2026 года).
 - [ ] Выяснить происхождение восьмой записи `User` без `Account`.
 - [x] `/api/health` проверяет миграции (ветка `claude/schema-safety-week-anchor`). Нужно разрешение применить новое право чтения `_prisma_migrations` в `toptap_dev` вместе с переносом схемы.
