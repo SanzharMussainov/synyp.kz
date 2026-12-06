@@ -176,14 +176,13 @@ npm run admin:operator -- enroll-mfa --email=<адрес> --confirm-database=top
 Для уже перенесённой базы: те же проверки, резервная копия и сверка, но пароли не меняются и `.env.finance-admin.local` остаётся как есть. Нужны решение владельца о миграции и закоммиченный `main` с новой миграцией. Порядок, при котором сайт простаивает меньше всего (релиз собирается, пока сайт ещё работает):
 
 ```powershell
-cd "C:UsersAsusDesktopгрупповые занятия сайт"
+cd "C:\Users\Asus\Desktop\групповые занятия сайт"
 $env:DOCKER_CONTEXT = 'desktop-linux'
-npm run local:release *> .docker-local
-elease.log
+npm run local:release *> .docker-local\release.log
 npm run local:stop
 docker stop -t 60 toptap-dev-db-1
 npm run db:rehearse-main
-npm run db:migrate-main -- --after-verified-rehearsal --update *> .docker-localmigration.log
+npm run db:migrate-main -- --after-verified-rehearsal --update *> .docker-local\migration.log
 npm run local:start
 ```
 
