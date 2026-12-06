@@ -40,6 +40,26 @@
 
 Next.js сам загружает `.env.local` в `next dev`, `next build` и `next start`. Поэтому `npm run dev`, `npm run build` и `npm run start` без явного `DATABASE_URL` работают с основной БД.
 
+## Автозапуск после входа в Windows
+
+После перезагрузки Windows сайт на 3001 сам не поднимается: Docker Desktop не стартует (`AutoStart` выключен), у контейнера `toptap-dev-db-1` нет политики перезапуска, а сайт — обычный процесс Windows. Тогда `/api/health` отвечает `ready: false` или сайт недоступен.
+
+`scripts/local-autostart.ps1` поднимает всё по порядку: запускает Docker Desktop, если он не запущен (ждёт до 5 минут), запускает существующий контейнер `toptap-dev-db-1` и ждёт `pg_isready` (до 2 минут), затем выполняет `scripts/local-app.ps1 start` — закреплённый релиз из `current.txt`. Работающий сайт только проверяется. Образы не скачиваются, контейнеры не создаются, миграции не применяются, настройки Docker не меняются. Журнал без секретов — `.docker-locallocal-autostart.log`. Вручную: `powershell -NoProfile -File scripts/local-autostart.ps1`.
+
+Включает владелец — ярлык в папке автозагрузки текущего пользователя (права администратора не нужны):
+
+```powershell
+$script = Join-Path $env:USERPROFILE 'Desktopгрупповые занятия сайтscriptslocal-autostart.ps1'
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Synyp local site.lnk'
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+$shortcut.TargetPath = 'powershell.exe'
+$shortcut.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $script + '"'
+$shortcut.WindowStyle = 7
+$shortcut.Save()
+```
+
+Выключить — удалить ярлык: `Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Synyp local site.lnk')`. Скрипт берётся из папки проекта: если в ней открыта ветка без `scripts/local-autostart.ps1`, автозапуск ничего не сделает.
+
 ## Код с 13 миграциями против БД с 10
 
 Проверено по коду, не запускалось:
