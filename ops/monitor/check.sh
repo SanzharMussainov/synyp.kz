@@ -5,8 +5,9 @@
 # to ops/monitor/notify.sh, which sends a message only when the set of failures appears or
 # changes, repeats it every MONITOR_REPEAT_HOURS and reports the recovery.
 # Reads only: container health, the public health endpoint, the certificate, disk usage,
-# failed synyp-* systemd units, the age of the newest backups and of the last confirmed
-# transfer to the second storage. Prints no secrets and no personal data.
+# failed synyp-* systemd units, stopped or disabled synyp timers, the age of the newest
+# backups and of the last confirmed transfer to the second storage. Prints no secrets and
+# no personal data.
 set -uo pipefail
 # systemd exports all of monitor.env; the alert scripts read their secrets from the file
 # themselves, so docker, curl and openssl below do not need them in their environment.
@@ -56,6 +57,19 @@ if command -v systemctl >/dev/null; then
     [[ -n "$unit" && "$unit" != synyp-monitor.service ]] || continue
     fail "unit:$unit" "systemd unit $unit failed (journalctl -u $unit)"
   done < <(systemctl list-units --failed --plain --no-legend --no-pager 'synyp-*' 2>/dev/null)
+  # A stopped timer fails silently: its job never runs, so it never shows up as failed
+  # above. A disabled one still runs but will not start after a reboot. MONITOR_TIMERS
+  # names the timers that must be active and enabled (add synyp-reminders.timer when the
+  # review reminders are switched on).
+  for timer in ${MONITOR_TIMERS:-synyp-backup.timer synyp-mail.timer synyp-retention.timer}; do
+    if [[ "$timer" != synyp-*.timer ]]; then
+      fail "timer:$timer" "MONITOR_TIMERS: $timer is not a synyp-*.timer unit"
+    elif ! systemctl is-active --quiet "$timer" 2>/dev/null; then
+      fail "timer:$timer" "systemd timer $timer is not active (sudo systemctl enable --now $timer)"
+    elif ! systemctl is-enabled --quiet "$timer" 2>/dev/null; then
+      fail "timer-enabled:$timer" "systemd timer $timer will not start after a reboot (sudo systemctl enable $timer)"
+    fi
+  done
 else
   fail systemd "systemctl is not available"
 fi
