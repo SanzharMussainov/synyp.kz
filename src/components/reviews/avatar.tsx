@@ -34,10 +34,11 @@ export function Avatar({
         {initials(name)}
       </span>
     );
+  // Badges and the account menu take the 128 px copy instead of the stored 384 px file.
   return (
     <Image
       unoptimized
-      src={"/api/avatars/" + id}
+      src={"/api/avatars/" + id + (size <= 64 ? "?size=128" : "")}
       width={size}
       height={size}
       alt={t("Фото: {name}", { name })}

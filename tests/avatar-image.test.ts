@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import sharp from "sharp";
 import {
+  avatarThumbnail,
   maxAvatarBytes,
   prepareAvatar,
 } from "../src/modules/teacher-profiles/avatar-image";
@@ -65,4 +66,30 @@ it("отклоняет анимированный WebP", async () => {
     .toBuffer();
   expect((await sharp(animated).metadata()).pages).toBe(2);
   await expect(prepareAvatar(animated, "image/webp")).rejects.toThrow();
+});
+it("уменьшенная копия: 128 px WebP, меньше оригинала, из памяти при повторе", async () => {
+  // A photo-like source: noise keeps the stored 384 px file at a realistic size.
+  const noise = Buffer.from(
+    Array.from({ length: 600 * 400 * 3 }, (_, i) => (i * 7919) % 251),
+  );
+  const stored = await prepareAvatar(
+    await sharp(noise, { raw: { width: 600, height: 400, channels: 3 } })
+      .jpeg()
+      .toBuffer(),
+    "image/jpeg",
+  );
+  const small = await avatarThumbnail("thumb-test", stored, 128);
+  expect(small).not.toBeNull();
+  expect(await sharp(small!).metadata()).toMatchObject({
+    width: 128,
+    height: 128,
+    format: "webp",
+  });
+  expect(small!.length).toBeLessThan(stored.length / 3);
+  expect(await avatarThumbnail("thumb-test", stored, 128)).toBe(small);
+});
+it("уменьшенная копия повреждённого файла — null, отдаётся оригинал", async () => {
+  expect(
+    await avatarThumbnail("broken-test", Buffer.from("RIFF0000WEBP"), 128),
+  ).toBeNull();
 });

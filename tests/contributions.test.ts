@@ -191,6 +191,28 @@ it.each(["jpeg", "png", "webp"])(
     expect((await publicGroup("demo-lesson-2"))?.avatarId).toBe(id);
   },
 );
+it("AVA small copy keeps the access rules and exists only in listed sizes", async () => {
+  const id = await upload();
+  const small = (headers = new Headers(), size = "128") =>
+    avatarGet(
+      new Request(origin + "/api/avatars/" + id + "?size=" + size, {
+        headers,
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+  expect((await small()).status).toBe(404);
+  expect((await small(outsider)).status).toBe(404);
+  expect((await small(teacher)).status).toBe(200);
+  await moderate(id);
+  const response = await small();
+  expect(response.headers.get("content-type")).toBe("image/webp");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(
+    await sharp(Buffer.from(await response.arrayBuffer())).metadata(),
+  ).toMatchObject({ width: 128, height: 128, format: "webp" });
+  for (const size of ["384", "64", "", "128px"])
+    expect((await small(new Headers(), size)).status).toBe(404);
+});
 it("AVA replacement rejection keeps approved bytes; removal is owner-only", async () => {
   const first = await upload();
   await moderate(first);
