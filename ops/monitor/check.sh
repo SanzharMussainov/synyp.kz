@@ -5,8 +5,9 @@
 # to ops/monitor/notify.sh, which sends a message only when the set of failures appears or
 # changes, repeats it every MONITOR_REPEAT_HOURS and reports the recovery.
 # Reads only: container health, the public health endpoint, the certificate, disk usage,
-# failed synyp-* systemd units, the age of the newest backups and of the last confirmed
-# transfer to the second storage. Prints no secrets and no personal data.
+# failed synyp-* systemd units, stopped or disabled synyp timers, the age of the newest
+# backups and of the last confirmed transfer to the second storage. Prints no secrets and
+# no personal data.
 set -uo pipefail
 # systemd exports all of monitor.env; the alert scripts read their secrets from the file
 # themselves, so docker, curl and openssl below do not need them in their environment.
@@ -56,6 +57,29 @@ if command -v systemctl >/dev/null; then
     [[ -n "$unit" && "$unit" != synyp-monitor.service ]] || continue
     fail "unit:$unit" "systemd unit $unit failed (journalctl -u $unit)"
   done < <(systemctl list-units --failed --plain --no-legend --no-pager 'synyp-*' 2>/dev/null)
+  # A stopped timer fails silently: its job never runs, so it never shows up as failed
+  # above. Only the state "enabled" survives a reboot: a disabled timer, or one enabled
+  # with --runtime, runs now but not after a reboot (is-enabled --quiet accepts both
+  # enabled states, so the state text is compared), and a masked one cannot be started.
+  # MONITOR_TIMERS names the timers that must be active and enabled (add
+  # synyp-reminders.timer when the review reminders are switched on). read -a splits it
+  # without glob expansion, and the name check refuses patterns: systemctl is-active would
+  # accept "synyp-*.timer" when any one matching timer is active.
+  read -r -a timers <<<"${MONITOR_TIMERS:-synyp-backup.timer synyp-mail.timer synyp-retention.timer}"
+  for timer in "${timers[@]}"; do
+    if [[ ! "$timer" =~ ^synyp-[a-z0-9-]+\.timer$ ]]; then
+      fail "timer:$timer" "MONITOR_TIMERS: $timer is not a synyp-*.timer unit"
+      continue
+    fi
+    state=$(systemctl is-enabled "$timer" 2>/dev/null)
+    if [[ "$state" == masked* ]]; then
+      fail "timer:$timer" "systemd timer $timer is masked (sudo systemctl unmask $timer, then sudo systemctl enable --now $timer)"
+    elif ! systemctl is-active --quiet "$timer" 2>/dev/null; then
+      fail "timer:$timer" "systemd timer $timer is not active, is-enabled: ${state:-unknown} (sudo systemctl enable --now $timer)"
+    elif [[ "$state" != enabled ]]; then
+      fail "timer-enabled:$timer" "systemd timer $timer will not start after a reboot, is-enabled: ${state:-unknown} (sudo systemctl enable $timer)"
+    fi
+  done
 else
   fail systemd "systemctl is not available"
 fi

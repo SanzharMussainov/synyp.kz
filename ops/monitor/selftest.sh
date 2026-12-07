@@ -58,6 +58,22 @@ printf 'Use%%\n %s%%\n' "${FAKE_DISK:-40}"
 EOF
 cat >"$work/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
+# FAKE_INACTIVE / FAKE_DISABLED: space-separated units that are stopped / disabled.
+# FAKE_STATE: unit=state pairs for is-enabled, e.g. synyp-mail.timer=masked. Like
+# systemctl, is-enabled prints the state (not with --quiet) and exits 0 for the states
+# it counts as enabled.
+unit=${*: -1}
+case "$1" in
+  is-active) [[ " ${FAKE_INACTIVE:-} " != *" $unit "* ]]; exit ;;
+  is-enabled)
+    state=enabled
+    [[ " ${FAKE_DISABLED:-} " == *" $unit "* ]] && state=disabled
+    for pair in ${FAKE_STATE:-}; do [[ "${pair%%=*}" == "$unit" ]] && state=${pair#*=}; done
+    [[ " $* " == *" --quiet "* ]] || echo "$state"
+    case "$state" in enabled | enabled-runtime | static | indirect | generated | alias | transient) exit 0 ;; esac
+    exit 1
+    ;;
+esac
 cat "$T/failed-units" 2>/dev/null
 exit 0
 EOF
@@ -254,6 +270,44 @@ FAKE_HEALTH='{"ready":false}' run_check
 check "check: health not ready reported" has "$work/msg" "health endpoint is not ready"
 run_check
 check "check: recovery after fixes" first_line "$work/msg" "Synyp example.test: восстановлено"
+
+# Timers: a stopped or disabled one is reported, MONITOR_TIMERS replaces the list.
+FAKE_INACTIVE=synyp-mail.timer run_check
+check "check: stopped timer exits 1" test $? -eq 1
+check "check: stopped timer alert" has "$work/msg" "systemd timer synyp-mail.timer is not active"
+check "check: stopped timer in journal" has "$work/out" "synyp monitor: systemd timer synyp-mail.timer is not active"
+check "check: state keyed by timer" has "$state" "timer:synyp-mail.timer$tab"
+FAKE_DISABLED=synyp-retention.timer run_check
+check "check: disabled timer reported" has "$work/msg" "systemd timer synyp-retention.timer will not start after a reboot"
+check "check: restarted timer listed as fixed" has "$work/msg" "Исправлено:"
+FAKE_DISABLED=synyp-retention.timer run_check
+check "check: same timer problem: silent" test ! -e "$work/msg"
+MONITOR_TIMERS='synyp-backup.timer synyp-reminders.timer' FAKE_INACTIVE='synyp-mail.timer synyp-reminders.timer' run_check
+check "check: MONITOR_TIMERS adds a timer" has "$work/msg" "systemd timer synyp-reminders.timer is not active"
+check "check: timer outside MONITOR_TIMERS ignored" lacks "$work/out" "synyp-mail.timer"
+MONITOR_TIMERS='synyp-backup' run_check
+check "check: MONITOR_TIMERS typo reported" has "$work/out" "MONITOR_TIMERS: synyp-backup is not a synyp-*.timer unit"
+MONITOR_TIMERS='' FAKE_INACTIVE=synyp-backup.timer run_check
+check "check: empty MONITOR_TIMERS is the default list" has "$work/out" "systemd timer synyp-backup.timer is not active"
+FAKE_INACTIVE=synyp-mail.timer FAKE_DISABLED=synyp-mail.timer run_check
+check "check: stopped timer shows its state" has "$work/out" "synyp-mail.timer is not active, is-enabled: disabled"
+FAKE_STATE='synyp-retention.timer=enabled-runtime' run_check
+check "check: enabled-runtime timer reported" has "$work/out" "synyp-retention.timer will not start after a reboot, is-enabled: enabled-runtime"
+FAKE_STATE='synyp-mail.timer=masked' run_check
+check "check: masked active timer reported" has "$work/out" "systemd timer synyp-mail.timer is masked (sudo systemctl unmask synyp-mail.timer"
+FAKE_STATE='synyp-mail.timer=masked-runtime' FAKE_INACTIVE=synyp-mail.timer run_check
+check "check: masked stopped timer: unmask first" has "$work/out" "synyp-mail.timer is masked"
+FAKE_STATE='synyp-backup.timer=static' run_check
+check "check: static timer reported" has "$work/out" "synyp-backup.timer will not start after a reboot, is-enabled: static"
+# A pattern is refused before the shell or systemctl could match it against a real timer.
+mkdir -p "$work/glob" && touch "$work/glob/synyp-mail.timer"
+SYNYP_ROOT="$work/glob" MONITOR_ALERT_COMMAND='' MONITOR_TIMERS='synyp-*.timer' run_check
+check "check: timer pattern refused" has "$work/out" "MONITOR_TIMERS: synyp-*.timer is not a synyp-*.timer unit"
+check "check: timer pattern not expanded" lacks "$work/out" "synyp-mail.timer"
+MONITOR_TIMERS='synyp-backup.time?' run_check
+check "check: ? in a timer name refused" has "$work/out" "MONITOR_TIMERS: synyp-backup.time? is not a synyp-*.timer unit"
+run_check
+check "check: timers recovered" first_line "$work/msg" "Synyp example.test: восстановлено"
 
 echo "ops/monitor selftest: $passed passed, $failed failed"
 (( failed == 0 ))

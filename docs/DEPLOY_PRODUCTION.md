@@ -528,7 +528,7 @@ sudo systemctl enable --now synyp-mail.timer
 sudo systemctl enable --now synyp-retention.timer
 ```
 
-`synyp-retention.timer` раз в сутки удаляет истёкшие сессии, ссылки из писем, счётчики ограничений и старые письма очереди (`scripts/retention.ts`, сервис `tools`). Напоминания об отзывах (`synyp-reminders.timer`) **[Решает владелец]** включайте, когда решите их рассылать: `sudo systemctl enable --now synyp-reminders.timer`.
+`synyp-retention.timer` раз в сутки удаляет истёкшие сессии, ссылки из писем, счётчики ограничений и старые письма очереди (`scripts/retention.ts`, сервис `tools`). Напоминания об отзывах (`synyp-reminders.timer`) **[Решает владелец]** включайте, когда решите их рассылать: `sudo systemctl enable --now synyp-reminders.timer`, и добавьте его в `MONITOR_TIMERS` (раздел 11), чтобы мониторинг заметил, если он остановится.
 
 5. Проверка: зарегистрируйте на сайте тестовый аккаунт на свой второй адрес и дождитесь письма. Если письма нет: `sudo journalctl -u synyp-mail.service -n 30 --no-pager` и `dc logs --tail=50 app`. В журналы адреса и тексты писем не пишутся — это нормально.
 
@@ -666,6 +666,7 @@ exit
 - здоровье контейнеров `db`, `app`, `proxy` и ответ `https://synyp.kz/api/health`;
 - срок сертификата (тревога, если меньше 14 дней) и заполнение диска (тревога от 85 %);
 - упавшие задания systemd `synyp-*`: копия, почта, напоминания, очистка. Задание считается упавшим до следующего удачного запуска;
+- остановленные и выключенные таймеры: остановленный таймер своё задание больше не запускает, а выключенный (или включённый только до перезагрузки, `enable --runtime`) не стартует после перезагрузки сервера — сами по себе такие задания упавшими не выглядят. Для замаскированного таймера тревога подсказывает `systemctl unmask`. Проверяются `synyp-backup.timer`, `synyp-mail.timer` и `synyp-retention.timer`; если включите напоминания об отзывах, впишите в `/etc/synyp/monitor.env` все четыре: `MONITOR_TIMERS=synyp-backup.timer synyp-mail.timer synyp-retention.timer synyp-reminders.timer`;
 - свежесть резервных копий на сервере (не старше 26 часов);
 - свежесть копии во втором хранилище. После каждой удачной отправки `ops/backup/scheduled.sh` обновляет файл-метку `/var/lib/synyp/backup/offsite-last-success` (в нём только время и имена архивов). Тревога, если метки нет или она старше 26 часов.
 
