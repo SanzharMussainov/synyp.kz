@@ -1738,7 +1738,7 @@ test("AVA01 приватное превью, публикация в катал�
     await expect(publicAvatar).toBeVisible();
     await expect(publicAvatar).toHaveJSProperty(
       "src",
-      new URL(first, origin).href,
+      new URL(first + "?size=128", origin).href,
     );
     await publicAvatar.scrollIntoViewIfNeeded();
     await expect
@@ -1775,7 +1775,7 @@ test("AVA01 приватное превью, публикация в катал�
         pub
           .getByRole("img", { name: "Фото: Проверенный QA преподаватель" })
           .first(),
-      ).toHaveJSProperty("src", new URL(first, origin).href);
+      ).toHaveJSProperty("src", new URL(first + "?size=128", origin).href);
     }
   } finally {
     await anonymous.close();

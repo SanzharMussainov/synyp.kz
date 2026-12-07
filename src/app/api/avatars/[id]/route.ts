@@ -2,6 +2,10 @@ import { requireUser } from "@/modules/auth/service";
 import { files } from "@/modules/reviews/service";
 import { db } from "@/lib/db";
 import { publicTeacher } from "@/modules/catalog/service";
+import {
+  avatarThumbnail,
+  avatarThumbnailSizes,
+} from "@/modules/teacher-profiles/avatar-image";
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -13,6 +17,11 @@ export async function GET(
     "X-Robots-Tag": "noindex",
   };
   const missing = () => new Response(null, { status: 404, headers });
+  // `?size=128`: a small copy for badges (avatarThumbnail). Only the listed sizes exist;
+  // any other value is not found rather than another variant to compute.
+  const size = new URL(request.url).searchParams.get("size");
+  if (size !== null && !avatarThumbnailSizes.includes(Number(size)))
+    return missing();
   const row = await db.teacherContribution.findFirst({
     where: { id, kind: "AVATAR", status: { in: ["APPROVED", "PENDING"] } },
   });
@@ -39,10 +48,14 @@ export async function GET(
       return missing();
   }
   try {
-    const bytes = await files().read(
+    const stored = await files().read(
       row.status === "APPROVED" ? "approved" : "pending",
       row.fileKey,
     );
+    const bytes =
+      (size !== null &&
+        (await avatarThumbnail(row.fileKey, stored, Number(size)))) ||
+      stored;
     return new Response(new Uint8Array(bytes), {
       headers: { ...headers, "Content-Type": "image/webp" },
     });
