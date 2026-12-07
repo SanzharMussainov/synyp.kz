@@ -479,23 +479,35 @@ it("HTTP one slow upload of an account does not take the slots of others", async
       } as RequestInit),
     );
   let push!: ReadableStreamDefaultController<Uint8Array>;
+  let reading!: () => void;
+  const started = new Promise<"reading">((resolve) => {
+    reading = () => resolve("reading");
+  });
+  // highWaterMark 0: pull() runs only when the route asks for the body, i.e. after it
+  // took the account slot. Sending the second request earlier was a race: the second one
+  // could take the slot first and the slow one got 429 instead (flaky "expected 400 to be
+  // 429" on 4 December).
   const slow = post(
     parent,
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        push = controller;
+    new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          push = controller;
+        },
+        pull() {
+          reading();
+        },
       },
-    }),
+      { highWaterMark: 0 },
+    ),
   );
-  push.enqueue(new TextEncoder().encode("x"));
-  let second = 0;
-  for (let i = 0; i < 100 && second !== 429; i++) {
-    second = (await post(parent, "x")).status;
-    if (second !== 429) await new Promise((r) => setTimeout(r, 50));
-  }
-  expect(second).toBe(429);
+  expect(
+    await Promise.race([started, slow.then((response) => response.status)]),
+  ).toBe("reading");
+  expect((await post(parent, "x")).status).toBe(429);
   for (let i = 0; i < 3; i++)
     expect((await post(teacher, "x")).status).not.toBe(429);
+  push.enqueue(new TextEncoder().encode("x"));
   push.close();
   expect((await slow).status).toBe(400);
   expect((await post(parent, "x")).status).not.toBe(429);
