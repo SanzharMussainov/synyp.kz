@@ -407,7 +407,7 @@ Production не развёрнут и не разрешён. Основная л
 
 - `toptap_dev` переводит на новые миграции только `npm run db:migrate-main -- --after-verified-rehearsal --update` по решению владельца; перед миграцией команда делает зашифрованную копию с проверкой восстановления (`%LOCALAPPDATA%\Synyp\recovery\<id>.dump.dpapi`, последняя — `820a83c3…`, 4 декабря). Расшифровка возможна только в профиле Windows владельца.
 - `synyp_test` находится в tmpfs: после остановки контейнера она пустая, тесты каждый раз применяют все миграции.
-- Приложение на основной БД: релиз из `%LOCALAPPDATA%\Synyp\releases`, записанный в `current.txt` (с 6 декабря — `d9de788`), `127.0.0.1:3001`, без автозапуска. После перезагрузки Windows: Docker Desktop, `docker start toptap-dev-db-1`, `npm run local:start`.
+- Приложение на основной БД: релиз из `%LOCALAPPDATA%\Synyp\releases`, записанный в `current.txt` (с 6 декабря — `d9de788`), `127.0.0.1:3001`. С 7 декабря после входа в Windows его поднимает ярлык автозагрузки (`scripts/local-autostart.ps1`, журнал `.docker-local\local-autostart.log`); вручную — тот же скрипт или Docker Desktop, `docker start toptap-dev-db-1`, `npm run local:start`.
 
 ## Открытые задачи
 
