@@ -58,7 +58,7 @@ $shortcut.WindowStyle = 7
 $shortcut.Save()
 ```
 
-Выключить — удалить ярлык: `Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Synyp local site.lnk')`. Скрипт берётся из папки проекта: если в ней открыта ветка без `scripts/local-autostart.ps1`, автозапуск ничего не сделает.
+Ярлык срабатывает только при входе в Windows: если Docker Desktop закрыть позже, сайт снова отвечает `ready: false` до следующего входа или ручного запуска скрипта. Выключить — удалить ярлык: `Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Synyp local site.lnk')`. Скрипт берётся из папки проекта: если в ней открыта ветка без `scripts/local-autostart.ps1`, автозапуск ничего не сделает.
 
 ## Код с 13 миграциями против БД с 10 (история, 8 ноября 2026 года)
 
