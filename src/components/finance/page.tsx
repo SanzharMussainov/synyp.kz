@@ -138,7 +138,7 @@ export async function FinancePage({
   const groupTitle = (title?: string | null) => title || t("Группа");
   return (
     <main id="main" className="space-y-8">
-      <h1 className="text-3xl font-bold">
+      <h1 className="text-3xl font-bold wrap-anywhere">
         {isAdmin ? t("Финансы") : t("Мои платежи Synyp")} · {d.owner.name}
       </h1>
       <p>

@@ -1271,6 +1271,15 @@ test("FIN01 декларация → проверка → ведомость →
   const purpose = `Комиссия Synyp 2027-02, код ${code}`;
   await expect(steps).toContainText("9 000,00 ₸");
   await expect(steps.getByTestId("payment-purpose")).toHaveText(purpose);
+  // Teachers pay from the phone: the page must fit its width.
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.setViewportSize(desktop);
   await submit("Сообщить о банковском переводе", {
     paymentDate: "2027-02-28",
     amountKzt: "9500",

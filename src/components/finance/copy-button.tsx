@@ -19,7 +19,7 @@ export function CopyButton({ text }: { text: string }) {
       <Button
         type="button"
         variant="outline"
-        className="h-9 px-4"
+        className="h-9 bg-card px-4 text-primary"
         onClick={copy}
       >
         {t("Скопировать")}

@@ -70,7 +70,7 @@ export function FinanceForm({
       onSubmit={submit}
       className="my-4 space-y-4 rounded-2xl bg-card shadow-soft p-4"
     >
-      <fieldset disabled={busy || done} className="space-y-4">
+      <fieldset disabled={busy || done} className="min-w-0 space-y-4">
         {fields.map((f) => (
           <label key={f.name} className="block text-sm">
             {f.label}
@@ -104,7 +104,12 @@ export function FinanceForm({
           <input type="checkbox" required />{" "}
           {t("Подтверждаю данные и действие.")}
         </label>
-        <Button type="submit">{label}</Button>
+        <Button
+          type="submit"
+          className="h-auto min-h-11 max-w-full whitespace-normal"
+        >
+          {label}
+        </Button>
       </fieldset>
       <p role="status" className="text-sm">
         {message}
