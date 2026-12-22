@@ -120,6 +120,8 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/modules/teaching/presentation.ts",
       "src/modules/teaching/validation.ts",
       "src/components/finance/page.tsx",
+      "src/components/finance/payment-steps.tsx",
+      "src/components/finance/copy-button.tsx",
       "src/components/finance/form.tsx",
       "src/modules/finance/payment-view.ts",
     ],

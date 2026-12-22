@@ -174,6 +174,15 @@ ALTER ROLE synyp_finance_admin PASSWORD '${pw.finance}';`,
     `${applied} of ${required.length}`,
   );
 
+  check(
+    "the launch promotion is over on a new database",
+    psql(
+      "synyp_dba",
+      "synyp",
+      "SELECT count(*) FROM synyp_admin.commission_promotion WHERE ends_at > now()",
+    ) === "0",
+  );
+
   // 3. Grants.
   for (const file of ["runtime-grants.sql", "finance-admin-grants.sql"])
     psql(

@@ -30,4 +30,5 @@ export const REQUIRED_MIGRATIONS = [
   "202612010001_guest_applications",
   "202612030001_trial_lesson_and_reminders",
   "202612040001_relationship_group_index",
+  "202612220001_end_launch_promotion",
 ] as const;

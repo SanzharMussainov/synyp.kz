@@ -5,13 +5,16 @@ import { pageUser } from "@/modules/auth/page-user";
 import { financeData } from "@/modules/finance/service";
 import { DomainError } from "@/modules/auth/errors";
 import { money } from "@/modules/finance/calculation";
+import { paymentCode } from "@/modules/finance/payment-code";
 import { FinanceForm } from "./form";
+import { PaymentSteps } from "./payment-steps";
 import { getI18n } from "@/i18n/server";
 import { msg } from "@/i18n/core";
 import {
   paymentView,
   matchesPaymentFilter,
 } from "@/modules/finance/payment-view";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 // Страница платежей Synyp — общая для преподавателя и администратора, весь текст
@@ -30,10 +33,13 @@ export async function FinancePage({
   role,
   teacherId,
   filter = "all",
+  code,
 }: {
   role: "TEACHER" | "ADMIN";
   teacherId?: string;
   filter?: string;
+  /** Код, по которому ведомость не нашлась (поиск администратора). */
+  code?: string;
 }) {
   const user = await pageUser();
   if (user.role !== role) forbidden();
@@ -55,6 +61,22 @@ export async function FinancePage({
     return (
       <main id="main">
         <h1 className="text-3xl font-bold">{t("Финансы преподавателей")}</h1>
+        <form action={lp("/admin/finance")} className="my-6 space-y-3">
+          <label className="block">
+            {t("Код ведомости или назначение платежа из банковской выписки")}
+            <input
+              name="code"
+              required
+              maxLength={200}
+              defaultValue={code}
+              className="mt-2 w-full rounded-xl border p-3"
+            />
+          </label>
+          <Button type="submit">{t("Найти ведомость")}</Button>
+          {code && (
+            <p role="status">{t("Ведомость с таким кодом не найдена.")}</p>
+          )}
+        </form>
         <ul className="my-6 space-y-4">
           {d.items.map((item) => (
             <li key={item.id}>
@@ -106,6 +128,12 @@ export async function FinancePage({
         "LAUNCH_FREE" &&
       all.findIndex((x) => x.relationshipId === e.relationshipId) === i,
   );
+  // Сколько ещё перевести: долг без уже заявленных, но не проверенных переводов.
+  const toPay = (s: (typeof d.statements)[number]) =>
+    s.dueTiyn -
+    s.transfers
+      .filter((x) => !x.decision)
+      .reduce((sum, x) => sum + x.amountTiyn, 0n);
   const parentName = (name?: string | null) => name || t("Родитель");
   const groupTitle = (title?: string | null) => title || t("Группа");
   return (
@@ -793,6 +821,7 @@ export async function FinancePage({
           .map((s) => (
             <article
               key={s.id}
+              id={`statement-${s.id}`}
               data-statement-id={s.id}
               className="my-6 rounded-2xl bg-card shadow-soft p-5"
             >
@@ -807,6 +836,9 @@ export async function FinancePage({
                   "Срок оплаты пока не установлен. Условия оплаты будут указаны после согласования. Перевод учитывается после подтверждения поступления администратором.",
                 )}
               </p>
+              <p className="text-sm">
+                {t("Код ведомости: {code}", { code: paymentCode(s.id) })}
+              </p>
               <p className="text-xs break-all">{s.id}</p>
               <p>
                 {t("Выставлено: {amount} · зачтено: {paid} · к оплате:", {
@@ -820,7 +852,17 @@ export async function FinancePage({
                   <StatusBadge tone="info">
                     {t("Перевод заявлен, ожидает подтверждения")}
                   </StatusBadge>
+                  {!isAdmin && (
+                    <span className="mt-2 block text-sm">
+                      {t(
+                        "Мы сверим поступление с банком и закроем ведомость в ближайшее время. Повторно переводить не нужно.",
+                      )}
+                    </span>
+                  )}
                 </p>
+              )}
+              {!isAdmin && toPay(s) > 0n && (
+                <PaymentSteps statement={s} amount={money(toPay(s))} />
               )}
               <a
                 href={`/api/finance/export?id=${s.id}${locale === "kk" ? "&lang=kk" : ""}`}

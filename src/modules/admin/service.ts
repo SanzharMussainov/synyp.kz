@@ -8,6 +8,7 @@ import { requireUser } from "@/modules/auth/service";
 import { DomainError } from "@/modules/auth/errors";
 import { contactFlags } from "@/modules/teaching/contacts";
 import { limit } from "@/modules/auth/rate-limit";
+import { deletionDeadline } from "@/modules/users/deletion-deadline";
 import { commandSchema } from "./validation";
 const conflict = (message = "Запись изменилась. Обновите страницу.") =>
   new DomainError(409, message);
@@ -430,11 +431,17 @@ export async function adminData(
   if (section === "deletions")
     return {
       kind: "deletions" as const,
-      items: await db.accountDeletionRequest.findMany({
-        include: { user: { select: { id: true, email: true, role: true } } },
-        orderBy: { createdAt: "asc" },
-        skip,
-        take,
+      items: (
+        await db.accountDeletionRequest.findMany({
+          include: { user: { select: { id: true, email: true, role: true } } },
+          // PENDING and PROCESSING come first (enum order), the oldest on top.
+          orderBy: [{ status: "asc" }, { createdAt: "asc" }],
+          skip,
+          take,
+        })
+      ).map((r) => {
+        const deadline = deletionDeadline(r.createdAt);
+        return { ...r, deadline, overdue: deadline < new Date() };
       }),
       policies: await db.retentionPolicy.findMany(),
     };

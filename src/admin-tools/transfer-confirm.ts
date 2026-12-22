@@ -3,6 +3,7 @@
 // not imported by the public application. The connection must be the
 // synyp_finance_admin role (or an isolated test database).
 import type pg from "pg";
+import { paymentCode } from "../modules/finance/payment-code";
 import { snapshotHash, type ConfirmResult } from "./review-confirm";
 
 export type PendingTransfer = {
@@ -55,7 +56,7 @@ export function describeTransfer(r: PendingTransfer) {
       ? `ПОДТВЕРДИТЬ ПОСТУПЛЕНИЕ ${tenge(s.amountTiyn)}, банковский идентификатор ${JSON.stringify(s.bankReference)}`
       : `ОТКЛОНИТЬ сообщение о переводе ${tenge(s.amountTiyn)} (${s.reason})`,
     `  преподаватель ${JSON.stringify(s.teacherName)} · дата перевода ${JSON.stringify(s.paymentDate)}`,
-    `  ведомость ${s.billingMonth} на ${tenge(s.statementAmountTiyn)}${s.statementCancelled ? " · ОТМЕНЕНА" : ""}`,
+    `  ведомость ${s.billingMonth}, код ${paymentCode(String(s.statementId))}, на ${tenge(s.statementAmountTiyn)}${s.statementCancelled ? " · ОТМЕНЕНА" : ""}`,
     s.decision === "APPROVED"
       ? `  преподавателю будет зачтено ${tenge(s.creditTiyn)}; сверьте сумму и идентификатор с банковской выпиской`
       : "",

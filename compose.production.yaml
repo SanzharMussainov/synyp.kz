@@ -128,6 +128,11 @@ services:
     <<: *operator
     # enroll-mfa prints the TOTP key and recovery codes: keep them out of Docker logs.
     logging: { driver: none }
+    # erase-user.ts removes the photos of a deleted teacher.
+    environment:
+      DEPLOYMENT_ENV: production
+      SYNYP_AVATAR_ROOT: /data/avatars
+    volumes: [avatars:/data/avatars]
     env_file:
       - ${APP_ENV_FILE:?Private runtime env file}
       - path: ${OPERATOR_ENV_FILE:-/etc/synyp/operator.env}

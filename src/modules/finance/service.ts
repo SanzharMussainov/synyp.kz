@@ -6,6 +6,7 @@ import { DomainError } from "@/modules/auth/errors";
 import { financeSchema } from "./validation";
 import { localLessonDate } from "./weekly-calculation";
 import { calculation } from "./statement-calculation";
+import { readPaymentCode } from "./payment-code";
 const conflict = (m = "Финансовые данные изменились. Обновите страницу.") =>
   new DomainError(409, m);
 export async function financeCommand(headers: Headers, input: unknown) {
@@ -530,6 +531,19 @@ export async function financeCommand(headers: Headers, input: unknown) {
       );
     throw error;
   }
+}
+/** The statement a bank payment refers to: by the code in the payment purpose. */
+export async function findStatement(headers: Headers, text: string) {
+  await requireUser(headers, ["ADMIN"]);
+  const code = readPaymentCode(text);
+  if (!code) return null;
+  const found = await db.financeStatement.findMany({
+    where: { id: { startsWith: code } },
+    select: { id: true, teacherId: true },
+    take: 2,
+  });
+  // Two statements with one code: open neither rather than the wrong one.
+  return found.length === 1 ? found[0]! : null;
 }
 export async function financeData(headers: Headers, teacherId?: string) {
   const user = await requireUser(headers, ["TEACHER", "ADMIN"]);

@@ -16,6 +16,7 @@ src/generated/
 !scripts/admin-operator.ts
 !scripts/operator-db.ts
 !scripts/finance-admin.ts
+!scripts/erase-user.ts
 !scripts/retention.ts
 !scripts/review-reminders.ts
 !ops/

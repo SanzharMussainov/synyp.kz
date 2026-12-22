@@ -39,3 +39,24 @@ it("история платежей содержит переводы и зач�
     matchesPaymentFilter({ ...statement, paidTiyn: 100n }, "partial"),
   ).toBe(true);
 });
+import {
+  paymentCode,
+  paymentPurpose,
+  readPaymentCode,
+} from "@/modules/finance/payment-code";
+
+it("код из назначения платежа читается обратно, месяц и посторонние числа кодом не считаются", () => {
+  const id = "1a2b3c4d-0000-4000-8000-000000000000";
+  expect(paymentCode(id)).toBe("1A2B3C4D");
+  expect(readPaymentCode(paymentPurpose({ id, billingMonth: "2027-01" }))).toBe(
+    "1a2b3c4d",
+  );
+  expect(readPaymentCode("synyp 1A2B3C4D спасибо")).toBe("1a2b3c4d");
+  for (const text of [
+    "",
+    "Комиссия Synyp 2027-01",
+    "123456789012",
+    "x1a2b3c4d",
+  ])
+    expect(readPaymentCode(text)).toBeNull();
+});

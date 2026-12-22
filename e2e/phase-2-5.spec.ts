@@ -1263,14 +1263,29 @@ test("FIN01 декларация → проверка → ведомость →
   await page.goto("/teacher/finance");
   const bill = page.locator("[data-statement-id]");
   await expect(bill.locator("strong").first()).toHaveText("9 000,00 ₸");
+  // How to pay: the amount and the payment purpose with the code of this statement.
+  const steps = bill.getByTestId("payment-steps");
+  const code = (await bill.getAttribute("data-statement-id"))!
+    .slice(0, 8)
+    .toUpperCase();
+  const purpose = `Комиссия Synyp 2027-02, код ${code}`;
+  await expect(steps).toContainText("9 000,00 ₸");
+  await expect(steps.getByTestId("payment-purpose")).toHaveText(purpose);
   await submit("Сообщить о банковском переводе", {
     paymentDate: "2027-02-28",
     amountKzt: "9500",
   });
   await expect(bill).toContainText("ожидает подтверждения");
+  await expect(bill).toContainText("закроем ведомость в ближайшее время");
+  await expect(steps).toHaveCount(0);
   await expect(bill.locator("strong").first()).toHaveText("9 000,00 ₸");
   await login(page, adminEmail);
-  await page.goto(adminPath);
+  // The administrator finds the statement by the purpose from the bank statement.
+  await page.goto("/admin/finance");
+  await page.getByLabel(/^Код ведомости/).fill(purpose);
+  await page.getByRole("button", { name: "Найти ведомость" }).click();
+  await expect(page).toHaveURL(new RegExp("teacher=" + owner.id));
+  await expect(bill).toContainText("Код ведомости: " + code);
   await submit("Подтвердить поступление платформе", {
     bankReference: "SYNTHETIC-E2E-0001",
   });

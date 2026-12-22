@@ -166,7 +166,7 @@ export async function handleAuth(request: Request, action: string) {
       await requestDeletion(request.headers);
       return json({
         message: t(
-          "Запрос зарегистрирован. Данные не удаляются автоматически; применяются правила хранения и правовая проверка.",
+          "Запрос принят. Мы удалим данные в течение 30 дней.",
         ),
       });
     }

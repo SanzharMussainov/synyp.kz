@@ -43,12 +43,17 @@ import { createCatalogFixture } from "../scripts/catalog-fixture";
 import { hashPassword } from "@/modules/auth/password";
 import { handleAuth } from "@/modules/auth/http";
 import { applicationCommand } from "@/modules/applications/service";
-import { financeCommand, financeData } from "@/modules/finance/service";
+import {
+  financeCommand,
+  financeData,
+  findStatement,
+} from "@/modules/finance/service";
 import { exportStatement, handleFinance } from "@/modules/finance/http";
 import { parseMoney, calculate, money } from "@/modules/finance/calculation";
 // Imported with the file, not inside a test: loading a module on demand is counted
 // against the test timeout (PRIV-ERASE timed out on it on Windows, 17 November 2026).
-import { rehearseParentDeletion } from "@/modules/users/deletion-rehearsal";
+import { eraseAccount } from "@/admin-tools/erase-personal-data";
+import { paymentCode, paymentPurpose } from "@/modules/finance/payment-code";
 import { GET as healthRoute } from "@/app/api/health/route";
 
 if (
@@ -763,42 +768,65 @@ it("одновременные запрос выпуска и возврат д�
   expect(d.statements.reduce((v, s) => v + s.dueTiyn, 0n)).toBe(80000n);
 });
 
-it("PRIV-ERASE: репетиция обезличивания сохраняет финансовые строки и откатывает изменения", async () => {
+it("PRIV-ERASE: удаление родителя и преподавателя не меняет финансовые записи", async () => {
   await payment();
-  await issue();
-  const rel = await db.parentGroupRelationship.findFirstOrThrow({
-    where: { groupId },
+  const statement = await issue();
+  const parentId = (
+    await db.parentGroupRelationship.findFirstOrThrow({ where: { groupId } })
+  ).parentId;
+  const ledger = async () => ({
+    statements: await db.financeStatement.findMany({
+      include: { lines: { include: { sources: true } } },
+    }),
+    events: await db.tuitionEvent.findMany({
+      include: { review: true },
+      orderBy: { id: "asc" },
+    }),
   });
-  const request = await db.accountDeletionRequest.create({
-    data: { userId: rel.parentId, status: "PROCESSING" },
+  const before = await ledger();
+  // Участие ещё активно: удаление родителя само его завершает.
+  const parentRequest = await db.accountDeletionRequest.create({
+    data: { userId: parentId, status: "PROCESSING" },
   });
-  await expect(rehearseParentDeletion(request.id)).rejects.toMatchObject({
-    status: 409,
-  });
-  await applicationCommand(teacher, {
-    action: "complete",
-    id: applicationId,
-    version: 1,
-    reason: "COURSE_COMPLETED",
-  });
-  const before = await db.user.findUniqueOrThrow({
-    where: { id: rel.parentId },
-  });
-  const legacy = await db.outboxMessage.create({
-    data: { encryptedPayload: "synthetic-unattributed", expiresAt: new Date() },
-  });
-  await expect(rehearseParentDeletion(request.id)).rejects.toMatchObject({
-    status: 409,
-  });
-  await db.outboxMessage.delete({ where: { id: legacy.id } });
-  expect(await rehearseParentDeletion(request.id)).toEqual({
-    profileScrubbed: true,
-    retainedLines: 1,
+  expect(await eraseAccount(db, parentRequest.id)).toMatchObject({
+    endedLessons: 1,
   });
   expect(
-    await db.user.findUniqueOrThrow({ where: { id: rel.parentId } }),
-  ).toEqual(before);
-  expect((await data()).statements[0]!.amountTiyn).toBe(100000n);
+    await db.user.findUniqueOrThrow({ where: { id: parentId } }),
+  ).toMatchObject({ name: "Удалённый пользователь", phone: null });
+  expect(await ledger()).toEqual(before);
+  // Преподаватель с неоплаченной ведомостью не удаляется.
+  const teacherRequest = await db.accountDeletionRequest.create({
+    data: { userId: teacherId, status: "PROCESSING" },
+  });
+  await expect(eraseAccount(db, teacherRequest.id)).rejects.toThrow(
+    /не оплачена/,
+  );
+  const reported = await transfer(statement.id, "1000");
+  await expect(eraseAccount(db, teacherRequest.id)).rejects.toThrow(
+    /перевод не проверен/,
+  );
+  await requestReceipt(reported.id);
+  await confirmPendingTransfers();
+  const paid = await ledger();
+  await eraseAccount(db, teacherRequest.id);
+  expect(await ledger()).toEqual(paid);
+  expect(
+    await db.user.findUniqueOrThrow({ where: { id: teacherId } }),
+  ).toMatchObject({ name: "Удалённый преподаватель", phone: null });
+});
+it("PAY-CODE: администратор находит ведомость по назначению платежа, остальные — нет", async () => {
+  await payment();
+  const { id } = await issue();
+  const purpose = paymentPurpose({ id, billingMonth: "2026-11" });
+  expect(purpose).toBe(`Комиссия Synyp 2026-11, код ${paymentCode(id)}`);
+  for (const text of [purpose, paymentCode(id), id.slice(0, 8)])
+    expect(await findStatement(admin, text)).toEqual({ id, teacherId });
+  expect(await findStatement(admin, "без кода")).toBeNull();
+  expect(await findStatement(admin, "00000000")).toBeNull();
+  await expect(findStatement(teacher, purpose)).rejects.toMatchObject({
+    status: 403,
+  });
 });
 async function weeklyEnrollment(slug = "demo-lesson-3", price = 300000n) {
   const g = await db.group.findUniqueOrThrow({ where: { slug } });

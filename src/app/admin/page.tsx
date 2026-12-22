@@ -371,7 +371,8 @@ export default async function Page({
           <h2 className="text-2xl">{t("Запросы удаления")}</h2>
           <p className="my-4">
             {t(
-              "Фактическое удаление и анонимизация заблокированы до согласования оснований и сроков хранения. Принятие в обработку не означает удаления. История участия и аудит сохраняются.",
+              "Удалить данные нужно в течение 30 дней после запроса. Примите запрос в обработку, затем выполните удаление в инструменте оператора: {command}. Финансовые записи и аудит сохраняются.",
+              { command: "npm run users:erase" },
             )}
           </p>
           <ul>
@@ -390,6 +391,16 @@ export default async function Page({
               <p>
                 {r.status} · {r.createdAt.toISOString().slice(0, 10)}
               </p>
+              {["PENDING", "PROCESSING"].includes(r.status) && (
+                <p>
+                  {t("Удалить до {date}", {
+                    date: r.deadline.toISOString().slice(0, 10),
+                  })}{" "}
+                  {r.overdue && (
+                    <StatusBadge tone="danger">{t("Просрочено")}</StatusBadge>
+                  )}
+                </p>
+              )}
               {r.status !== "COMPLETED" &&
                 (r.status === "REJECTED"
                   ? ["PENDING"]
