@@ -165,9 +165,7 @@ export async function handleAuth(request: Request, action: string) {
         throw new DomainError(400, "Подтвердите запрос удаления.");
       await requestDeletion(request.headers);
       return json({
-        message: t(
-          "Запрос принят. Мы удалим данные в течение 30 дней.",
-        ),
+        message: t("Запрос принят. Мы удалим данные в течение 30 дней."),
       });
     }
     return json({ message: t("Страница не найдена.") }, 404);
