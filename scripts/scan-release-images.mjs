@@ -37,7 +37,7 @@ const images = process.argv.slice(2);
 for (const image of images.length
   ? images
   : ["synyp-runtime:44c9b811", "synyp-migrator:44c9b811"]) {
-  if (!/^synyp-(runtime|migrator):[A-Za-z0-9_.-]+$/.test(image))
+  if (!/^synyp-(runtime|migrator|operator):[A-Za-z0-9_.-]+$/.test(image))
     throw Error("Expected a local Synyp image tag");
   const dir = mkdtempSync(join(tmpdir(), "synyp-image-check-")),
     archive = join(dir, "image.tar");
