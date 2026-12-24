@@ -17,6 +17,8 @@ import { join } from "node:path";
 import { createGunzip } from "node:zlib";
 import { parse } from "dotenv";
 
+import { scanBytes, scanLayer } from "./image-layer-scan.mjs";
+
 const values = new Set();
 for (const p of [".env.local", ".env.docker", ".env.migrate.local"]) {
   if (!existsSync(p)) continue;
@@ -30,8 +32,7 @@ for (const p of [".env.local", ".env.docker", ".env.migrate.local"]) {
       values.add(value);
   }
 }
-const needles = [...values].map((v) => Buffer.from(v)),
-  overlap = Math.max(256, ...needles.map((b) => b.length));
+const needles = [...values].map((v) => Buffer.from(v));
 if (!needles.length) throw Error("No configured comparison material");
 const images = process.argv.slice(2);
 for (const image of images.length
@@ -61,20 +62,10 @@ for (const image of images.length
       return b;
     };
     const [manifest] = JSON.parse(read("manifest.json"));
-    const findings = new Set();
+    const findings = new Set(),
+      known = new Set();
     let files = 0;
-    const scan = (chunk, path) => {
-      if (needles.some((n) => chunk.includes(n)))
-        findings.add("configured secret in " + path);
-      if (
-        chunk.includes(Buffer.from("PRIVATE KEY-----")) &&
-        /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/=]{30,}/.test(
-          chunk.toString("latin1"),
-        )
-      )
-        findings.add("PEM marker in " + path);
-    };
-    scan(read(manifest.Config), "image config");
+    scanBytes(read(manifest.Config), "image config", needles, findings);
     for (const layer of manifest.Layers) {
       const { start, size } = content.get(layer);
       const prefix = Buffer.alloc(2);
@@ -87,63 +78,7 @@ for (const image of images.length
         prefix[0] === 31 && prefix[1] === 139
           ? stream.pipe(createGunzip())
           : stream;
-      let pending = Buffer.alloc(0),
-        left = 0,
-        pad = 0,
-        tail = Buffer.alloc(0),
-        path = "",
-        headers = 0,
-        ended = false;
-      for await (const block of decoded) {
-        let chunk = pending.length ? Buffer.concat([pending, block]) : block;
-        pending = Buffer.alloc(0);
-        while (chunk.length) {
-          if (ended) break;
-          if (left) {
-            const n = Math.min(left, chunk.length),
-              bytes = Buffer.concat([tail, chunk.subarray(0, n)]);
-            scan(bytes, path);
-            tail = Buffer.from(bytes.subarray(-overlap));
-            left -= n;
-            chunk = chunk.subarray(n);
-            continue;
-          }
-          if (pad) {
-            const n = Math.min(pad, chunk.length);
-            pad -= n;
-            chunk = chunk.subarray(n);
-            continue;
-          }
-          if (chunk.length < 512) {
-            pending = Buffer.from(chunk);
-            break;
-          }
-          const h = chunk.subarray(0, 512);
-          chunk = chunk.subarray(512);
-          if (!h[0]) {
-            ended = true;
-            break;
-          }
-          const str = (a, b) => h.subarray(a, b).toString().split("\0")[0];
-          path = (str(345, 500) ? str(345, 500) + "/" : "") + str(0, 100);
-          left = parseInt(str(124, 136).trim(), 8);
-          if (!Number.isSafeInteger(left) || left < 0)
-            throw Error("Invalid layer");
-          pad = (512 - (left % 512)) % 512;
-          tail = Buffer.alloc(0);
-          headers++;
-          files++;
-          if (
-            /(?:^|\/)(?:\.env(?:\..+)?|\.pgpass|id_rsa|id_ed25519)$/.test(
-              path,
-            ) &&
-            !path.endsWith(".example")
-          )
-            findings.add("sensitive filename " + path);
-        }
-      }
-      if (!ended || left || pad || !headers)
-        throw Error("Incomplete layer inspection");
+      files += await scanLayer(decoded, { needles, findings, known });
     }
     console.log(
       image,
@@ -154,6 +89,8 @@ for (const image of images.length
       needles.length,
       "configured values; findings:",
       [...findings],
+      "known system files:",
+      [...known],
     );
     if (findings.size) process.exitCode = 1;
   } finally {
