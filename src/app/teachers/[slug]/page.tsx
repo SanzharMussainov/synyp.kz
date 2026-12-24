@@ -79,7 +79,7 @@ export default async function Teacher({ params, searchParams }: Props) {
         </p>
       </section>
       <h2 className="mb-6 text-3xl font-black">{t("Группы преподавателя")}</h2>
-      <GroupGrid groups={result.groups} />
+      <GroupGrid groups={result.groups} empty="teacher" />
       <Pagination
         page={f.page}
         pages={result.pages}

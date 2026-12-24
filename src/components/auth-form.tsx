@@ -215,10 +215,19 @@ export function AuthForm({
         aria-label={t("Доступ к аккаунту")}
         className="flex flex-wrap gap-4 text-sm font-semibold text-primary-hover underline"
       >
-        <Link href={lp("/login")}>{t("Вход")}</Link>
-        <Link href={lp("/register")}>{t("Регистрация")}</Link>
-        <Link href={lp("/forgot-password")}>{t("Забыли пароль?")}</Link>
-        <Link href={lp("/resend-verification")}>{t("Подтвердить почту")}</Link>
+        {/* Без ссылки на саму открытую страницу. */}
+        {[
+          ["login", t("Вход")],
+          ["register", t("Регистрация")],
+          ["forgot-password", t("Забыли пароль?")],
+          ["resend-verification", t("Подтвердить почту")],
+        ]
+          .filter(([page]) => page !== mode)
+          .map(([page, label]) => (
+            <Link key={page} href={lp(`/${page}`)}>
+              {label}
+            </Link>
+          ))}
       </nav>
     </form>
   );

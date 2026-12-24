@@ -255,8 +255,40 @@ export async function GroupCard({ group: g }: { group: PublicGroup }) {
     </article>
   );
 }
-export async function GroupGrid({ groups }: { groups: PublicGroup[] }) {
+/** Почему список пуст: не подошли фильтры, каталог ещё пуст, у преподавателя нет групп. */
+type EmptyReason = "filters" | "catalog" | "teacher";
+export async function GroupGrid({
+  groups,
+  empty = "filters",
+}: {
+  groups: PublicGroup[];
+  empty?: EmptyReason;
+}) {
   const { t, lp } = await getI18n();
+  const [title, text, href, link] = {
+    filters: [
+      t("Пока нет подходящих занятий"),
+      t(
+        "Попробуйте изменить условия поиска. Здесь появятся группы после публикации и проверки.",
+      ),
+      "/groups",
+      t("Сбросить фильтры"),
+    ],
+    catalog: [
+      t("Скоро здесь появятся группы"),
+      t(
+        "Преподаватели готовят занятия, а мы проверяем каждую группу перед публикацией. Ведёте занятия сами? Разместите группу бесплатно.",
+      ),
+      "/for-teachers",
+      t("Условия для преподавателей"),
+    ],
+    teacher: [
+      t("Сейчас нет опубликованных групп"),
+      t("Посмотрите занятия других преподавателей в каталоге."),
+      "/groups",
+      t("Весь каталог"),
+    ],
+  }[empty] as [string, string, string, string];
   if (!groups.length)
     return (
       <div className="rounded-[2rem] border-2 border-dashed bg-card p-10 text-center">
@@ -266,19 +298,13 @@ export async function GroupGrid({ groups }: { groups: PublicGroup[] }) {
         >
           <BookOpen size={30} />
         </span>
-        <h2 className="text-xl font-black">
-          {t("Пока нет подходящих занятий")}
-        </h2>
-        <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-          {t(
-            "Попробуйте изменить условия поиска. Здесь появятся группы после публикации и проверки.",
-          )}
-        </p>
+        <h2 className="text-xl font-black">{title}</h2>
+        <p className="mx-auto mt-3 max-w-md text-muted-foreground">{text}</p>
         <Link
-          href={lp("/groups")}
+          href={lp(href)}
           className="mt-5 inline-block font-bold text-primary-ink underline"
         >
-          {t("Сбросить фильтры")}
+          {link}
         </Link>
       </div>
     );

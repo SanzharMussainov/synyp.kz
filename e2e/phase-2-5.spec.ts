@@ -548,6 +548,45 @@ const notInPlace = (page: Page) =>
       })
       .map((e) => `${e.tagName}.${e.className}`),
   );
+test("M04 цветной свет лежит под содержимым, а в шапке выделен открытый раздел", async ({
+  page,
+}) => {
+  const current = page.locator("header nav a[aria-current]:visible");
+  for (const [path, section] of [
+    ["/", null],
+    ["/groups?trial=1", "Каталог занятий"],
+    ["/groups/demo-lesson-2", "Каталог занятий"],
+    ["/for-teachers", "Преподавателям"],
+  ] as const) {
+    await page.goto(path);
+    // Свой слой у предка поднимает свет (z-index −1) над следующими блоками.
+    const layers = await page.evaluate(() =>
+      [...document.querySelectorAll(".soft-light")].flatMap((light) => {
+        const found: string[] = [];
+        for (
+          let e = light.parentElement;
+          e && e !== document.body;
+          e = e.parentElement
+        ) {
+          const s = getComputedStyle(e);
+          if (
+            s.isolation !== "auto" ||
+            s.zIndex !== "auto" ||
+            s.transform !== "none" ||
+            s.filter !== "none" ||
+            s.opacity !== "1"
+          )
+            found.push(`${e.tagName}.${e.className}`);
+        }
+        return found;
+      }),
+    );
+    expect(await page.locator(".soft-light").count()).toBeGreaterThan(0);
+    expect(layers).toEqual([]);
+    if (section) await expect(current).toHaveText([section]);
+    else await expect(current).toHaveCount(0);
+  }
+});
 test("M02 «уменьшить движение»: страницы видны сразу, без анимаций", async ({
   page,
 }) => {
@@ -1138,7 +1177,7 @@ test("ADM02 deletion queue, user blocking and audit through admin UI", async ({
   await login(page, adminEmail);
   await page.goto("/admin?section=deletions");
   await adminAction(page, "Принять в обработку", "RETENTION_PENDING");
-  await expect(page.locator("main")).toContainText("PROCESSING");
+  await expect(page.locator("main")).toContainText("Принят в обработку");
   await page.goto("/admin?section=users");
   await page.getByLabel("Поиск пользователей").fill(secondParent.toUpperCase());
   await page.getByRole("button", { name: "Найти", exact: true }).click();
@@ -1469,8 +1508,8 @@ test("FIN02 пересмотр первой недели после выпуск
   await page.reload();
   const revision = page.locator("[data-week-revision]");
   await expect(revision).toHaveCount(1);
-  await expect(revision).toContainText("2026-01-10 — 2026-01-16");
-  await expect(revision).toContainText("2026-01-08 — 2026-01-14");
+  await expect(revision).toContainText("10 января 2026 г. — 16 января 2026 г.");
+  await expect(revision).toContainText("8 января 2026 г. — 14 января 2026 г.");
   await expect(revision.getByTestId("week-revision-difference")).toContainText(
     "Изменение стоимости недели 3 000,00 ₸",
   );
@@ -1539,9 +1578,9 @@ test("FIN02 пересмотр первой недели после выпуск
   await expect(page.locator("[data-week-revision]")).toHaveCount(0);
   await expect(
     page.locator('[data-week-revision-decision="APPROVED"]'),
-  ).toContainText("2026-01-10 → 2026-01-08");
+  ).toContainText("10 января 2026 г. → 8 января 2026 г.");
   await expect(page.locator("main")).toContainText(
-    "Начало недели: 2026-01-08 (после пересмотра; первоначально 2026-01-10)",
+    "Начало недели: 8 января 2026 г. (после пересмотра; первоначально 10 января 2026 г.)",
   );
   await submit("Выпустить ведомость", page.locator("main"), {
     billingMonth: "2027-04",
@@ -1595,7 +1634,7 @@ test("FIN02 пересмотр первой недели после выпуск
   await submit("Подтвердить декларацию");
   await confirmDeclarations();
   await page.reload();
-  await expect(revision).toContainText("2026-01-05 — 2026-01-11");
+  await expect(revision).toContainText("5 января 2026 г. — 11 января 2026 г.");
   const secondKey = await revision.getAttribute("data-week-revision");
   const accepted = page.waitForResponse(
     (response) =>

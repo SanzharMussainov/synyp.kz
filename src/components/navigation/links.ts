@@ -30,6 +30,25 @@ export function navigationLinks(role?: NavigationRole) {
     ["/for-teachers", msg("Преподавателям")],
   ];
 }
+/** Подборки каталога и страницы преподавателей открываются из каталога. */
+const catalogPaths = ["/groups", "/subjects", "/cities", "/exams", "/teachers"];
+/**
+ * Раздел шапки, к которому относится страница: адрес ссылки из navigationLinks или
+ * null. pathname — адрес без языка (splitLocale(...).path).
+ */
+export function headerSection(pathname: string) {
+  const inside = (path: string) =>
+    pathname === path || pathname.startsWith(path + "/");
+  if (catalogPaths.some(inside)) return "/groups";
+  return (
+    [
+      "/for-teachers",
+      "/login",
+      "/register",
+      ...Object.values(cabinetPath),
+    ].find(inside) ?? null
+  );
+}
 export type CabinetTab = {
   /** Адрес без языка: CabinetNav сам добавляет /kk к ссылке. */
   href: string;

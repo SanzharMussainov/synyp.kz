@@ -3,7 +3,21 @@ import Link from "next/link";
 import { adminPageUser } from "@/modules/admin/page-user";
 import { adminData, adminStatsData } from "@/modules/admin/service";
 import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
-import { priceText, scheduleText } from "@/modules/catalog/presentation";
+import {
+  dateText,
+  levelOrder,
+  priceText,
+  scheduleText,
+  timezoneText,
+} from "@/modules/catalog/presentation";
+import {
+  auditText,
+  deletionText,
+  formatText,
+  policyText,
+} from "@/modules/admin/presentation";
+import { flagText, stateText } from "@/modules/teaching/presentation";
+import { roleLabel } from "@/components/navigation/links";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AdminStats } from "@/components/admin/stats";
 import { getI18n } from "@/i18n/server";
@@ -33,6 +47,11 @@ export default async function Page({
   const { t, lp, locale } = await getI18n();
   // Справочные названия (предмет, уровень, экзамен, город, язык) — на языке страницы.
   const tr = (text?: string | null) => (text ? t(text) : text);
+  // Пустые части (нет экзамена, города, адреса) не оставляют лишних разделителей.
+  const line = (...parts: (string | null | undefined)[]) =>
+    parts.filter(Boolean).join(" · ");
+  const flags = (list: string[]) =>
+    list.map((f) => (flagText[f] ? t(flagText[f]) : f)).join(", ");
   const data =
     section === "stats"
       ? await adminStatsData(await headers())
@@ -54,16 +73,22 @@ export default async function Page({
                 <p>
                   {t("Преподаватель: {name} · группа {status}", {
                     name: g.teacher.name,
-                    status: g.status,
+                    status: t(stateText[g.status] ?? g.status).toLowerCase(),
                   })}
                 </p>
                 <p className="whitespace-pre-wrap my-4">{r.description}</p>
                 <p>
-                  {t(r.subject.name)} ·{" "}
-                  {r.level ? t(r.level.name) : t("Любой уровень")} ·{" "}
-                  {tr(r.exam?.name)} · {tr(r.examComponent?.component.name)} ·{" "}
-                  {tr(r.examComponent?.specification)} · {r.format} ·{" "}
-                  {tr(r.city?.name)} · {r.venue} · {t(r.teachingLanguage)}
+                  {line(
+                    t(r.subject.name),
+                    r.level ? t(r.level.name) : t("Любой уровень"),
+                    tr(r.exam?.name),
+                    tr(r.examComponent?.component.name),
+                    tr(r.examComponent?.specification),
+                    t(formatText[r.format]),
+                    tr(r.city?.name),
+                    r.venue,
+                    t(r.teachingLanguage),
+                  )}
                 </p>
                 <p>
                   {r.trialLesson
@@ -85,15 +110,16 @@ export default async function Page({
                       )}
                 </p>
                 <p>
-                  {scheduleText(r.schedule, locale)} · {r.timezone} ·{" "}
+                  {scheduleText(r.schedule, locale)} ·{" "}
+                  {timezoneText(r.timezone, locale)} ·{" "}
                   {t("начало {date}", {
-                    date: r.startDate.toISOString().slice(0, 10),
+                    date: dateText(r.startDate, locale),
                   })}
                 </p>
                 <p className="my-3 font-semibold">
                   {t("Контактные признаки: {flags}", {
                     flags:
-                      r.contactFlags.join(", ") ||
+                      flags(r.contactFlags) ||
                       t("не найдены; ручная проверка обязательна"),
                   })}
                 </p>
@@ -166,7 +192,11 @@ export default async function Page({
                             scheduleText(g.publishedRevision.schedule, locale),
                             scheduleText(r.schedule, locale),
                           ],
-                          [msg("Формат"), g.publishedRevision.format, r.format],
+                          [
+                            msg("Формат"),
+                            t(formatText[g.publishedRevision.format]),
+                            t(formatText[r.format]),
+                          ],
                           [
                             msg("Город"),
                             tr(g.publishedRevision.city?.name) ||
@@ -185,15 +215,13 @@ export default async function Page({
                           ],
                           [
                             msg("Часовой пояс"),
-                            g.publishedRevision.timezone,
-                            r.timezone,
+                            timezoneText(g.publishedRevision.timezone, locale),
+                            timezoneText(r.timezone, locale),
                           ],
                           [
                             msg("Начало занятий"),
-                            g.publishedRevision.startDate
-                              .toISOString()
-                              .slice(0, 10),
-                            r.startDate.toISOString().slice(0, 10),
+                            dateText(g.publishedRevision.startDate, locale),
+                            dateText(r.startDate, locale),
                           ],
                         ] as [string, string, string][]
                       )
@@ -271,7 +299,7 @@ export default async function Page({
                 <p className="whitespace-pre-wrap my-4">{r.biography}</p>
                 <p>
                   {t("Контактные признаки: {flags}", {
-                    flags: r.contactFlags.join(", ") || t("не найдены"),
+                    flags: flags(r.contactFlags) || t("не найдены"),
                   })}
                 </p>
                 {p.publishedRevision && (
@@ -331,7 +359,7 @@ export default async function Page({
               className="my-5 rounded-xl border p-5 break-words"
             >
               <h3>
-                {u.name} · {u.role}
+                {u.name} · {t(roleLabel[u.role])}
               </h3>
               <p>
                 {u.guest
@@ -378,23 +406,32 @@ export default async function Page({
           <ul>
             {data.policies.map((p) => (
               <li key={p.key}>
-                {p.key}: {p.days ?? t("срок не задан")},{" "}
+                {p.days === null
+                  ? `${t(policyText[p.key] ?? p.key)}: ${t("срок не задан")}`
+                  : t("{policy}: срок {days} дн.", {
+                      policy: t(policyText[p.key] ?? p.key),
+                      days: p.days,
+                    })}
+                ,{" "}
                 {p.legalReviewRequired
                   ? t("требуется правовая проверка")
                   : t("правовая проверка отмечена")}
               </li>
             ))}
           </ul>
+          {!data.items.length && (
+            <p className="my-6">{t("Запросов на удаление нет.")}</p>
+          )}
           {data.items.map((r) => (
             <article key={r.id} className="my-5 rounded-xl border p-5">
               <h3 className="break-words">{r.user.email}</h3>
               <p>
-                {r.status} · {r.createdAt.toISOString().slice(0, 10)}
+                {t(deletionText[r.status])} · {dateText(r.createdAt, locale)}
               </p>
               {["PENDING", "PROCESSING"].includes(r.status) && (
                 <p>
                   {t("Удалить до {date}", {
-                    date: r.deadline.toISOString().slice(0, 10),
+                    date: dateText(r.deadline, locale),
                   })}{" "}
                   {r.overdue && (
                     <StatusBadge tone="danger">{t("Просрочено")}</StatusBadge>
@@ -436,13 +473,23 @@ export default async function Page({
               "Идентификаторы и категории действий, без содержимого контактов и секретов.",
             )}
           </p>
+          {!data.items.length && (
+            <p className="my-6">{t("Записей пока нет.")}</p>
+          )}
           {data.items.map((a) => (
             <article
               key={a.id}
               className="my-3 rounded-xl border p-4 text-sm break-all"
             >
+              <p className="font-bold">{tr(auditText(a.action)) ?? a.action}</p>
               <p>
-                {a.createdAt.toISOString()} · {a.action}
+                <time dateTime={a.createdAt.toISOString()}>
+                  {a.createdAt.toLocaleString(
+                    locale === "kk" ? "kk-KZ" : "ru-RU",
+                    { timeZone: "Asia/Almaty" },
+                  )}
+                </time>{" "}
+                · <code>{a.action}</code>
               </p>
               <p>
                 {t("Администратор/участник: {id}", {
@@ -502,7 +549,7 @@ export default async function Page({
               ["Category", msg("Категории"), data.categories],
               ["Subject", msg("Предметы"), data.subjects],
               ["City", msg("Города"), data.cities],
-              ["EducationLevel", msg("Уровни"), data.levels],
+              ["EducationLevel", msg("Уровни"), levelOrder(data.levels)],
               ["ExamType", msg("Экзамены"), data.exams],
             ] as const
           ).map(([kind, label, items]) => (

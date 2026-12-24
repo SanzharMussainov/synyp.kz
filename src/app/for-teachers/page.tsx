@@ -168,7 +168,7 @@ export default async function ForTeachers() {
   ).split("{mark}");
   return (
     <Marketplace>
-      <section className="relative isolate flex flex-col items-center gap-5 pt-10 pb-16 text-center sm:pt-16 sm:pb-20">
+      <section className="relative flex flex-col items-center gap-5 pt-10 pb-16 text-center sm:pt-16 sm:pb-20">
         <SoftLight tones={["peach", "mint", "sun"]} />
         <p className="motion-rise rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
           {t("Преподавателям")}
@@ -328,7 +328,7 @@ export default async function ForTeachers() {
       <section className="motion-reveal relative isolate mt-20 flex flex-col items-center gap-4 overflow-hidden rounded-[2.5rem] bg-primary px-6 py-14 text-center text-primary-foreground sm:py-16">
         <span
           aria-hidden
-          className="dot-field -top-12 -right-12 h-52 w-52 [--dot:var(--glass)]"
+          className="dot-field -top-12 -right-12 -z-10 h-52 w-52 [--dot:var(--glass)]"
         />
         <CalendarCheck aria-hidden size={40} />
         <h2 className="max-w-xl text-[clamp(2rem,1.5rem+2vw,2.75rem)] leading-[1.08] font-black tracking-[-0.03em]">

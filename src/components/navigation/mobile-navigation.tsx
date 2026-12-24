@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef } from "react";
-import Link from "next/link";
 import { Menu } from "lucide-react";
 import { useI18n } from "@/i18n/client";
+import { HeaderLinks } from "./header-links";
 /** links — готовые адреса и подписи на языке страницы (их переводит SiteHeader). */
 export function MobileNavigation({
   links,
@@ -43,26 +43,22 @@ export function MobileNavigation({
         aria-label={t("Мобильное меню")}
         className="absolute inset-x-4 top-full z-40 mt-2 flex flex-col gap-1 rounded-3xl bg-card p-3 shadow-lg"
       >
-        {[
-          ...links,
-          ...(anonymous
-            ? [
-                [lp("/login"), t("Войти")],
-                [lp("/register"), t("Регистрация")],
-              ]
-            : []),
-        ].map(([href, label]) => (
-          <Link
-            className="rounded-full px-4 py-3 text-sm font-bold text-foreground hover:bg-muted"
-            key={label}
-            href={href!}
-            onClick={() => {
-              if (root.current) root.current.open = false;
-            }}
-          >
-            {label}
-          </Link>
-        ))}
+        <HeaderLinks
+          links={[
+            ...links,
+            ...(anonymous
+              ? [
+                  [lp("/login"), t("Войти")],
+                  [lp("/register"), t("Регистрация")],
+                ]
+              : []),
+          ]}
+          className="rounded-full px-4 py-3 text-sm font-bold"
+          idle="text-foreground hover:bg-muted"
+          onNavigate={() => {
+            if (root.current) root.current.open = false;
+          }}
+        />
       </nav>
     </details>
   );

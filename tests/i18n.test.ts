@@ -70,6 +70,7 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
       "src/components/navigation/links.ts",
       "src/components/navigation/site-header.tsx",
       "src/components/navigation/mobile-navigation.tsx",
+      "src/components/navigation/header-links.tsx",
       "src/components/navigation/account-menu.tsx",
       "src/components/navigation/cabinet-nav.tsx",
       "src/components/auth-form.tsx",
@@ -131,6 +132,7 @@ const areas: Record<string, { mode: "wrap" | "keys"; files: string[] }> = {
     files: [
       "src/app/admin/layout.tsx",
       "src/app/admin/page.tsx",
+      "src/modules/admin/presentation.ts",
       "src/app/admin/finance/page.tsx",
       "src/app/admin/reviews/page.tsx",
       "src/components/admin/forms.tsx",

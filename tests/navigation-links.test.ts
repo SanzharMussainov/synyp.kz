@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 import {
   cabinetTabs,
+  headerSection,
   isActiveTab,
   navigationLinks,
 } from "../src/components/navigation/links";
+import { auditText } from "../src/modules/admin/presentation";
 import { safeReturnPath } from "../src/lib/return-path";
 it("основное меню соответствует роли и защищает административные пункты", () => {
   for (const role of ["PARENT", "TEACHER"] as const) {
@@ -56,6 +58,40 @@ it("активная вкладка кабинета определяется п
     active("ADMIN", "/admin", new URLSearchParams("section=users")),
   ).toEqual(["Пользователи"]);
   expect(active("ADMIN", "/admin/finance")).toEqual(["Финансы"]);
+});
+it("в шапке выделен открытый раздел", () => {
+  for (const path of [
+    "/groups",
+    "/groups/demo-lesson",
+    "/subjects/math/online",
+    "/cities/almaty",
+    "/exams/ent",
+    "/teachers/demo-teacher",
+  ])
+    expect(headerSection(path)).toBe("/groups");
+  expect(headerSection("/for-teachers")).toBe("/for-teachers");
+  expect(headerSection("/teacher/finance")).toBe("/teacher");
+  expect(headerSection("/parent")).toBe("/parent");
+  expect(headerSection("/admin/finance")).toBe("/admin");
+  // Главная, профиль и справка — не разделы меню.
+  expect(headerSection("/login")).toBe("/login");
+  for (const path of ["/", "/account", "/help"])
+    expect(headerSection(path)).toBeNull();
+});
+it("подпись действия в журнале аудита находится по самому точному началу", () => {
+  expect(auditText("admin.review.group.approve.CONTENT_VERIFIED")).toBe(
+    "Группа одобрена",
+  );
+  expect(auditText("finance.week-revision.NOT_CONFIRMED")).toBe(
+    "Пересмотр первой недели",
+  );
+  expect(auditText("finance.review-transfer")).toBe(
+    "Решение по переводу запрошено",
+  );
+  expect(auditText("CONTRIBUTION_COMPLAINT_RESOLVED")).toBe(
+    "Рассмотрена жалоба на отзыв",
+  );
+  expect(auditText("something.new")).toBeNull();
 });
 it("после входа возвращает только на страницы этого сайта", () => {
   expect(safeReturnPath("/parent/apply/demo-lesson")).toBe(

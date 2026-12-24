@@ -1,6 +1,7 @@
 import type { adminStats } from "@/modules/admin/stats";
 import { getI18n } from "@/i18n/server";
 import { msg } from "@/i18n/core";
+import { dateText } from "@/modules/catalog/presentation";
 
 type Stats = Awaited<ReturnType<typeof adminStats>>;
 const periodNames = {
@@ -13,7 +14,7 @@ const share = (part: number, whole: number) =>
 
 /** Статистика для владельца: регистрации, заявки, одобрения, предметы и города. */
 export async function AdminStats({ data }: { data: Stats }) {
-  const { t } = await getI18n();
+  const { t, locale } = await getI18n();
   return (
     <>
       <h2 className="text-2xl">{t("Статистика")}</h2>
@@ -80,7 +81,7 @@ export async function AdminStats({ data }: { data: Stats }) {
             <tbody>
               {data.daily.map((d) => (
                 <tr key={d.day} className="border-t">
-                  <td className="p-3">{d.day}</td>
+                  <td className="p-3">{dateText(new Date(d.day), locale)}</td>
                   <td className="p-3 text-right">{d.parents}</td>
                   <td className="p-3 text-right">{d.teachers}</td>
                   <td className="p-3 text-right">{d.applications}</td>

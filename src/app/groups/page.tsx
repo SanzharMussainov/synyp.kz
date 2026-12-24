@@ -47,7 +47,7 @@ export default async function Groups({ searchParams }: Props) {
   return (
     <Marketplace>
       <Breadcrumbs items={[{ label: t("Каталог занятий") }]} />
-      <div className="relative isolate pt-2 pb-8">
+      <div className="relative pt-2 pb-8">
         <SoftLight tones={["peach", "lilac"]} className="opacity-80" />
         <h1 className="display text-[clamp(2.4rem,5.4vw,4rem)]">
           <Words parts={[t("Найдите свои занятия")]} />
@@ -70,7 +70,10 @@ export default async function Groups({ searchParams }: Props) {
       <h2 className="mb-5 text-sm font-bold text-muted-foreground">
         {t("Найдено групп: {n}", { n: result.total })}
       </h2>
-      <GroupGrid groups={result.groups} />
+      <GroupGrid
+        groups={result.groups}
+        empty={hasFilters(f) ? "filters" : "catalog"}
+      />
       <Pagination
         page={f.page}
         pages={result.pages}

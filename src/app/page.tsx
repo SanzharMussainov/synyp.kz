@@ -52,15 +52,15 @@ export default async function Home() {
     t("В {mark} компании.").split("{mark}");
   return (
     <Marketplace>
-      <section className="relative isolate flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-16 sm:pb-24">
+      <section className="relative flex flex-col items-center gap-5 px-0 pt-10 pb-16 text-center sm:pt-16 sm:pb-24">
         <SoftLight />
         <span
           aria-hidden
-          className="dot-field top-2 left-0 hidden h-80 w-64 lg:block"
+          className="dot-field top-2 left-0 -z-10 hidden h-80 w-64 lg:block"
         />
         <span
           aria-hidden
-          className="dot-field right-0 bottom-2 hidden h-72 w-60 lg:block"
+          className="dot-field right-0 bottom-2 -z-10 hidden h-72 w-60 lg:block"
         />
         <FloatingChip
           className="motion-float top-16 left-[2%] -rotate-6"
@@ -164,7 +164,7 @@ export default async function Home() {
         {/* Сцена наклонена назад и выпрямляется при прокрутке (.motion-tilt). */}
         <div className="stage-frame">
           <div className="stage motion-tilt p-3 sm:p-6 lg:p-8">
-            <GroupGrid groups={result.groups} />
+            <GroupGrid groups={result.groups} empty="catalog" />
           </div>
         </div>
       </section>

@@ -141,7 +141,7 @@ export default async function Group({ params }: Props) {
       />
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_360px]">
         <article className="min-w-0">
-          <div className="relative isolate">
+          <div className="relative">
             <SoftLight tones={[style.tone, "sun"]} className="opacity-80" />
             <p
               className={`motion-rise inline-flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-bold ${style.bg} ${style.ink}`}

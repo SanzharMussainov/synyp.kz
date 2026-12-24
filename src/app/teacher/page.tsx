@@ -99,7 +99,7 @@ export default async function Page({
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {t(
-                "Вместимость: {capacity} · Внешние места: {external} · Участников платформы: {platform}",
+                "Мест: {capacity} · ваши ученики: {external} · с сайта: {platform}",
                 {
                   capacity: g.capacity,
                   external: g.externallyOccupiedSeats,

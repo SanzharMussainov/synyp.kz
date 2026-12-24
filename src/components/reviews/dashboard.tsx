@@ -296,6 +296,11 @@ export async function Contributions({
           </section>
         );
       })}
+      {(admin || teacher) && !shown.length && (
+        <p className="my-6 text-muted-foreground">
+          {t("Здесь пока ничего нет.")}
+        </p>
+      )}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {shown.map((row) => (
           <article

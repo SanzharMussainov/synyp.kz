@@ -241,9 +241,13 @@ export function GroupEditor({
       className="space-y-6 rounded-2xl bg-card shadow-soft p-5 sm:p-8"
     >
       <p className="text-sm text-muted-foreground">
-        {t(
-          "Сохранение создаёт новую редакцию. Одобренная версия остаётся публичной до решения модератора. Не указывайте контакты и персональные данные детей.",
-        )}
+        {id
+          ? t(
+              "Отправленные на проверку изменения смотрит модератор. Пока он не решит, в каталоге остаётся прежняя версия. Не указывайте контакты и данные детей.",
+            )
+          : t(
+              "Черновик видите только вы. После проверки группа появится в каталоге. Не указывайте контакты и данные детей.",
+            )}
       </p>
       <fieldset disabled={busy} className="space-y-6">
         <label className="block text-sm font-medium">
@@ -442,7 +446,7 @@ export function GroupEditor({
             />
           </label>
           <label className="text-sm font-medium">
-            {t("Предлагаемая вместимость")}
+            {t("Сколько мест в группе")}
             <input
               type="number"
               name="capacity"

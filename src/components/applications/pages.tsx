@@ -82,7 +82,7 @@ export async function ApplicationsList({
         ).map(([value, label]) => (
           <Link
             aria-current={filter === value ? "page" : undefined}
-            className="rounded-full bg-card px-4 py-2 text-sm font-bold text-foreground shadow-sm hover:bg-muted aria-[current=page]:bg-foreground aria-[current=page]:text-background"
+            className="rounded-full bg-card px-4 py-2 text-sm font-bold text-foreground shadow-sm hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary-hover"
             href={lp(
               value === "all" ? listPath : `${listPath}?filter=${value}`,
             )}

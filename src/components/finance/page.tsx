@@ -5,6 +5,7 @@ import { pageUser } from "@/modules/auth/page-user";
 import { financeData } from "@/modules/finance/service";
 import { DomainError } from "@/modules/auth/errors";
 import { money } from "@/modules/finance/calculation";
+import { dateText } from "@/modules/catalog/presentation";
 import { paymentCode } from "@/modules/finance/payment-code";
 import { FinanceForm } from "./form";
 import { PaymentSteps } from "./payment-steps";
@@ -44,6 +45,8 @@ export async function FinancePage({
   const user = await pageUser();
   if (user.role !== role) forbidden();
   const { t, lp, locale } = await getI18n();
+  // Дата словами: «10 января 2026 г.»; в журнале и расчётах даты остаются YYYY-MM-DD.
+  const day = (value: Date | string) => dateText(new Date(value), locale);
   const amount = {
     name: "amountKzt",
     label: t("Сумма, ₸ (до двух знаков после запятой)"),
@@ -103,10 +106,10 @@ export async function FinancePage({
     const original = weekStart.toISOString().slice(0, 10),
       current = d.weeklyEstimates.get(id)?.start ?? original;
     return current === original
-      ? t("Начало недели: {date}", { date: original })
+      ? t("Начало недели: {date}", { date: day(original) })
       : t(
           "Начало недели: {current} (после пересмотра; первоначально {original})",
-          { current, original },
+          { current: day(current), original: day(original) },
         );
   };
   const isAdmin = role === "ADMIN",
@@ -285,7 +288,7 @@ export async function FinancePage({
                   : d.weeklyEstimates.has(term.id)
                     ? t(
                         "Начало недели предварительно: {date} (закрепляется первой ведомостью)",
-                        { date: d.weeklyEstimates.get(term.id)!.start },
+                        { date: day(d.weeklyEstimates.get(term.id)!.start) },
                       )
                     : t("Первая оплата ожидает подтверждения")}{" "}
                 · {term.agreedTimezone}
@@ -305,8 +308,8 @@ export async function FinancePage({
                             "Пересмотр первой недели №{n}: подтверждено занятие {proposed}, раньше действующего начала {fixed}.",
                             {
                               n: r.sequence,
-                              proposed: r.proposedStart,
-                              fixed: r.fixedStart,
+                              proposed: day(r.proposedStart),
+                              fixed: day(r.fixedStart),
                             },
                           )}
                         </strong>
@@ -315,8 +318,8 @@ export async function FinancePage({
                         {t(
                           "Действующий период: {from} — {to}, комиссия {amount}.",
                           {
-                            from: r.fixedStart,
-                            to: r.fixedEnd,
+                            from: day(r.fixedStart),
+                            to: day(r.fixedEnd),
                             amount: money(r.currentTiyn),
                           },
                         )}
@@ -325,8 +328,8 @@ export async function FinancePage({
                         {t(
                           "Предлагаемый период: {from} — {to}, комиссия {amount}.",
                           {
-                            from: r.proposedStart,
-                            to: r.proposedEnd,
+                            from: day(r.proposedStart),
+                            to: day(r.proposedEnd),
                             amount: money(r.proposedTiyn),
                           },
                         )}
@@ -349,7 +352,7 @@ export async function FinancePage({
                       <ul className="my-2 list-disc pl-6 text-sm">
                         {r.lessons.map((l) => (
                           <li key={l.lessonId}>
-                            {l.localDate} · {money(l.netTiyn)} ·{" "}
+                            {day(l.localDate)} · {money(l.netTiyn)} ·{" "}
                             {l.previous && l.proposed
                               ? t("в обоих периодах")
                               : l.proposed
@@ -433,13 +436,13 @@ export async function FinancePage({
                 .map((r) => {
                   const vars = {
                     n: r.sequence,
-                    from: r.previousStart.toISOString().slice(0, 10),
-                    to: r.proposedStart.toISOString().slice(0, 10),
+                    from: day(r.previousStart),
+                    to: day(r.proposedStart),
                     difference: money(r.differenceTiyn),
-                    time: r.createdAt
-                      .toISOString()
-                      .slice(0, 16)
-                      .replace("T", " "),
+                    time: r.createdAt.toLocaleString(
+                      locale === "kk" ? "kk-KZ" : "ru-RU",
+                      { timeZone: "Asia/Almaty" },
+                    ),
                   };
                   return (
                     <p key={r.id} data-week-revision-decision={r.decision}>
@@ -458,10 +461,10 @@ export async function FinancePage({
               {d.weeklyEstimates.has(term.id) && (
                 <p>
                   {t(
-                    "Проведено и оплачено за первую неделю: {n} занятий. По {end} включительно · предварительно {preliminary} · подтверждено {confirmed}",
+                    "Проведено и оплачено занятий за первую неделю: {n}. По {end} включительно · предварительно {preliminary} · подтверждено {confirmed}",
                     {
                       n: d.weeklyEstimates.get(term.id)!.paidLessonCount,
-                      end: d.weeklyEstimates.get(term.id)!.end,
+                      end: day(d.weeklyEstimates.get(term.id)!.end),
                       preliminary: money(
                         d.weeklyEstimates.get(term.id)!.preliminary,
                       ),
@@ -485,8 +488,7 @@ export async function FinancePage({
                 .filter((l) => l.relationshipId === term.id)
                 .map((l) => (
                   <div key={l.id}>
-                    {l.localDate.toISOString().slice(0, 10)} ·{" "}
-                    {money(l.priceTiyn)} ·{" "}
+                    {day(l.localDate)} · {money(l.priceTiyn)} ·{" "}
                     {l.conducted ? t("Проведено") : t("Отменено")} ·{" "}
                     {l.priceSource === "AGREED_OVERRIDE"
                       ? t("Индивидуальная цена")
@@ -552,7 +554,7 @@ export async function FinancePage({
               ]}
             />
           ) : (
-            <p>{t("Платформенных зачислений пока нет.")}</p>
+            <p>{t("Учеников с сайта пока нет.")}</p>
           )}
         </section>
       )}
@@ -796,7 +798,7 @@ export async function FinancePage({
             <Link
               key={value}
               aria-current={filter === value ? "page" : undefined}
-              className="rounded-full bg-card shadow-sm font-bold px-4 py-2 text-sm text-foreground hover:bg-muted"
+              className={`rounded-full px-4 py-2 text-sm font-bold shadow-sm ${filter === value ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "bg-card text-foreground hover:bg-muted"}`}
               href={lp(
                 `${isAdmin ? `/admin/finance?teacher=${d.owner.id}&` : "/teacher/finance?"}status=${value}`,
               )}
@@ -935,7 +937,7 @@ export async function FinancePage({
                   <p>
                     {t("Заявлен перевод {amount} от {date}: {state}", {
                       amount: money(tr.amountTiyn),
-                      date: tr.paymentDate,
+                      date: day(tr.paymentDate),
                       state: tr.decision
                         ? tr.decision.decision === "APPROVED"
                           ? t("Получение подтверждено")
