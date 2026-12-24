@@ -93,8 +93,11 @@ done
 # ops/backup/scheduled.sh touches this file after both archives of a run were copied to
 # the second storage and their checksums verified there.
 offsite="$BACKUP_DIR/offsite-last-success"
-[[ -n "$(find "$offsite" -maxdepth 0 -type f -mmin -1560 -print 2>/dev/null)" ]] ||
-  fail offsite "no transfer to the second storage confirmed in the last 26 hours ($offsite)"
+# A computer that collects the archives (BACKUP_PULL) is not always on: allow more hours.
+offsite_hours=${MONITOR_OFFSITE_HOURS:-26}
+[[ "$offsite_hours" =~ ^[1-9][0-9]{0,3}$ ]] || offsite_hours=26
+[[ -n "$(find "$offsite" -maxdepth 0 -type f -mmin -$((offsite_hours * 60)) -print 2>/dev/null)" ]] ||
+  fail offsite "no transfer to the second storage confirmed in the last $offsite_hours hours ($offsite)"
 
 if (( ${#failures[@]} )); then
   printf 'synyp monitor: %s\n' "${failures[@]#*$'\t'}" >&2

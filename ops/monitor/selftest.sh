@@ -262,6 +262,10 @@ touch -d '2 days ago' "$work/backup/offsite-last-success"
 FAKE_DISK=86 run_check
 check "check: stale offsite copy reported" has "$work/msg" "no transfer to the second storage confirmed"
 check "check: full disk reported" has "$work/msg" "disk /: 86% used"
+MONITOR_OFFSITE_HOURS=72 FAKE_DISK=86 run_check
+check "check: MONITOR_OFFSITE_HOURS allows an older copy" lacks "$work/out" "no transfer to the second storage"
+MONITOR_OFFSITE_HOURS=0 FAKE_DISK=86 run_check
+check "check: wrong MONITOR_OFFSITE_HOURS means 26" has "$work/out" "in the last 26 hours"
 FAKE_DISK=87 run_check
 check "check: same failures again: silent" test ! -e "$work/msg"
 rm -f "$work/failed-units"
