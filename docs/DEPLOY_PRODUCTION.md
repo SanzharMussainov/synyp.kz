@@ -139,9 +139,41 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 timedatectl
 ```
 
+Часть обновлений (ядро, `libc`) начинает работать только после перезагрузки. Когда служебные файлы окажутся в `/opt/synyp` (раздел 5.2), включите ночную перезагрузку: сервер перезагрузится в 03:00 по Алматы и только если этого требует обновление.
+
+```bash
+sudo install -m 644 /opt/synyp/ops/host/52synyp-auto-reboot /etc/apt/apt.conf.d/52synyp-auto-reboot
+```
+
 В выводе `timedatectl` должно быть `System clock synchronized: yes`. Точное время обязательно: коды второго фактора (TOTP) администратора проверяет база по часам сервера. Часовой пояс оставьте UTC: таймеры в `ops/systemd` написаны в UTC.
 
 Если после обновления система просит перезагрузку: `sudo reboot`.
+
+### 3.6. Блокировка ботов и выход сайта в интернет
+
+Выполняется после раздела 6, когда есть `/opt/synyp` и `/etc/synyp/app.env` с настройками почты, и до первого запуска сайта.
+
+Боты, которые подбирают вход по SSH, блокируются на час, при повторах — до суток:
+
+```bash
+sudo apt install -y fail2ban
+sudo install -m 644 /opt/synyp/ops/host/fail2ban-synyp.local /etc/fail2ban/jail.d/synyp.local
+sudo systemctl enable fail2ban && sudo systemctl restart fail2ban
+sudo fail2ban-client status sshd
+```
+
+Если заблокирован ваш адрес, подождите час или войдите через консоль в кабинете хостинга: `sudo fail2ban-client set sshd unbanip <IP>`.
+
+Приложение выходит наружу только к почтовому серверу из `SMTP_HOST` (`ops/firewall/egress.sh`). Майнер или другая программа, попавшая внутрь через сайт, не дотянется до своих серверов:
+
+```bash
+sudo cp /opt/synyp/ops/systemd/synyp-egress.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now synyp-egress.service synyp-egress.timer
+sudo journalctl -u synyp-egress.service -n 3 --no-pager
+```
+
+Правило ставится до запуска Docker и каждые 10 минут обновляет адрес почтового сервера. После смены `SMTP_HOST` или `SMTP_PORT` выполните `sudo systemctl start synyp-egress.service`. Если сайту понадобится другой внешний сервис, его адрес добавляют в этот скрипт; сеть `web` приложению не возвращать.
 
 ## 4. Установка Docker
 
@@ -689,8 +721,10 @@ exit
 
 - здоровье контейнеров `db`, `app`, `proxy` и ответ `https://synyp.kz/api/health`;
 - срок сертификата (тревога, если меньше 14 дней) и заполнение диска (тревога от 85 %);
+- процессор: тревога, если за последние полчаса он в среднем занят на 60 % и больше (`MONITOR_CPU_LIMIT`). Обычно сайту хватает нескольких процентов; долгая нагрузка — признак майнера или зависшей программы;
+- правило, по которому приложение выходит только к почтовому серверу (раздел 3.6);
 - упавшие задания systemd `synyp-*`: копия, почта, напоминания, очистка. Задание считается упавшим до следующего удачного запуска;
-- остановленные и выключенные таймеры: остановленный таймер своё задание больше не запускает, а выключенный (или включённый только до перезагрузки, `enable --runtime`) не стартует после перезагрузки сервера — сами по себе такие задания упавшими не выглядят. Для замаскированного таймера тревога подсказывает `systemctl unmask`. Проверяются `synyp-backup.timer`, `synyp-mail.timer` и `synyp-retention.timer`; если включите напоминания об отзывах, впишите в `/etc/synyp/monitor.env` все четыре: `MONITOR_TIMERS=synyp-backup.timer synyp-mail.timer synyp-retention.timer synyp-reminders.timer`;
+- остановленные и выключенные таймеры: остановленный таймер своё задание больше не запускает, а выключенный (или включённый только до перезагрузки, `enable --runtime`) не стартует после перезагрузки сервера — сами по себе такие задания упавшими не выглядят. Для замаскированного таймера тревога подсказывает `systemctl unmask`. Проверяются `synyp-backup.timer`, `synyp-egress.timer`, `synyp-mail.timer` и `synyp-retention.timer`; если включите напоминания об отзывах, впишите в `/etc/synyp/monitor.env` все пять: `MONITOR_TIMERS=synyp-backup.timer synyp-egress.timer synyp-mail.timer synyp-retention.timer synyp-reminders.timer`;
 - свежесть резервных копий на сервере (не старше 26 часов);
 - свежесть копии во втором хранилище. После каждой удачной отправки `ops/backup/scheduled.sh` обновляет файл-метку `/var/lib/synyp/backup/offsite-last-success` (в нём только время и имена архивов). Тревога, если метки нет или она старше 26 часов.
 
@@ -782,6 +816,8 @@ MONITOR_MAIL_TO=<ВАШ АДРЕС>
 ```bash
 echo "Synyp synyp.kz: проверка письма" | sudo bash /opt/synyp/ops/monitor/alert-mail.sh && echo sent
 ```
+
+Можно обойтись и без Telegram: тогда `alert-mail.sh` указывают в `MONITOR_ALERT_COMMAND` (так на synyp.kz с 25 декабря 2026 года).
 
 Проверьте, что письмо не попало в спам. Если почтовый сервис недоступен, запасной канал тоже не сработает — основным остаётся Telegram.
 
