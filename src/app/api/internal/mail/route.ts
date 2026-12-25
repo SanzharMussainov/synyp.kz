@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { sendPendingMail } from "@/modules/notifications/outbox";
 import { queueTeacherReminders } from "@/modules/applications/reminders";
+import { queueReviewNotices } from "@/modules/admin/review-notices";
 export async function POST(request: Request) {
   const key = process.env.MAIL_WORKER_SECRET;
   const hash = (s: string) => createHash("sha256").update(s).digest();
@@ -17,6 +18,10 @@ export async function POST(request: Request) {
   // there must not stop the delivery of the queue.
   await queueTeacherReminders().catch(() => {
     console.error("Напоминания преподавателям не поставлены в очередь.");
+    return 0;
+  });
+  await queueReviewNotices().catch(() => {
+    console.error("Письмо о проверке не поставлено в очередь.");
     return 0;
   });
   try {

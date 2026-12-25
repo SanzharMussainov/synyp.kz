@@ -7,6 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/modules/auth/service";
 import { DomainError } from "@/modules/auth/errors";
 import { contactFlags } from "@/modules/teaching/contacts";
+import { queueReviewDecision } from "@/modules/notifications/outbox";
 import { limit } from "@/modules/auth/rate-limit";
 import { deletionDeadline } from "@/modules/users/deletion-deadline";
 import { commandSchema } from "./validation";
@@ -130,6 +131,20 @@ export async function adminCommand(headers: Headers, input: unknown) {
                     : {}),
               },
             });
+            const profile = await tx.teacherProfile.findUnique({
+              where: { userId: owner.teacherId },
+              select: { publishedRevisionId: true },
+            });
+            await queueReviewDecision(tx, owner.teacherId, {
+              approved: c.decision === "approve",
+              reason: c.reason,
+              group: { id: g.id, slug: g.slug, title: r.title },
+              visible:
+                !!profile?.publishedRevisionId &&
+                (c.decision === "approve"
+                  ? g.status !== "PAUSED"
+                  : g.status === "PUBLISHED"),
+            });
           } else {
             await tx.$queryRaw`SELECT "userId" FROM "TeacherProfile" WHERE "userId"=${c.id} FOR UPDATE`;
             const p = await tx.teacherProfile.findUnique({
@@ -170,6 +185,15 @@ export async function adminCommand(headers: Headers, input: unknown) {
                 where: { id: p.userId },
                 data: { name: r.displayName },
               });
+            await queueReviewDecision(tx, p.userId, {
+              approved: c.decision === "approve",
+              reason: c.reason,
+              group: null,
+              visible:
+                (await tx.group.count({
+                  where: { teacherId: p.userId, status: "PUBLISHED" },
+                })) > 0,
+            });
           }
           targetId = c.revisionId;
         } else if (c.action === "user-status") {

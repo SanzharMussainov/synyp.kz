@@ -1128,6 +1128,53 @@ test("P07 cancellation retains seat until teacher confirmation then hides contac
   await page.goto(`/groups/${liveSlug}`);
   await expect(page.locator("main")).toContainText("Свободно мест: 1 из 1");
 });
+test("P08 регистрация со страницы группы возвращает к заявке, преподаватель видит новые заявки", async ({
+  page,
+}) => {
+  const email = "qa-return-parent@example.test";
+  await page.goto(`/groups/${liveSlug}`);
+  await page.getByRole("link", { name: "Создать аккаунт родителя" }).click();
+  await expect(page).toHaveURL(/\/register\?next=/);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel(/Пароль/).fill(password);
+  await page.locator('[name="consent"]').check();
+  const registered = page.waitForResponse((r) =>
+    r.url().endsWith("/api/auth/register"),
+  );
+  await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  expect((await registered).status()).toBe(200);
+  await sendPendingMail();
+  const list = (await (
+    await fetch(
+      `http://127.0.0.1:8025/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
+    )
+  ).json()) as { messages: { ID: string }[] };
+  const message = (await (
+    await fetch(`http://127.0.0.1:8025/api/v1/message/${list.messages[0]!.ID}`)
+  ).json()) as { Text: string };
+  const link = message.Text.match(
+    /http:\/\/127\.0\.0\.1:3003\/verify-email\?next=\S+#token=[a-f0-9]+/,
+  )?.[0];
+  expect(link).toBeTruthy();
+  await page.goto(link!);
+  await page.getByRole("button", { name: "Подтвердить email" }).click();
+  await page.getByRole("link", { name: "Войти и подать заявку" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/parent/apply/${liveSlug}$`));
+  await expect(
+    page.getByRole("button", { name: "Отправить заявку", exact: true }),
+  ).toBeVisible();
+  // Заявка второго родителя (P01) ещё без ответа: её видно на главной кабинета.
+  await page.context().clearCookies();
+  await login(page, teacher);
+  await page.goto("/teacher");
+  const waiting = page.getByRole("region", { name: "Новые заявки" });
+  await expect(waiting).toContainText(/ждёт ответа|ждут ответа/);
+  await waiting.getByRole("link", { name: "Посмотреть заявки" }).click();
+  await expect(page).toHaveURL(/\/teacher\/applications\?filter=new$/);
+});
 test("ADM01 ordinary users cannot call any admin command or read admin pages", async ({
   page,
 }) => {

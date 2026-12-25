@@ -15,11 +15,11 @@ export default async function Page({
   searchParams: Promise<{ page?: string }>;
 }) {
   const user = await teachingPageUser();
-  const { t, lp } = await getI18n();
+  const { t, tn, lp } = await getI18n();
   const query = await searchParams;
   const page = Number(query.page || 1);
   if (!Number.isInteger(page) || page < 1 || page > 10000) notFound();
-  const { groups, profile, total } = await teachingData(
+  const { groups, profile, total, waiting } = await teachingData(
     await headers(),
     undefined,
     page,
@@ -64,6 +64,30 @@ export default async function Page({
           </Button>
         )}
       </div>
+      {waiting > 0 && (
+        <section
+          aria-label={t("Новые заявки")}
+          className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-sun p-5 text-sun-ink"
+        >
+          <div>
+            <h2 className="text-lg font-bold">
+              {tn(waiting, [
+                "{n} заявка ждёт ответа",
+                "{n} заявки ждут ответа",
+                "{n} заявок ждут ответа",
+              ])}
+            </h2>
+            <p className="mt-1 text-sm">
+              {t("Контакты родителя откроются, когда вы одобрите заявку.")}
+            </p>
+          </div>
+          <Button asChild>
+            <Link href={lp("/teacher/applications?filter=new")}>
+              {t("Посмотреть заявки")}
+            </Link>
+          </Button>
+        </section>
+      )}
       {onboarding ? (
         <TeacherFirstSteps state={steps} />
       ) : (

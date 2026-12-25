@@ -1,9 +1,9 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { safeReturnPath } from "@/lib/return-path";
+import { registrationReturnPath, safeReturnPath } from "@/lib/return-path";
 import { useI18n } from "@/i18n/client";
 import { LANG_HINT, msg } from "@/i18n/core";
 import { rich } from "@/i18n/rich";
@@ -36,6 +36,12 @@ export function AuthForm({
   const [role, setRole] = useState<string>(initialRole);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verified, setVerified] = useState(false);
+  // Откуда человек пришёл: проходит через регистрацию, письмо и вход до формы заявки.
+  const next = safeReturnPath(useSearchParams().get("next"));
+  const applying = !!registrationReturnPath(next);
+  const withNext = (path: string) =>
+    lp(next ? `${path}?next=${encodeURIComponent(next)}` : path);
   const router = useRouter();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,6 +55,8 @@ export function AuthForm({
       )
     )
       body.email = data.get("email");
+    if (["register", "resend-verification"].includes(mode) && next)
+      body.next = next;
     if (["register", "login", "reset-password"].includes(mode))
       body.password = data.get("password");
     if (mode === "register") {
@@ -70,15 +78,16 @@ export function AuthForm({
       setMessage(result.message);
       if (response.ok && mode === "login") {
         // Адрес из ?next= уже на языке страницы, кабинет — без языка.
-        router.push(
-          safeReturnPath(
-            new URLSearchParams(window.location.search).get("next"),
-          ) || lp(result.cabinet || "/account"),
-        );
+        router.push(next || lp(result.cabinet || "/account"));
         router.refresh();
       }
       if (response.ok && (mode === "verify-email" || mode === "reset-password"))
-        window.history.replaceState(null, "", window.location.pathname);
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      if (response.ok && mode === "verify-email") setVerified(true);
     } catch {
       setMessage(
         t(
@@ -198,19 +207,29 @@ export function AuthForm({
           </label>
         </>
       )}
-      {mode === "verify-email" && (
+      {mode === "verify-email" && !verified && (
         <p>
           {t(
             "Нажмите кнопку для подтверждения адреса. Ссылка из письма используется один раз.",
           )}
         </p>
       )}
-      <Button disabled={busy} size="lg" className="w-full" type="submit">
-        {busy ? t("Подождите…") : t(titles[mode])}
-      </Button>
+      {/* После подтверждения кнопка больше не нужна: дальше — вход. */}
+      {!verified && (
+        <Button disabled={busy} size="lg" className="w-full" type="submit">
+          {busy ? t("Подождите…") : t(titles[mode])}
+        </Button>
+      )}
       <p role="status" aria-live="polite" className="text-sm leading-relaxed">
         {message}
       </p>
+      {verified && (
+        <Button asChild size="lg" className="w-full">
+          <Link href={withNext("/login")}>
+            {applying ? t("Войти и подать заявку") : t("Войти")}
+          </Link>
+        </Button>
+      )}
       <nav
         aria-label={t("Доступ к аккаунту")}
         className="flex flex-wrap gap-4 text-sm font-semibold text-primary-hover underline"
@@ -224,7 +243,7 @@ export function AuthForm({
         ]
           .filter(([page]) => page !== mode)
           .map(([page, label]) => (
-            <Link key={page} href={lp(`/${page}`)}>
+            <Link key={page} href={withNext(`/${page}`)}>
               {label}
             </Link>
           ))}

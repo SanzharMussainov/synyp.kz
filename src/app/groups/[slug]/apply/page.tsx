@@ -38,9 +38,7 @@ export default async function GuestApply({ params }: Props) {
   });
   const { group, levels } = data;
   // После входа — обратно на форму на том же языке.
-  const login = lp(
-    `/login?next=${encodeURIComponent(lp(`/parent/apply/${slug}`))}`,
-  );
+  const next = `?next=${encodeURIComponent(lp(`/parent/apply/${slug}`))}`;
   return (
     <Marketplace>
       <div className="mx-auto max-w-2xl pt-6">
@@ -68,10 +66,10 @@ export default async function GuestApply({ params }: Props) {
             )}
           </p>
           <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-semibold">
-            <Link href={lp("/register")} className="underline">
+            <Link href={lp(`/register${next}`)} className="underline">
               {t("Зарегистрироваться")}
             </Link>
-            <Link href={login} className="underline">
+            <Link href={lp(`/login${next}`)} className="underline">
               {t("Войти")}
             </Link>
           </p>

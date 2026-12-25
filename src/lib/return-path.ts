@@ -11,3 +11,11 @@ export function safeReturnPath(value: string | null | undefined) {
   if (["/login", "/register", "/logout"].includes(path)) return null;
   return value;
 }
+// Адрес возврата после регистрации. Он попадает в письмо, поэтому только страница
+// группы или заявки (и на казахском), без параметров — а не любой адрес сайта.
+export function registrationReturnPath(value: unknown) {
+  return typeof value === "string" &&
+    /^(?:\/kk)?\/(?:groups|parent\/apply)\/[a-z0-9-]{1,120}$/.test(value)
+    ? value
+    : null;
+}

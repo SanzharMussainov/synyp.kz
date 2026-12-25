@@ -12,6 +12,7 @@ export const accountClient: Record<string, string> = {
   // ---- src/components/navigation/site-header.tsx, mobile-navigation.tsx,
   // auth-form.tsx
   Войти: "Кіру",
+  "Войти и подать заявку": "Кіріп, өтінім беру",
   Регистрация: "Тіркелу",
 
   // ---- src/components/navigation/mobile-navigation.tsx

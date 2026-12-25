@@ -122,7 +122,7 @@ export async function handleAuth(request: Request, action: string) {
       return result;
     }
     if (action === "resend-verification" || action === "forgot-password") {
-      const { email } = emailRequestSchema.parse(body);
+      const { email, next } = emailRequestSchema.parse(body);
       await limit("mail", email, 3);
       return json({
         message: t(
@@ -130,6 +130,7 @@ export async function handleAuth(request: Request, action: string) {
             email,
             action === "forgot-password" ? "RESET_PASSWORD" : "VERIFY_EMAIL",
             locale,
+            next,
           ),
         ),
       });

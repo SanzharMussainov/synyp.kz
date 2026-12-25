@@ -8,6 +8,7 @@ import { hashPassword } from "./password";
 import { registerSchema, resetSchema, tokenSchema } from "./validation";
 import { queueToken } from "@/modules/notifications/outbox";
 import type { Locale } from "@/i18n/paths";
+import { registrationReturnPath } from "@/lib/return-path";
 
 import { POLICY_VERSION } from "./policy";
 export { POLICY_VERSION };
@@ -26,6 +27,7 @@ async function issueToken(
   email: string,
   purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
   locale: Locale,
+  next: string | null,
 ) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(
@@ -35,7 +37,7 @@ async function issueToken(
   await tx.actionToken.create({
     data: { userId, purpose, tokenHash: digest(token), expiresAt },
   });
-  await queueToken(tx, userId, email, token, purpose, expiresAt, locale);
+  await queueToken(tx, userId, email, token, purpose, expiresAt, locale, next);
 }
 
 // locale — язык формы: на нём уходит письмо со ссылкой (docs/I18N.md).
@@ -69,7 +71,15 @@ export async function register(input: unknown, locale: Locale = "ru") {
             : {}),
         },
       });
-      await issueToken(tx, userId, data.email, "VERIFY_EMAIL", locale);
+      await issueToken(
+        tx,
+        userId,
+        data.email,
+        "VERIFY_EMAIL",
+        locale,
+        // Заявку подаёт родитель: преподавателю возвращаться к ней незачем.
+        data.role === "PARENT" ? registrationReturnPath(data.next) : null,
+      );
     });
   } catch (error) {
     if (!(
@@ -85,6 +95,7 @@ export async function requestToken(
   email: string,
   purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
   locale: Locale = "ru",
+  next?: string,
 ) {
   await db.$transaction(async (tx) => {
     const users = await tx.$queryRaw<
@@ -105,7 +116,16 @@ export async function requestToken(
       (purpose === "RESET_PASSWORD" && user.role === "ADMIN")
     )
       return;
-    await issueToken(tx, user.id, email, purpose, locale);
+    await issueToken(
+      tx,
+      user.id,
+      email,
+      purpose,
+      locale,
+      purpose === "VERIFY_EMAIL" && user.role === "PARENT"
+        ? registrationReturnPath(next)
+        : null,
+    );
   });
   return genericMailMessage;
 }

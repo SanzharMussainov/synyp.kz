@@ -1,5 +1,7 @@
 import { phoneSchema } from "./phone";
 import { z } from "zod";
+// Адрес возврата проверяет registrationReturnPath; чужой адрес не ошибка — его просто нет.
+const nextSchema = z.string().max(512).optional();
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 export const passwordSchema = z.string().min(12).max(128);
 export const registerSchema = z
@@ -13,6 +15,7 @@ export const registerSchema = z
       .max(80, "Имя должно содержать не больше 80 символов.")
       .optional(),
     consent: z.literal(true),
+    next: nextSchema,
   })
   .strict()
   .refine(
@@ -28,7 +31,9 @@ export const registerSchema = z
 export const loginSchema = z
   .object({ email: emailSchema, password: z.string().min(1).max(128) })
   .strict();
-export const emailRequestSchema = z.object({ email: emailSchema }).strict();
+export const emailRequestSchema = z
+  .object({ email: emailSchema, next: nextSchema })
+  .strict();
 export const tokenSchema = z
   .object({ token: z.string().regex(/^[a-f0-9]{64}$/) })
   .strict();

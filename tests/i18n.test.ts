@@ -21,7 +21,7 @@ import { seoKk } from "@/i18n/kk/seo";
 import { admin, adminApi } from "@/i18n/kk/admin";
 import { adminClient } from "@/i18n/kk/admin.client";
 import { splitLocale, switchLocale, withLocale } from "@/i18n/paths";
-import { safeReturnPath } from "@/lib/return-path";
+import { registrationReturnPath, safeReturnPath } from "@/lib/return-path";
 
 // Переведённые файлы по разделам (docs/I18N.md). Режим wrap — интерфейс: каждая русская
 // строка стоит внутри t(), tn() или msg() либо помечена «i18n-ignore» в той же или
@@ -318,6 +318,28 @@ describe("i18n: адреса", () => {
     expect(safeReturnPath("/kk/login")).toBeNull();
     expect(safeReturnPath("/kk/register?x=1")).toBeNull();
     expect(safeReturnPath("/kk/parent")).toBe("/kk/parent");
+  });
+  it("RETURN-01 в письмо о регистрации попадает только адрес группы или заявки", () => {
+    for (const path of ["/groups/a-1", "/parent/apply/a-1", "/kk/groups/a-1"])
+      expect(registrationReturnPath(path)).toBe(path);
+    for (const bad of [
+      undefined,
+      null,
+      7,
+      "",
+      "/admin",
+      "/parent",
+      "/groups",
+      "/groups/a/apply",
+      "/groups/a?x=1",
+      "/groups/a#token=1",
+      "/groups/../admin",
+      "//evil.example/groups/a",
+      "https://evil.example/groups/a",
+      "/groups/a\n",
+      "/groups/" + "a".repeat(121),
+    ])
+      expect(registrationReturnPath(bad)).toBeNull();
   });
 });
 

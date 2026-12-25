@@ -429,7 +429,16 @@ export async function teachingData(headers: Headers, id?: string, page = 1) {
         decision.targetId,
         decision.action.split(".").at(-1)!,
       );
-  return { groups, profile, total, rejectionReasons };
+  // Заявки без ответа — для главной кабинета; странице одной группы не нужны.
+  const waiting = id
+    ? 0
+    : await db.application.count({
+        where: {
+          status: "PENDING",
+          relationship: { group: { teacherId: user.id } },
+        },
+      });
+  return { groups, profile, total, rejectionReasons, waiting };
 }
 export async function teachingOptions(headers: Headers) {
   await requireUser(headers, ["TEACHER"]);

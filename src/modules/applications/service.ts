@@ -50,6 +50,7 @@ async function lockGroup(tx: Prisma.TransactionClient, id: string) {
 const include = {
   relationship: { include: { group: true } },
   enrollment: true,
+  revision: { select: { title: true } },
 } as const;
 import { hasContactPhone } from "@/modules/auth/phone";
 export async function applicationCommand(headers: Headers, input: unknown) {
@@ -130,7 +131,7 @@ export async function createApplication(
   await checkApplicationTarget(tx, c);
   const revision = await tx.groupRevision.findUniqueOrThrow({
     where: { id: c.revisionId },
-    select: { lessonPriceTiyn: true, timezone: true },
+    select: { lessonPriceTiyn: true, timezone: true, title: true },
   });
   const rel = await tx.parentGroupRelationship.upsert({
     where: { parentId_groupId: { parentId, groupId: c.groupId } },
@@ -179,7 +180,10 @@ export async function createApplication(
     where: { id: c.groupId },
     select: { teacherId: true },
   });
-  await queueApplicationUpdate(tx, owner.teacherId, "apply");
+  await queueApplicationUpdate(tx, owner.teacherId, "apply", {
+    id: app.id,
+    title: revision.title,
+  });
   return { id: app.id };
 }
 type Command = Exclude<
@@ -396,6 +400,7 @@ async function decide(
     tx,
     parentAction ? app.relationship.group.teacherId : app.relationship.parentId,
     c.action,
+    { id: app.id, title: app.revision.title },
   );
   return { id: app.id };
 }

@@ -1,6 +1,6 @@
 import { enrollTestAdmin } from "./mfa-helper";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createDecipheriv, randomUUID } from "node:crypto";
 import { db } from "./fixture-db";
 import { hashPassword } from "@/modules/auth/password";
 import { handleAuth } from "@/modules/auth/http";
@@ -8,6 +8,7 @@ import { adminCommand, adminData } from "@/modules/admin/service";
 import { handleAdmin } from "@/modules/admin/http";
 import { teachingCommand } from "@/modules/teaching/service";
 import { publicGroup } from "@/modules/catalog/service";
+import { queueReviewNotices } from "@/modules/admin/review-notices";
 import { createCatalogFixture } from "../scripts/catalog-fixture";
 import { seedTaxonomies } from "@/modules/admin/taxonomy-seed";
 if (
@@ -552,4 +553,92 @@ it("moderates level suggestions only through ADMIN with MFA", async () => {
   expect(
     await db.educationLevel.count({ where: { name: "Отклонённый уровень" } }),
   ).toBe(0);
+});
+
+/** Письма в очереди адресату, от старых к новым. */
+async function letters(subjectId: string) {
+  const rows = await db.outboxMessage.findMany({
+    where: { subjectId },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(({ encryptedPayload }) => {
+    const [iv, tag, data] = encryptedPayload
+      .split(".")
+      .map((part) => Buffer.from(part, "base64"));
+    const cipher = createDecipheriv(
+      "aes-256-gcm",
+      Buffer.from(process.env.MAIL_ENCRYPTION_KEY!, "hex"),
+      iv!,
+    );
+    cipher.setAuthTag(tag!);
+    return JSON.parse(
+      Buffer.concat([cipher.update(data!), cipher.final()]).toString("utf8"),
+    ) as { to: string; subject: string; text: string };
+  });
+}
+it("LETTER-01 преподаватель получает письмо о каждом решении модератора", async () => {
+  const { id, data } = await createGroup();
+  await adminCommand(admin, await reviewGroup(id, "reject"));
+  await teachingCommand(teacher, { action: "save", id, version: 2, data });
+  await teachingCommand(teacher, { action: "submit", id, version: 3 });
+  const approve = await reviewGroup(id);
+  await adminCommand(admin, approve); // профиль ещё не одобрен
+  await expect(adminCommand(admin, approve)).rejects.toMatchObject({
+    status: 409,
+  });
+  await profile();
+  await teachingCommand(teacher, { action: "save", id, version: 5, data });
+  await teachingCommand(teacher, { action: "submit", id, version: 6 });
+  await adminCommand(admin, await reviewGroup(id));
+  const mail = await letters(teacherId);
+  expect(mail.map((m) => m.subject)).toEqual([
+    "synyp.kz · Группе нужны исправления",
+    "synyp.kz · Группа прошла проверку",
+    "synyp.kz · Профиль одобрен",
+    "synyp.kz · Группа опубликована",
+  ]);
+  expect(mail[0]!.text).toContain("дополните описание");
+  expect(mail[0]!.text).toContain(`/teacher/groups/${id}`);
+  expect(mail[1]!.text).toContain("в каталоге её пока не видно");
+  expect(mail[2]!.text).toContain("видны в каталоге");
+  const g = await db.group.findUniqueOrThrow({ where: { id } });
+  expect(mail[3]!.text).toContain(`/groups/${g.slug}`);
+  expect(mail[3]!.text).toContain("Синтетическая группа");
+});
+it("LETTER-02 администратору: сразу, затем не чаще раза в час, раз в сутки и не ночью", async () => {
+  const adminId = (await db.user.findFirstOrThrow({ where: { role: "ADMIN" } }))
+    .id;
+  const count = () => db.outboxMessage.count({ where: { subjectId: adminId } });
+  const base = new Date("2027-01-15T07:00:00Z"); // полдень в Алматы
+  const at = (hours: number) => new Date(base.getTime() + hours * 3600 * 1000);
+  const submittedAt = (when: Date) =>
+    db.auditEvent.updateMany({
+      where: { action: "teaching.submit" },
+      data: { createdAt: when },
+    });
+  expect(await queueReviewNotices(base)).toBe(0); // проверять нечего
+  const { id, data } = await createGroup();
+  await submittedAt(at(-0.1));
+  expect(await queueReviewNotices(new Date("2027-01-14T19:00:00Z"))).toBe(0); // ночь
+  const runs = await Promise.all([
+    queueReviewNotices(base),
+    queueReviewNotices(base),
+  ]);
+  expect(runs.sort()).toEqual([0, 1]);
+  const [mail] = await letters(adminId);
+  expect(mail!.subject).toBe("synyp.kz · Ждут проверки");
+  expect(mail!.text).toContain("Групп: 1");
+  expect(mail!.text).not.toContain("Профилей");
+  // Повторная отправка: в течение часа письма нет, потом одно.
+  await teachingCommand(teacher, { action: "save", id, version: 1, data });
+  await teachingCommand(teacher, { action: "submit", id, version: 2 });
+  await submittedAt(at(0.2));
+  expect(await queueReviewNotices(at(0.5))).toBe(0);
+  expect(await queueReviewNotices(at(1.1))).toBe(1);
+  // Новых отправок нет: следующее письмо только через сутки.
+  expect(await queueReviewNotices(at(5))).toBe(0);
+  expect(await queueReviewNotices(at(25.2))).toBe(1);
+  expect(await count()).toBe(3);
+  await adminCommand(admin, await reviewGroup(id));
+  expect(await queueReviewNotices(at(50))).toBe(0);
 });

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { settings } from "@/modules/auth/settings";
 import { appConfig } from "@/lib/config";
+import { publicText } from "@/modules/catalog/public-text";
 import { translate, withLocale, type Locale } from "@/i18n/locale";
 
 // Язык писем (docs/I18N.md). Письмо со ссылкой (подтверждение email, сброс пароля)
@@ -50,10 +51,13 @@ export async function queueToken(
   purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
   expiresAt: Date,
   locale: Locale = "ru",
+  // Проверенный адрес возврата (registrationReturnPath): после входа родитель
+  // попадёт к группе, с которой начал, даже если откроет письмо на другом устройстве.
+  next: string | null = null,
 ) {
   const path = purpose === "VERIFY_EMAIL" ? "/verify-email" : "/reset-password";
   // Фрагмент не отправляется HTTP-серверу и не попадает в access logs.
-  const url = `${settings().origin}${withLocale(path, locale)}#token=${token}`;
+  const url = `${settings().origin}${withLocale(path, locale)}${next ? `?next=${encodeURIComponent(next)}` : ""}#token=${token}`;
   const subject =
     purpose === "VERIFY_EMAIL"
       ? translate(locale, "Подтвердите email")
@@ -85,12 +89,14 @@ export async function queueApplicationUpdate(
     | "request-cancellation"
     | "confirm-cancellation"
     | "complete",
+  application: { id: string; title: string },
 ) {
   const recipient = await tx.user.findFirst({
     where: { id: subjectId, suspended: false, emailVerified: true },
-    select: { email: true },
+    select: { email: true, role: true },
   });
   if (!recipient) return;
+  const cabinet = recipient.role === "TEACHER" ? "/teacher" : "/parent";
   // i18n-ignore-start: язык получателя не хранится — уведомление по-русски.
   const subjects = {
     apply: "Новая заявка",
@@ -109,16 +115,128 @@ export async function queueApplicationUpdate(
         to: recipient.email,
         subject: appConfig.brandName + " · " + subjects[action],
         text:
-          subjects[action] +
-          ". Подробности доступны после входа в личный кабинет: " +
-          settings().origin +
-          "/account",
+          `${subjects[action]}.\nГруппа: «${publicText(application.title)}».\n\n` +
+          `Открыть заявку: ${settings().origin}${cabinet}/applications/${application.id}`,
       }),
     },
   });
   // i18n-ignore-end
 }
 /** One reminder email to a teacher: how many applications wait for an answer. */
+/** Решение модератора: преподаватель узнаёт о нём из письма, а не заходя в кабинет. */
+export async function queueReviewDecision(
+  tx: Prisma.TransactionClient,
+  teacherId: string,
+  review: {
+    approved: boolean;
+    reason: string;
+    /** null — профиль преподавателя. */
+    group: { id: string; slug: string | null; title: string } | null;
+    /** Видна ли в каталоге группа (для профиля — хотя бы одна группа) после решения. */
+    visible: boolean;
+  },
+) {
+  const recipient = await tx.user.findFirst({
+    where: {
+      id: teacherId,
+      role: "TEACHER",
+      emailVerified: true,
+      suspended: false,
+    },
+    select: { email: true },
+  });
+  if (!recipient) return;
+  const { approved, group, visible } = review;
+  const origin = settings().origin;
+  // i18n-ignore-start: язык получателя не хранится — уведомление по-русски.
+  const fixes: Record<string, string> = {
+    CONTACTS: "уберите контакты и внешние ссылки",
+    INCOMPLETE: "дополните описание",
+    MISLEADING: "уточните недостоверные сведения",
+    POLICY_VIOLATION: "приведите текст в соответствие с правилами платформы",
+  };
+  const fix = `Что исправить: ${fixes[review.reason] ?? "проверьте текст"}.\n`;
+  let subject: string, text: string;
+  if (group) {
+    const title = `«${publicText(group.title)}»`;
+    const cabinet = `${origin}/teacher/groups/${group.id}`;
+    if (!approved) {
+      subject = "Группе нужны исправления";
+      text =
+        `Модератор проверил группу ${title} и вернул её на исправление.\n${fix}` +
+        (visible ? "В каталоге пока остаётся прежняя версия.\n" : "") +
+        `\nИсправьте и отправьте снова: ${cabinet}`;
+    } else if (visible) {
+      subject = "Группа опубликована";
+      text =
+        `Группа ${title} прошла проверку, родители видят её в каталоге:\n` +
+        `${origin}/groups/${group.slug}\n\n` +
+        "Отправьте ссылку в родительские чаты. О новой заявке мы напишем.";
+    } else {
+      subject = "Группа прошла проверку";
+      text =
+        `Группа ${title} прошла проверку, но в каталоге её пока не видно: ` +
+        "набор приостановлен или публичный профиль ещё не одобрен.\n\n" +
+        `Открыть кабинет: ${origin}/teacher`;
+    }
+  } else if (approved) {
+    subject = "Профиль одобрен";
+    text =
+      "Ваш публичный профиль прошёл проверку.\n" +
+      (visible
+        ? "Ваши одобренные группы видны в каталоге."
+        : "Группа появится в каталоге, когда модератор одобрит и её.") +
+      `\n\nОткрыть кабинет: ${origin}/teacher`;
+  } else {
+    subject = "Профилю нужны исправления";
+    text =
+      `Модератор проверил ваш публичный профиль и вернул его на исправление.\n${fix}` +
+      `\nИсправьте и отправьте снова: ${origin}/teacher`;
+  }
+  // i18n-ignore-end
+  await tx.outboxMessage.create({
+    data: {
+      subjectId: teacherId,
+      expiresAt: new Date(Date.now() + 86400000),
+      encryptedPayload: encrypt({
+        to: recipient.email,
+        subject: `${appConfig.brandName} · ${subject}`,
+        text,
+      }),
+    },
+  });
+}
+/** Письмо администратору: что ждёт проверки (src/modules/admin/review-notices.ts). */
+export async function queueReviewNotice(
+  tx: Prisma.TransactionClient,
+  admin: { id: string; email: string },
+  waiting: { groups: number; profiles: number },
+  now: Date,
+) {
+  const origin = settings().origin;
+  await tx.outboxMessage.create({
+    data: {
+      subjectId: admin.id,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 86400000),
+      encryptedPayload: encrypt({
+        to: admin.email,
+        // i18n-ignore-start: письмо администратору, язык получателя не хранится.
+        subject: appConfig.brandName + " · Ждут проверки",
+        text:
+          "Преподаватели ждут проверки.\n\n" +
+          (waiting.profiles
+            ? `Профилей: ${waiting.profiles} — ${origin}/admin?section=profiles\n`
+            : "") +
+          (waiting.groups
+            ? `Групп: ${waiting.groups} — ${origin}/admin?section=groups\n`
+            : "") +
+          "\nСначала одобрите профиль: без него группа не появится в каталоге.",
+        // i18n-ignore-end
+      }),
+    },
+  });
+}
 export async function queueTeacherReminder(
   tx: Prisma.TransactionClient,
   teacherId: string,

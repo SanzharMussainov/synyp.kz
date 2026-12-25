@@ -279,11 +279,16 @@ export async function ApplicationPage({
         <h2 className="text-xl font-semibold">
           {t("Условия на момент заявки")}
         </h2>
+        {/* Дата кончается точкой («2027 г.»), поэтому оплата — отдельным абзацем. */}
         <p className="mt-3">
-          {t(
-            "Начало группы по расписанию: {date}. Оплату занятий вы согласовываете с преподавателем напрямую.",
-            { date: dateText(a.revision.startDate, locale) },
-          )}
+          {t("Начало группы по расписанию: {date}", {
+            date: dateText(a.revision.startDate, locale),
+          })}
+        </p>
+        <p className="mt-1">
+          {role === "TEACHER"
+            ? t("Оплату занятий родитель согласовывает с вами напрямую.")
+            : t("Оплату занятий вы согласовываете с преподавателем напрямую.")}
         </p>
         <p className="mt-4 text-xl font-bold">
           {t("{price} / месяц", {
@@ -365,7 +370,7 @@ export async function ApplicationPage({
       )}
       {a.enrollment?.endedAt && (
         <p className="mt-4 text-sm">
-          {t("Участие завершено {date}. Причина: {reason}.", {
+          {t("Участие завершено: {date} · Причина: {reason}", {
             date: dateText(a.enrollment.endedAt, locale),
             reason: reason(a.enrollment.endedReason || "OTHER"),
           })}
@@ -384,7 +389,7 @@ export async function ApplicationPage({
       />
       {a.enrollment?.plannedFirstLessonDate && (
         <p className="my-4">
-          {t("Первое занятие запланировано на {date}.", {
+          {t("Первое занятие запланировано: {date}", {
             date: dateText(a.enrollment.plannedFirstLessonDate, locale),
           })}
         </p>

@@ -475,6 +475,7 @@ describe("i18n: письмо со ссылкой на языке формы", ()
   async function letter(
     purpose: "VERIFY_EMAIL" | "RESET_PASSWORD",
     locale?: "ru" | "kk",
+    next?: string,
   ) {
     process.env.MAIL_ENCRYPTION_KEY = key;
     let payload = "";
@@ -493,6 +494,7 @@ describe("i18n: письмо со ссылкой на языке формы", ()
       purpose,
       new Date(Date.now() + 60000),
       locale,
+      next,
     );
     return open(payload);
   }
@@ -502,6 +504,13 @@ describe("i18n: письмо со ссылкой на языке формы", ()
     expect(mail.subject).toBe("synyp.kz: Подтвердите email");
     expect(mail.text).toContain(`${origin}/verify-email#token=abc123`);
     expect(mail.text).toContain("Если вы не запрашивали это письмо");
+  });
+
+  it("RETURN-02 адрес группы стоит в ссылке письма до секретного токена", async () => {
+    const mail = await letter("VERIFY_EMAIL", "ru", "/parent/apply/gruppa-1");
+    expect(mail.text).toContain(
+      `${origin}/verify-email?next=%2Fparent%2Fapply%2Fgruppa-1#token=abc123`,
+    );
   });
 
   it("I18N-MAIL: казахская форма — письмо и ссылка на /kk", async () => {

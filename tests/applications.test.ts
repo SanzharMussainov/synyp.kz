@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, afterAll, it, expect, describe } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createDecipheriv, randomUUID } from "node:crypto";
 import { db } from "./fixture-db";
 import { createCatalogFixture } from "../scripts/catalog-fixture";
 import { hashPassword } from "@/modules/auth/password";
@@ -440,6 +440,39 @@ it("MAIL-STATE: повтор заявки и её одобрения не дуб
     expect(notice.encryptedPayload).not.toMatch(
       /@|Новая заявка|Заявка одобрена/,
     );
+});
+it("LETTER-03 письмо о заявке называет группу и открывает саму заявку", async () => {
+  await db.outboxMessage.deleteMany({
+    where: { subjectId: { in: [teacherId, parentId] } },
+  });
+  const { id } = await apply();
+  await approve(id);
+  for (const [subjectId, subject, path] of [
+    [teacherId, "synyp.kz · Новая заявка", `/teacher/applications/${id}`],
+    [parentId, "synyp.kz · Заявка одобрена", `/parent/applications/${id}`],
+  ] as const) {
+    const row = await db.outboxMessage.findFirstOrThrow({
+      where: { subjectId },
+    });
+    const [iv, tag, data] = row.encryptedPayload
+      .split(".")
+      .map((part) => Buffer.from(part, "base64"));
+    const cipher = createDecipheriv(
+      "aes-256-gcm",
+      Buffer.from(process.env.MAIL_ENCRYPTION_KEY!, "hex"),
+      iv!,
+    );
+    cipher.setAuthTag(tag!);
+    const mail = JSON.parse(
+      Buffer.concat([cipher.update(data!), cipher.final()]).toString("utf8"),
+    ) as { subject: string; text: string };
+    const { title } = await db.groupRevision.findUniqueOrThrow({
+      where: { id: revisionId },
+    });
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toContain(`«${title}»`);
+    expect(mail.text).toContain(path);
+  }
 });
 it("не принимает заявку без контактного телефона родителя", async () => {
   await db.user.update({ where: { id: parentId }, data: { phone: null } });

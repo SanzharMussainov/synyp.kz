@@ -339,7 +339,9 @@ export default async function Group({ params }: Props) {
                 </p>
                 <p className="mt-3">
                   <Link
-                    href={lp("/register")}
+                    href={lp(
+                      `/register?next=${encodeURIComponent(lp(`/parent/apply/${g.slug}`))}`,
+                    )}
                     className="text-primary-ink underline"
                   >
                     {t("Создать аккаунт родителя")}
