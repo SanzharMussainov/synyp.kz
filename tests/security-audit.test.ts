@@ -51,6 +51,14 @@ describe("прокси и заголовки", () => {
     // Приложение доступно только через Caddy: иначе заголовок можно подделать.
     const app = compose.split(/\n {2}app:\n/)[1]!.split(/\n {2}\S/)[0]!;
     expect(app).not.toMatch(/ports:/);
+    // Наружу приложение выходит только через сеть mail: ops/firewall/egress.sh
+    // оставляет в ней один почтовый сервер. Сеть web (интернет) — только у Caddy.
+    expect(app).toContain("networks: [data, front, mail]");
+    expect(compose).toContain("front: { internal: true }");
+    expect(compose).toContain("com.docker.network.bridge.name: synyp-mail");
+    expect(readFileSync("ops/firewall/egress.sh", "utf8")).toContain(
+      "bridge=synyp-mail",
+    );
   });
   it("общие заголовки безопасности на всех адресах", async () => {
     const rules = await nextConfig.headers!();

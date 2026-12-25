@@ -1,0 +1,13 @@
+# /etc/fail2ban/jail.d/synyp.local: blocks addresses that keep trying to log in over SSH.
+# Passwords are already refused (sshd_config.d); this removes the noise and slows scanners.
+# aggressive also counts connections dropped before a key is offered. A repeated offender
+# is blocked for longer, up to a day. Unblock: sudo fail2ban-client set sshd unbanip <IP>
+[sshd]
+enabled = true
+backend = systemd
+mode = aggressive
+maxretry = 5
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1d

@@ -1,0 +1,13 @@
+[Unit]
+Description=Synyp firewall: the app container may connect only to the SMTP server
+# Before Docker: after a reboot the containers start with the rule already in place.
+Wants=network-online.target
+After=network-online.target ufw.service
+Before=docker.service
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=1min
+ExecStart=/bin/bash /opt/synyp/ops/firewall/egress.sh
+[Install]
+WantedBy=multi-user.target

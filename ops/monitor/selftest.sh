@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-test of ops/monitor without network, systemd or Docker: fake curl, docker, openssl,
+# Self-test of ops/monitor and ops/firewall without network, systemd or Docker: fake curl, docker, openssl,
 # df, systemctl and (where chmod has no effect, e.g. Git Bash on NTFS) stat come first in
 # PATH. Nothing is sent anywhere. Run from any directory, in Git Bash or on Linux:
 #   bash ops/monitor/selftest.sh
@@ -26,7 +26,7 @@ exited() { [[ $status -eq $1 ]] && absent "${@:2}"; } # status of the previous r
 status=0
 crlf_line() { [[ -f "$1" && "$(<"$1")" == *"$2"$'\r\n'* ]]; } # grep in Git Bash drops CR
 
-for script in "$here"/*.sh "$root/ops/backup/scheduled.sh"; do
+for script in "$here"/*.sh "$root/ops/backup/scheduled.sh" "$root/ops/firewall/egress.sh"; do
   check "bash -n $(basename "$script")" bash -n "$script"
 done
 
@@ -55,6 +55,24 @@ EOF
 cat >"$work/bin/df" <<'EOF'
 #!/usr/bin/env bash
 printf 'Use%%\n %s%%\n' "${FAKE_DISK:-40}"
+EOF
+cat >"$work/bin/iptables" <<'EOF'
+#!/usr/bin/env bash
+# FAKE_NO_EGRESS: the rule is missing. FAKE_NEW_CHAIN: the chains do not exist yet.
+echo "$*" >>"$T/iptables.log"
+case " $* " in
+  *" -C "*) [[ -z "${FAKE_NO_EGRESS:-}" ]] ;;
+  *" -N "*) [[ -n "${FAKE_NEW_CHAIN:-}" ]] ;;
+esac
+EOF
+cat >"$work/bin/iptables-restore" <<'EOF'
+#!/usr/bin/env bash
+cat >"$T/iptables.rules"
+EOF
+cat >"$work/bin/getent" <<'EOF'
+#!/usr/bin/env bash
+[[ -z "${FAKE_NO_DNS:-}" ]] || exit 2
+printf '192.0.2.10 STREAM smtp\n192.0.2.10 DGRAM\n'
 EOF
 cat >"$work/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
@@ -242,6 +260,9 @@ check "mail: STARTTLS port uses smtp://" has "$work/curl.config" 'url = "smtp://
 check "mail: error masks password" lacks "$work/err" "$password"
 
 # --- check.sh end to end -----------------------------------------------------------------
+cpu_now() { echo "cpu $1 0 0 $2 0 0 0 0 0 0" >"$work/stat"; } # <busy> <idle> ticks
+cpu_now 1000 9000
+export MONITOR_PROC_STAT="$work/stat"
 export SYNYP_ROOT="$root" BACKUP_DIR="$work/backup" MONITOR_STATE_DIR="$work/state"
 rm -f "$state"
 touch "$work/backup/synyp-20261204T020000Z.dump.gpg" "$work/backup/synyp-avatars-20261204T020000Z.tar.gpg" \
@@ -312,6 +333,53 @@ MONITOR_TIMERS='synyp-backup.time?' run_check
 check "check: ? in a timer name refused" has "$work/out" "MONITOR_TIMERS: synyp-backup.time? is not a synyp-*.timer unit"
 run_check
 check "check: timers recovered" first_line "$work/msg" "Synyp example.test: восстановлено"
+
+# Processor: the average over half an hour, not one busy moment.
+cpu="$work/state/cpu"
+now=$(date +%s)
+echo "$((now - 1800)) 1000 10000" >"$cpu"
+cpu_now 1900 9100
+run_check
+check "check: processor busy for half an hour" has "$work/msg" "processor is 90% busy on average"
+echo "$((now - 1800)) 1000 10000" >"$cpu"
+cpu_now 1100 9900
+run_check
+check "check: processor recovered" first_line "$work/msg" "Synyp example.test: восстановлено"
+echo "$((now - 600)) 1000 10000" >"$cpu"
+cpu_now 1900 9100
+run_check
+check "check: ten busy minutes are not reported" test $? -eq 0
+check "check: processor samples are kept" test "$(wc -l <"$cpu")" -eq 2
+echo "$((now - 1800)) 50000 90000" >"$cpu"
+run_check
+check "check: counters after a reboot start anew" test $? -eq 0
+check "check: old samples dropped after a reboot" test "$(wc -l <"$cpu")" -eq 1
+FAKE_NO_EGRESS=1 run_check
+check "check: missing firewall rule reported" has "$work/msg" "outgoing connections of the app are not limited"
+run_check
+check "check: firewall rule back" first_line "$work/msg" "Synyp example.test: восстановлено"
+
+# --- egress.sh ---------------------------------------------------------------------------
+export APP_ENV_FILE="$work/app.env" EGRESS_CACHE="$work/egress-smtp"
+rules="$work/iptables.rules"
+egress() { rm -f "$rules" "$work/iptables.log"; bash "$root/ops/firewall/egress.sh" >"$work/out" 2>&1; }
+FAKE_NEW_CHAIN=1 FAKE_NO_EGRESS=1 egress
+check "egress: exit 0" test $? -eq 0
+check "egress: closed before the address is known" has "$work/iptables.log" "-A SYNYP-EGRESS -j DROP"
+check "egress: rule for the bridge of the app" has "$work/iptables.log" "-I DOCKER-USER 1 -i synyp-mail -j SYNYP-EGRESS"
+check "egress: SMTP server allowed" has "$rules" "-A SYNYP-EGRESS -d 192.0.2.10/32 -p tcp -m tcp --dport 587 -j RETURN"
+check "egress: one rule per address" test "$(grep -c RETURN "$rules")" -eq 1
+check "egress: the rest is dropped last" test "$(tail -2 "$rules" | head -1)" = "-A SYNYP-EGRESS -j DROP"
+egress
+check "egress: existing rule is not added again" lacks "$work/iptables.log" "-I DOCKER-USER"
+FAKE_NO_DNS=1 egress
+check "egress: DNS down: last known address" has "$rules" "192.0.2.10/32"
+rm -f "$EGRESS_CACHE"
+FAKE_NO_DNS=1 egress; status=$?
+check "egress: no address: exit 1, nothing opened" exited 1 "$rules"
+sed -i 's/^SMTP_HOST=.*/SMTP_HOST=/' "$work/app.env"
+egress; status=$?
+check "egress: no SMTP host: exit 2, nothing opened" exited 2 "$rules"
 
 echo "ops/monitor selftest: $passed passed, $failed failed"
 (( failed == 0 ))

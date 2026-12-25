@@ -1,0 +1,7 @@
+// /etc/apt/apt.conf.d/52synyp-auto-reboot: security updates are installed by
+// unattended-upgrades; some (kernel, libc) work fully only after a reboot. The server
+// reboots by itself only when an update asks for it, at 22:00 UTC = 03:00 in Almaty,
+// away from the backup (02:00 UTC) and the retention job (about 03:30 UTC).
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "22:00";

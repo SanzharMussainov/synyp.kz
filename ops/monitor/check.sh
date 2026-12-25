@@ -5,9 +5,9 @@
 # to ops/monitor/notify.sh, which sends a message only when the set of failures appears or
 # changes, repeats it every MONITOR_REPEAT_HOURS and reports the recovery.
 # Reads only: container health, the public health endpoint, the certificate, disk usage,
-# failed synyp-* systemd units, stopped or disabled synyp timers, the age of the newest
-# backups and of the last confirmed transfer to the second storage. Prints no secrets and
-# no personal data.
+# average processor load, the firewall rule of the app, failed synyp-* systemd units,
+# stopped or disabled synyp timers, the age of the newest backups and of the last confirmed
+# transfer to the second storage. Prints no secrets and no personal data.
 set -uo pipefail
 # systemd exports all of monitor.env; the alert scripts read their secrets from the file
 # themselves, so docker, curl and openssl below do not need them in their environment.
@@ -49,6 +49,39 @@ for path in / /var/lib/docker "$BACKUP_DIR"; do
   [[ -n "$used" ]] && (( used < 85 )) || fail "disk:$path" "disk $path: ${used:-unknown}% used"
 done
 
+# Processor: average use since a sample 25-50 minutes ago. The site needs a few percent; a
+# long high load means a miner or a runaway process. Counters restart with the server.
+cpu_limit=${MONITOR_CPU_LIMIT:-60}
+[[ "$cpu_limit" =~ ^[1-9][0-9]?$ ]] || cpu_limit=60
+cpu_file="${MONITOR_STATE_DIR:-/var/lib/synyp/monitor}/cpu"
+printf -v now '%(%s)T' -1
+mkdir -p -m 700 "$(dirname "$cpu_file")" 2>/dev/null
+if [[ -d "$(dirname "$cpu_file")" ]] &&
+  read -r busy total < <(awk '/^cpu /{idle=$5+$6+$9; all=$2+$3+$4+$5+$6+$7+$8+$9; printf "%.0f %.0f\n", all-idle, all}' "${MONITOR_PROC_STAT:-/proc/stat}" 2>/dev/null); then
+  samples=() base=
+  if [[ -f "$cpu_file" ]]; then
+    while read -r at was_busy was_total; do
+      [[ "$at" =~ ^[0-9]+$ && "$was_busy" =~ ^[0-9]+$ && "$was_total" =~ ^[0-9]+$ ]] || continue
+      (( now - at <= 3000 && was_total < total && was_busy <= busy )) || continue
+      samples+=("$at $was_busy $was_total")
+      (( now - at < 1500 )) || base="$was_busy $was_total"
+    done <"$cpu_file"
+  fi
+  samples+=("$now $busy $total")
+  printf '%s\n' "${samples[@]}" >"$cpu_file.tmp" && mv -f "$cpu_file.tmp" "$cpu_file"
+  if [[ -n "$base" ]]; then
+    read -r was_busy was_total <<<"$base"
+    used=$(( (busy - was_busy) * 100 / (total - was_total) ))
+    (( used < cpu_limit )) || fail cpu "processor is $used% busy on average for the last half hour (sudo docker stats; ps aux --sort=-%cpu)"
+  fi
+else
+  fail cpu "processor load could not be measured"
+fi
+
+# ops/firewall/egress.sh: the app container may connect only to the SMTP server.
+iptables -w 10 -C DOCKER-USER -i synyp-mail -j SYNYP-EGRESS 2>/dev/null ||
+  fail egress "outgoing connections of the app are not limited (sudo systemctl start synyp-egress.service)"
+
 # A oneshot unit stays "failed" until its next successful run: a failed nightly backup,
 # mail queue, reminder or cleanup is reported until it works again. The monitor itself is
 # skipped: it exits 1 whenever a check fails.
@@ -65,7 +98,7 @@ if command -v systemctl >/dev/null; then
   # synyp-reminders.timer when the review reminders are switched on). read -a splits it
   # without glob expansion, and the name check refuses patterns: systemctl is-active would
   # accept "synyp-*.timer" when any one matching timer is active.
-  read -r -a timers <<<"${MONITOR_TIMERS:-synyp-backup.timer synyp-mail.timer synyp-retention.timer}"
+  read -r -a timers <<<"${MONITOR_TIMERS:-synyp-backup.timer synyp-egress.timer synyp-mail.timer synyp-retention.timer}"
   for timer in "${timers[@]}"; do
     if [[ ! "$timer" =~ ^synyp-[a-z0-9-]+\.timer$ ]]; then
       fail "timer:$timer" "MONITOR_TIMERS: $timer is not a synyp-*.timer unit"

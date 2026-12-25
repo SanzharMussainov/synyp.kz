@@ -51,7 +51,9 @@ services:
       SYNYP_AVATAR_ROOT: /data/avatars
       # Set by Caddy (ops/Caddyfile, header_up); the app has no published port.
       SYNYP_CLIENT_IP_HEADER: x-synyp-client-ip
-    networks: [data, web]
+    # front: from Caddy. mail: the only way out, limited to the SMTP server by
+    # ops/firewall/egress.sh on the host (synyp-egress.service).
+    networks: [data, front, mail]
     volumes: [avatars:/data/avatars]
     depends_on:
       db: { condition: service_healthy }
@@ -61,6 +63,9 @@ services:
     read_only: true
     tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
     mem_limit: ${APP_MEMORY_LIMIT:-1g}
+    # A runaway or planted process must not take the whole server (2 vCPU).
+    cpus: ${APP_CPU_LIMIT:-1.5}
+    pids_limit: 512
     logging: *logging
   proxy:
     # Pin by digest in compose.env: CADDY_IMAGE=caddy:2-alpine@sha256:...
@@ -79,7 +84,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     mem_limit: ${PROXY_MEMORY_LIMIT:-256m}
-    networks: [web]
+    networks: [front, web]
     depends_on:
       app: { condition: service_healthy }
     healthcheck:
@@ -176,7 +181,14 @@ services:
       ]
 networks:
   data: { internal: true }
+  # Caddy to the app, no way out.
+  front: { internal: true }
+  # Caddy only: visitors and certificates.
   web: {}
+  # The app only. The fixed bridge name is used by ops/firewall/egress.sh.
+  mail:
+    driver_opts:
+      com.docker.network.bridge.name: synyp-mail
 volumes:
   pgdata: {}
   avatars: {}
