@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-test of ops/monitor and ops/firewall without network, systemd or Docker: fake curl, docker, openssl,
+# Self-test of ops/monitor, ops/firewall and ops/backup/pull-gate.sh without network, systemd or Docker: fake curl, docker, openssl,
 # df, systemctl and (where chmod has no effect, e.g. Git Bash on NTFS) stat come first in
 # PATH. Nothing is sent anywhere. Run from any directory, in Git Bash or on Linux:
 #   bash ops/monitor/selftest.sh
@@ -26,7 +26,7 @@ exited() { [[ $status -eq $1 ]] && absent "${@:2}"; } # status of the previous r
 status=0
 crlf_line() { [[ -f "$1" && "$(<"$1")" == *"$2"$'\r\n'* ]]; } # grep in Git Bash drops CR
 
-for script in "$here"/*.sh "$root/ops/backup/scheduled.sh" "$root/ops/firewall/egress.sh"; do
+for script in "$here"/*.sh "$root/ops/backup/scheduled.sh" "$root/ops/backup/pull-gate.sh" "$root/ops/firewall/egress.sh"; do
   check "bash -n $(basename "$script")" bash -n "$script"
 done
 
@@ -380,6 +380,26 @@ check "egress: no address: exit 1, nothing opened" exited 1 "$rules"
 sed -i 's/^SMTP_HOST=.*/SMTP_HOST=/' "$work/app.env"
 egress; status=$?
 check "egress: no SMTP host: exit 2, nothing opened" exited 2 "$rules"
+
+# --- pull-gate.sh: what the backup key may do ---------------------------------------------
+printf '#!/usr/bin/env bash\necho "sent $*"\n' >"$work/bin/scp" && chmod +x "$work/bin/scp"
+archive=synyp-20261204T020000Z.dump.gpg
+touch "$work/backup/$archive.sha256" "$work/backup/other.txt"
+gate() { SSH_ORIGINAL_COMMAND=$1 bash "$root/ops/backup/pull-gate.sh" >"$work/out" 2>&1; }
+gate list
+check "gate: list shows finished archives only" test "$(<"$work/out")" = "$archive.sha256"
+rm -f "$work/backup/offsite-last-success"
+gate mark
+check "gate: mark writes the time" test -s "$work/backup/offsite-last-success"
+gate "scp -f $work/backup/$archive"
+check "gate: archive is sent" test "$(<"$work/out")" = "sent -f $work/backup/$archive"
+for request in "" "id" "list; id" "sudo -i" "internal-sftp" "scp -t $work/backup/$archive" \
+  "scp -f $work/backup/other.txt" "scp -f $work/backup/offsite-last-success" "scp -f /etc/shadow" \
+  "scp -f $work/backup/../backup/$archive" "scp -f $work/backup/$archive /etc/shadow" \
+  "scp -f $work/backup/$archive;id" "scp -r -f $work/backup"; do
+  gate "$request"
+  check "gate: refused: ${request:-no command}" test $? -eq 126
+done
 
 echo "ops/monitor selftest: $passed passed, $failed failed"
 (( failed == 0 ))

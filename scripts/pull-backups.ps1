@@ -4,6 +4,8 @@
 # is not needed here. ASCII only (Windows PowerShell 5.1).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File pull-backups.ps1 -Server user@host `
 #     -KeyFile <ssh key> -KnownHosts <pinned host keys> -Target <folder>
+# The key is limited on the server to ops/backup/pull-gate.sh: "list", "mark" and scp of an
+# archive. scp -O keeps the old protocol, where the server sees which file is requested.
 # Every archive is checked against its sha256 before it gets its final name. After a full
 # pull the marker offsite-last-success is written on the server for ops/monitor/check.sh,
 # then copies older than KeepDays are deleted here (the newest seven pairs always stay).
@@ -31,7 +33,7 @@ $options = @('-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o
 try {
     # Reads the names first, so a half-written run on the server is never taken: an archive
     # counts only when its .sha256 file exists (ops/backup/create.sh writes it last).
-    $names = @(& ssh @options $Server "cd $RemoteDir && ls -1 | grep '\.gpg\.sha256`$' || true")
+    $names = @(& ssh @options $Server 'list')
     if ($LASTEXITCODE -ne 0) { throw "server is not reachable (ssh code $LASTEXITCODE)" }
     $names = @($names | ForEach-Object { $_.Trim() -replace '\.sha256$', '' } | Where-Object { $_ -match $pattern })
     if ($names.Count -eq 0) { throw 'no archives on the server' }
@@ -40,9 +42,9 @@ try {
         $final = Join-Path $Target $name
         if ((Test-Path -LiteralPath $final) -and (Test-Path -LiteralPath "$final.sha256")) { continue }
         $partial = Join-Path $Target "$name.partial"
-        & scp @options "${Server}:$RemoteDir/$name" $partial
+        & scp -O @options "${Server}:$RemoteDir/$name" $partial
         if ($LASTEXITCODE -ne 0) { throw "download failed: $name" }
-        & scp @options "${Server}:$RemoteDir/$name.sha256" "$partial.sha256"
+        & scp -O @options "${Server}:$RemoteDir/$name.sha256" "$partial.sha256"
         if ($LASTEXITCODE -ne 0) { throw "download failed: $name.sha256" }
         $expected = ((Get-Content -LiteralPath "$partial.sha256" -TotalCount 1) -split '\s+')[0]
         $actual = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash
@@ -51,7 +53,7 @@ try {
         Move-Item -Force -LiteralPath "$partial.sha256" -Destination "$final.sha256"
         $new++
     }
-    & ssh @options $Server "cd $RemoteDir && date -u +%Y-%m-%dT%H:%M:%SZ > offsite-last-success.tmp && mv -f offsite-last-success.tmp offsite-last-success"
+    & ssh @options $Server 'mark'
     if ($LASTEXITCODE -ne 0) { throw 'the marker was not written on the server' }
     # Archives only, by exact name; the key and other files in the folder are never touched.
     $removed = 0
