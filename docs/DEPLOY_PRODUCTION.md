@@ -709,7 +709,24 @@ exit
 
    В `/etc/synyp/monitor.env` добавьте `MONITOR_OFFSITE_HOURS=72`: компьютер включён не всегда, тревога придёт, если копии не забирали трое суток.
 
-2. На компьютере (Windows) — задание планировщика раз в день с `scripts/pull-backups.ps1` (`-Server`, `-KeyFile`, `-KnownHosts`, `-Target`; `StartWhenAvailable`, чтобы пропущенный запуск выполнился при включении). Журнал — `pull.log` в папке копий.
+2. Отдельный ключ только для копий: им нельзя войти на сервер, он умеет лишь показать список копий, отдать копию и поставить метку (`ops/backup/pull-gate.sh`). На компьютере:
+
+   ```powershell
+   ssh-keygen -t ed25519 -C synyp-backup-pull -f $env:USERPROFILE\.ssh\synyp_backup_pull
+   ```
+
+   Пароль оставьте пустым: задание работает без человека. На сервере:
+
+   ```bash
+   sudo install -m 755 -o root -g root /opt/synyp/ops/backup/pull-gate.sh /usr/local/sbin/synyp-backup-gate
+   nano ~/.ssh/authorized_keys
+   ```
+
+   Добавьте одной строкой `restrict,command="/usr/local/sbin/synyp-backup-gate" ` и содержимое `synyp_backup_pull.pub`. После обновления `ops/backup/pull-gate.sh` повторите команду `install`.
+
+   Основной ключ сервера защитите паролем: `ssh-keygen -p -f <файл ключа>`.
+
+3. На компьютере (Windows) — задание планировщика раз в день с `scripts/pull-backups.ps1` (`-Server`, `-KeyFile`, `-KnownHosts`, `-Target`; `StartWhenAvailable`, чтобы пропущенный запуск выполнился при включении). Журнал — `pull.log` в папке копий.
 
 - Копии на компьютере остаются зашифрованными. Закрытый ключ защищён паролем; его экспорт храните ещё в одном месте, не только на этом компьютере.
 - Копии старше 30 дней скрипт удаляет сам, семь последних пар оставляет всегда. Если копии не забирали неделю, сервер старые не удаляет.
