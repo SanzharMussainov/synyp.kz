@@ -3,9 +3,13 @@
 import { expect, it } from "vitest";
 import {
   clockTime,
+  dateText,
+  momentText,
+  priceInput,
   priceText,
   scheduleText,
   shareText,
+  shortMomentText,
   timezoneText,
 } from "@/modules/catalog/presentation";
 
@@ -62,4 +66,19 @@ it("PRES-04 «Поделиться»: название, время, пояс, ц
     "Математика: практика — Дс 09:00–10:00 · Жс 19:05–20:30 (Алматы уақытымен), айына 20 000 ₸. Толық ақпарат пен жазылу — synyp.kz сайтында:",
   );
   expect(shareText({ ...g, trialLesson: false })).not.toContain("бесплатно");
+});
+
+it("PRES-05 событие ночью показывается днём Алматы, дата без времени не сдвигается", () => {
+  // 28 декабря 00:34 в Алматы — это ещё 27 декабря по UTC.
+  const night = new Date("2026-12-27T19:34:00Z");
+  expect(momentText(night)).toBe("28 декабря 2026 г.");
+  expect(shortMomentText(night)).toBe("28.12.2026");
+  expect(momentText(night, "kk")).toContain("28");
+  expect(dateText(new Date("2027-03-01"))).toBe("1 марта 2027 г.");
+});
+
+it("PRES-06 цена в поле формы без лишних нулей и без потери копеек", () => {
+  expect(priceInput(2400000n)).toBe("24000");
+  expect(priceInput(2400050n)).toBe("24000.50");
+  expect(priceInput(5n)).toBe("0.05");
 });

@@ -17,6 +17,7 @@ import {
   priceText,
   scheduleText,
   dateText,
+  momentText,
   timezoneText,
 } from "@/modules/catalog/presentation";
 import { ApplicationActions, PlannedLessonForm } from "./forms";
@@ -107,7 +108,7 @@ export async function ApplicationsList({
             <p className="text-xs text-muted-foreground">
               {t("Заявка {id} · {date}", {
                 id: a.id.slice(0, 8),
-                date: dateText(a.createdAt, locale),
+                date: momentText(a.createdAt, locale),
               })}
             </p>
             <h2 className="mt-2 text-xl font-semibold">
@@ -254,11 +255,11 @@ export async function ApplicationPage({
       <p className="mt-2 text-sm text-muted-foreground">
         {a.educationLevel?.name
           ? t("Заявка от {date} · Уровень: {level}", {
-              date: dateText(a.createdAt, locale),
+              date: momentText(a.createdAt, locale),
               level: t(a.educationLevel.name),
             })
           : t("Заявка от {date} · Уровень: не указан", {
-              date: dateText(a.createdAt, locale),
+              date: momentText(a.createdAt, locale),
             })}
       </p>
       {a.parentName && (
@@ -371,7 +372,7 @@ export async function ApplicationPage({
       {a.enrollment?.endedAt && (
         <p className="mt-4 text-sm">
           {t("Участие завершено: {date} · Причина: {reason}", {
-            date: dateText(a.enrollment.endedAt, locale),
+            date: momentText(a.enrollment.endedAt, locale),
             reason: reason(a.enrollment.endedReason || "OTHER"),
           })}
         </p>

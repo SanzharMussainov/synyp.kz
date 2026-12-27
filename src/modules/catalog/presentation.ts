@@ -66,13 +66,34 @@ export function priceText(amount: bigint) {
   const cents = amount % 100n;
   return `${(amount / 100n).toLocaleString("ru-RU")}${cents ? `,${cents.toString().padStart(2, "0")}` : ""} ₸`;
 }
-export function dateText(date: Date, locale: Locale = "ru") {
-  return new Intl.DateTimeFormat(locale === "kk" ? "kk-KZ" : "ru-RU", {
+const longDate = (date: Date, locale: Locale, timeZone: string) =>
+  new Intl.DateTimeFormat(locale === "kk" ? "kk-KZ" : "ru-RU", {
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone,
   }).format(date);
+/** Календарная дата без времени (начало группы, дата занятия): хранится полуночью UTC. */
+export function dateText(date: Date, locale: Locale = "ru") {
+  return longDate(date, locale, "UTC");
+}
+/**
+ * День, когда что-то произошло (заявка, запрос, отзыв), по времени Казахстана: по UTC
+ * с полуночи до пяти утра показывался бы вчерашний день.
+ */
+export function momentText(date: Date, locale: Locale = "ru") {
+  return longDate(date, locale, "Asia/Almaty");
+}
+/** То же коротко: 28.12.2026. */
+export function shortMomentText(date: Date, locale: Locale = "ru") {
+  return date.toLocaleDateString(locale === "kk" ? "kk-KZ" : "ru-RU", {
+    timeZone: "Asia/Almaty",
+  });
+}
+/** Цена для поля формы: 24000, а копейки — только если они есть (24000.50). */
+export function priceInput(amount: bigint) {
+  const cents = amount % 100n;
+  return `${amount / 100n}${cents ? `.${cents.toString().padStart(2, "0")}` : ""}`;
 }
 /** Текст для чата при «Поделиться»: название, время, цена и пробное занятие. */
 export function shareText(

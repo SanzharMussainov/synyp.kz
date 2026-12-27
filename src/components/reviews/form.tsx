@@ -88,12 +88,23 @@ export function ContributionForm({
               onChange={(event) => {
                 setImage("");
                 const file = event.target.files?.[0];
-                if (file && file.size <= 5242880) {
+                const problem = !file
+                  ? ""
+                  : !["image/jpeg", "image/png", "image/webp"].includes(
+                        file.type,
+                      )
+                    ? t("Подойдёт только фотография JPG, PNG или WebP.")
+                    : file.size > 5242880
+                      ? t("Размер фотографии должен быть до 5 МБ.")
+                      : "";
+                // Негодный файл не отправляется: браузер покажет ту же причину у поля.
+                event.target.setCustomValidity(problem);
+                setMessage(problem);
+                if (file && !problem) {
                   const reader = new FileReader();
                   reader.onload = () => setImage(String(reader.result));
                   reader.readAsDataURL(file);
-                } else if (file)
-                  setMessage(t("Размер фотографии должен быть до 5 МБ."));
+                }
               }}
             />
           </label>

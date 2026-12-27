@@ -14,7 +14,7 @@ import type { GroupInput } from "@/modules/teaching/validation";
 import { StatusNotice } from "@/components/ui/status-badge";
 import { ShareGroup } from "@/components/catalog/share";
 import { publicGroup } from "@/modules/catalog/service";
-import { shareText } from "@/modules/catalog/presentation";
+import { priceInput, shareText } from "@/modules/catalog/presentation";
 import { siteOrigin } from "@/modules/catalog/seo";
 import { getI18n } from "@/i18n/server";
 import { msg } from "@/i18n/core";
@@ -64,9 +64,9 @@ export default async function Page({
         timezone: r.timezone as GroupInput["timezone"],
         startDate: r.startDate.toISOString().slice(0, 10),
         lessonPrice: r.lessonPriceTiyn
-          ? `${r.lessonPriceTiyn / 100n}.${String(r.lessonPriceTiyn % 100n).padStart(2, "0")}`
+          ? priceInput(r.lessonPriceTiyn)
           : undefined,
-        monthlyPrice: `${r.monthlyPriceTiyn / 100n}.${String(r.monthlyPriceTiyn % 100n).padStart(2, "0")}`,
+        monthlyPrice: priceInput(r.monthlyPriceTiyn),
         trialLesson: r.trialLesson,
         capacity: r.proposedCapacity ?? g.capacity,
         schedule: r.schedule.map((s) => ({

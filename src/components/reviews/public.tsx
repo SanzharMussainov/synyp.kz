@@ -4,6 +4,7 @@ import { requestUser } from "@/modules/auth/page-user";
 import { getI18n } from "@/i18n/server";
 import { ContributionForm } from "./form";
 import { Reason } from "./dashboard";
+import { shortMomentText } from "@/modules/catalog/presentation";
 export async function PublicReviews({
   slug,
   page = 1,
@@ -69,9 +70,7 @@ export async function PublicReviews({
               className="text-xs text-muted-foreground"
               dateTime={review.decidedAt?.toISOString()}
             >
-              {review.decidedAt?.toLocaleDateString(
-                locale === "kk" ? "kk-KZ" : "ru-RU",
-              )}
+              {review.decidedAt && shortMomentText(review.decidedAt, locale)}
             </time>
             <p className="mt-3 whitespace-pre-wrap break-words">
               {review.body}

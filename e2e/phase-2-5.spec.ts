@@ -1347,6 +1347,20 @@ test("FIN01 декларация → проверка → ведомость →
       status: "PAID",
     });
   }
+  // До проверки: сумма недели предварительная, занятий с подтверждённой оплатой ещё нет.
+  await page.reload();
+  const own = page.locator("main");
+  await expect(own).toContainText(
+    /Занятий с подтверждённой оплатой за первую неделю: 0\..*предварительно 9\s000,00/,
+  );
+  await expect(own).not.toContainText("Учеников с сайта пока нет");
+  // Заявки без зачисления не превращаются в безымянных учеников.
+  expect(
+    await db.parentGroupRelationship.count({
+      where: { group: { teacherId: owner.id }, enrollments: { none: {} } },
+    }),
+  ).toBeGreaterThan(0);
+  await expect(own).not.toContainText("Родитель · Группа");
   await login(page, adminEmail);
   await page.goto(adminPath);
   for (let i = 0; i < 3; i++) {
@@ -1867,6 +1881,41 @@ test("AVA01 приватное превью, публикация в катал�
       expect((await anonymous.request.get(src!)).status()).toBe(404);
       return src!;
     };
+    // Негодный файл: причина видна сразу, запрос не уходит, превью нет.
+    await page.goto("/teacher/reviews");
+    let sent = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/contributions"))
+        sent++;
+    });
+    for (const [file, reason] of [
+      [
+        {
+          name: "a.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%"),
+        },
+        "Подойдёт только фотография JPG, PNG или WebP.",
+      ],
+      [
+        {
+          name: "a.jpg",
+          mimeType: "image/jpeg",
+          buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+        },
+        "Размер фотографии должен быть до 5 МБ.",
+      ],
+    ] as const) {
+      await page.locator('input[type="file"]').setInputFiles(file);
+      await expect(page.getByText(reason, { exact: true })).toBeVisible();
+      await expect(page.getByAltText("Предварительный просмотр")).toHaveCount(
+        0,
+      );
+      await page
+        .getByRole("button", { name: "Отправить фото на проверку" })
+        .click();
+    }
+    expect(sent).toBe(0);
     const first = await upload("blue");
     await login(page, adminEmail);
     await page.goto("/admin/reviews");

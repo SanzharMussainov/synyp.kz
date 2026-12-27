@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/modules/auth/service";
 import { eligibleEnrollments } from "@/modules/reviews/eligibility";
 import { reasons, states, kinds } from "@/modules/reviews/presentation";
+import { shortMomentText } from "@/modules/catalog/presentation";
 import { getI18n } from "@/i18n/server";
 import { ContributionForm as Form } from "./form";
 import type {
@@ -46,9 +47,7 @@ export async function Contributions({
   else if ((await pageUser()).role !== role) forbidden();
   const actor = await requireUser(await headers(), [role]);
   const { t, locale } = await getI18n();
-  // Короткая дата (дд.мм.гггг), как и раньше, но с форматом языка страницы.
-  const shortDate = (date: Date) =>
-    date.toLocaleDateString(locale === "kk" ? "kk-KZ" : "ru-RU");
+  const shortDate = (date: Date) => shortMomentText(date, locale);
   const admin = role === "ADMIN",
     teacher = role === "TEACHER";
   const page = Math.floor(

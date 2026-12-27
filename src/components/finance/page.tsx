@@ -167,7 +167,13 @@ export async function FinancePage({
           <p className="text-xl font-bold">
             {money(d.preview.reduce((s, x) => s + x.amountTiyn, 0n))}
           </p>
-          <p className="text-xs">{t("Включая ещё не проверенные операции.")}</p>
+          <p className="text-xs">
+            {legacy.length
+              ? t("Включая ещё не проверенные операции.")
+              : t(
+                  "Только проверенные оплаты: комиссия первой недели попадёт сюда, когда неделя закончится.",
+                )}
+          </p>
         </div>
       </section>
       {launch.length > 0 && (
@@ -257,7 +263,12 @@ export async function FinancePage({
           />
         )}
         {d.terms
-          .filter((t) => t.tariff === "ONE_WEEK_LESSON_VALUE")
+          .filter(
+            (t) =>
+              t.tariff === "ONE_WEEK_LESSON_VALUE" &&
+              // Отклонённая или ещё не одобренная заявка: ученика нет, показывать нечего.
+              d.enrollments.some((e) => e.relationshipId === t.id),
+          )
           .map((term) => (
             <div key={term.id} className="my-4">
               <strong>
@@ -461,7 +472,7 @@ export async function FinancePage({
               {d.weeklyEstimates.has(term.id) && (
                 <p>
                   {t(
-                    "Проведено и оплачено занятий за первую неделю: {n}. По {end} включительно · предварительно {preliminary} · подтверждено {confirmed}",
+                    "Занятий с подтверждённой оплатой за первую неделю: {n}. По {end} включительно · предварительно {preliminary} · подтверждено {confirmed}",
                     {
                       n: d.weeklyEstimates.get(term.id)!.paidLessonCount,
                       end: day(d.weeklyEstimates.get(term.id)!.end),
@@ -554,7 +565,15 @@ export async function FinancePage({
               ]}
             />
           ) : (
-            <p>{t("Учеников с сайта пока нет.")}</p>
+            <p>
+              {weekly.length
+                ? t(
+                    "Занятия и оплаты учеников записывайте в форме «Записать занятие» выше.",
+                  )
+                : launch.length
+                  ? t("Сейчас отмечать ничего не нужно.")
+                  : t("Учеников с сайта пока нет.")}
+            </p>
           )}
         </section>
       )}

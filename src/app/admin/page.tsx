@@ -5,6 +5,7 @@ import { adminData, adminStatsData } from "@/modules/admin/service";
 import { AdminAction, TaxonomyForm } from "@/components/admin/forms";
 import {
   dateText,
+  momentText,
   levelOrder,
   priceText,
   scheduleText,
@@ -426,12 +427,12 @@ export default async function Page({
             <article key={r.id} className="my-5 rounded-xl border p-5">
               <h3 className="break-words">{r.user.email}</h3>
               <p>
-                {t(deletionText[r.status])} · {dateText(r.createdAt, locale)}
+                {t(deletionText[r.status])} · {momentText(r.createdAt, locale)}
               </p>
               {["PENDING", "PROCESSING"].includes(r.status) && (
                 <p>
                   {t("Удалить до {date}", {
-                    date: dateText(r.deadline, locale),
+                    date: momentText(r.deadline, locale),
                   })}{" "}
                   {r.overdue && (
                     <StatusBadge tone="danger">{t("Просрочено")}</StatusBadge>
