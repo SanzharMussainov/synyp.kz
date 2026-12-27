@@ -3,7 +3,7 @@
 // обход путей и одинаковый ответ гостевой формы. Только изолированный сервер 3003 и
 // synyp_test (guard), синтетические данные.
 import { randomUUID } from "node:crypto";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { db } from "../src/lib/db";
 import { startServer, stopServer } from "./server";
 import { guard } from "./guard";

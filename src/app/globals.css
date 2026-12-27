@@ -180,10 +180,15 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  /* Поля ввода: одна форма для всех страниц; классы Tailwind на поле сильнее. */
+  /*
+   * Поля ввода: одна форма для всех страниц; классы Tailwind на поле сильнее.
+   * Размер не меньше 16px: на более мелком поле Safari на айфоне сам увеличивает
+   * страницу при нажатии (проверяет E2E M05).
+   */
   input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
   select,
   textarea {
+    font-size: 1rem;
     border-color: var(--input);
     border-radius: var(--radius-xl);
     background-color: var(--card);

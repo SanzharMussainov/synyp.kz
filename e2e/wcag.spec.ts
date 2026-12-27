@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import { db } from "../src/lib/db";
 import { sendPendingMail } from "../src/modules/notifications/outbox";
 import { startServer, stopServer } from "./server";
@@ -83,47 +83,56 @@ async function keyboard(page: Page, path: string, steps = 25) {
   const problems: string[] = [];
   for (let i = 0; i < steps; i++) {
     await page.keyboard.press("Tab");
-    const state = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return null;
-      const style = getComputedStyle(el);
-      const rect = el.getBoundingClientRect();
-      // Рамка может быть у обёртки поля (поиск на главной обводится целиком).
-      let outlined = false;
-      for (
-        let node: Element | null = el, up = 0;
-        node && up < 3 && !outlined;
-        node = node.parentElement, up++
-      ) {
-        const s = getComputedStyle(node);
-        outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
-      }
-      // WCAG 2.4.11: элемент в фокусе не закрыт целиком (закреплённой шапкой и др.) —
-      // хотя бы одна точка из центра и углов принадлежит ему самому.
-      const points = [
-        [0.5, 0.5],
-        [0.1, 0.1],
-        [0.9, 0.1],
-        [0.1, 0.9],
-        [0.9, 0.9],
-      ].map(([x, y]) =>
-        document.elementFromPoint(
-          rect.left + rect.width * x!,
-          rect.top + rect.height * y!,
-        ),
-      );
-      const visible = points.some(
-        (hit) => hit && (hit === el || el.contains(hit) || hit.contains(el)),
-      );
-      return {
-        name: (el.getAttribute("aria-label") || el.textContent || el.tagName)
-          .trim()
-          .slice(0, 40),
-        outline: outlined,
-        ring: style.boxShadow !== "none",
-        hidden: !visible,
-      };
-    });
+    const measure = () =>
+      page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body) return null;
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        // Рамка может быть у обёртки поля (поиск на главной обводится целиком).
+        let outlined = false;
+        for (
+          let node: Element | null = el, up = 0;
+          node && up < 3 && !outlined;
+          node = node.parentElement, up++
+        ) {
+          const s = getComputedStyle(node);
+          outlined =
+            s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
+        }
+        // WCAG 2.4.11: элемент в фокусе не закрыт целиком (закреплённой шапкой и др.) —
+        // хотя бы одна точка из центра и углов принадлежит ему самому.
+        const points = [
+          [0.5, 0.5],
+          [0.1, 0.1],
+          [0.9, 0.1],
+          [0.1, 0.9],
+          [0.9, 0.9],
+        ].map(([x, y]) =>
+          document.elementFromPoint(
+            rect.left + rect.width * x!,
+            rect.top + rect.height * y!,
+          ),
+        );
+        const visible = points.some(
+          (hit) => hit && (hit === el || el.contains(hit) || hit.contains(el)),
+        );
+        return {
+          name: (el.getAttribute("aria-label") || el.textContent || el.tagName)
+            .trim()
+            .slice(0, 40),
+          outline: outlined,
+          ring: style.boxShadow !== "none",
+          hidden: !visible,
+        };
+      });
+    let state = await measure();
+    // Safari докручивает страницу к элементу плавно: закрытым считается только то,
+    // что осталось закрытым после прокрутки.
+    if (state?.hidden) {
+      await page.waitForTimeout(600);
+      state = await measure();
+    }
     if (!state) continue;
     if (!state.outline && !state.ring)
       problems.push(`${path}: не видно фокуса «${state.name}»`);
@@ -252,6 +261,7 @@ test("AX03 кабинет преподавателя", async ({ page }) => {
 
 test("AX04 клавиатура: фокус виден и не прячется под шапкой", async ({
   page,
+  browserName,
 }) => {
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
@@ -265,8 +275,11 @@ test("AX04 клавиатура: фокус виден и не прячется 
   }
   // «Перейти к содержимому» — первая остановка Tab, видна и ведёт в #main.
   await page.goto("/groups");
-  await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Перейти к содержимому" });
+  // Safari по умолчанию не ставит Tab на ссылки (на Mac — Option+Tab), а WebKit из
+  // Playwright для Windows не делает этого и с Option: там фокус ставится напрямую.
+  if (browserName === "webkit") await skip.focus();
+  else await page.keyboard.press("Tab");
   await expect(skip).toBeFocused();
   await expect(skip).toBeInViewport();
   await page.keyboard.press("Enter");

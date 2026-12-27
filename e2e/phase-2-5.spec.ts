@@ -1,5 +1,5 @@
 import { totp } from "../src/modules/auth/totp";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import { test, expect, type Page, type BrowserContext } from "./test";
 import { db } from "../src/lib/db";
 import { kk } from "../src/i18n/kk";
 import { kkClient } from "../src/i18n/kk/client";
@@ -22,6 +22,10 @@ const parent = "qa-parent@example.test",
 const origin = "http://127.0.0.1:3003";
 let groupId = "",
   groupSlug = "";
+// WebKit в Playwright для Windows отдаёт SameSite=Lax как "None" даже для ответа
+// пустого сервера; метку там не прочитать, её проверяют Chromium и Firefox.
+const sameSiteReadable = (browser: string) =>
+  browser !== "webkit" || process.platform !== "win32";
 const sessions = new Map<
   string,
   Awaited<ReturnType<BrowserContext["cookies"]>>
@@ -112,6 +116,7 @@ test.afterAll(async () => {
 
 test("A01 registration parent, email verification, login and logout", async ({
   page,
+  browserName,
 }) => {
   await register(page, parent, "PARENT");
   await verifyEmail(page, parent);
@@ -122,14 +127,17 @@ test("A01 registration parent, email verification, login and logout", async ({
   expect(authCookies.length).toBeGreaterThan(0);
   for (const c of authCookies) {
     expect(c.httpOnly).toBe(true);
-    expect(c.sameSite).toBe("Lax");
+    if (sameSiteReadable(browserName)) expect(c.sameSite).toBe("Lax");
   }
   await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/parent");
   await expect(page).toHaveURL(/\/login/);
 });
-test("A02 registration teachers and duplicate email", async ({ page }) => {
+test("A02 registration teachers and duplicate email", async ({
+  page,
+  browserName,
+}) => {
   for (const email of [teacher, other]) {
     await register(page, email, "TEACHER");
     await verifyEmail(page, email);
@@ -140,7 +148,7 @@ test("A02 registration teachers and duplicate email", async ({ page }) => {
     expect(authCookies.length).toBeGreaterThan(0);
     for (const c of authCookies) {
       expect(c.httpOnly).toBe(true);
-      expect(c.sameSite).toBe("Lax");
+      if (sameSiteReadable(browserName)) expect(c.sameSite).toBe("Lax");
     }
     await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -585,6 +593,33 @@ test("M04 цветной свет лежит под содержимым, а в 
     expect(layers).toEqual([]);
     if (section) await expect(current).toHaveText([section]);
     else await expect(current).toHaveCount(0);
+  }
+});
+test("M05 поля на телефоне не мельче 16px: Safari на айфоне не увеличивает страницу", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const small = () =>
+    page
+      .locator("input, select, textarea")
+      .evaluateAll((fields) =>
+        fields
+          .filter(
+            (f) =>
+              !["checkbox", "radio", "hidden", "file"].includes(
+                (f as HTMLInputElement).type,
+              ) && parseFloat(getComputedStyle(f).fontSize) < 16,
+          )
+          .map((f) => (f as HTMLInputElement).name || f.id || f.tagName),
+      );
+  for (const path of ["/", "/groups", "/login", "/register"]) {
+    await page.goto(path);
+    expect(await small(), path).toEqual([]);
+  }
+  await login(page, teacher);
+  for (const path of ["/account", "/teacher", "/teacher/groups/new"]) {
+    await page.goto(path);
+    expect(await small(), path).toEqual([]);
   }
 });
 test("M02 «уменьшить движение»: страницы видны сразу, без анимаций", async ({
@@ -2239,6 +2274,7 @@ test("UX04 shared phone normalization in browser and server", async ({
 
 test("SEC01 Content Security Policy: a fresh nonce on every page, scripts carry it, no violations", async ({
   page,
+  browserName,
 }) => {
   const violations: string[] = [];
   page.on("console", (message) => {
@@ -2249,7 +2285,16 @@ test("SEC01 Content Security Policy: a fresh nonce on every page, scripts carry 
     )
       violations.push(message.text());
   });
-  page.on("pageerror", (error) => violations.push(error.message));
+  page.on("pageerror", (error) => {
+    // WebKit сообщает как об ошибке о предзагрузке ссылки, отменённой уходом со
+    // страницы. Это не нарушение политики; всё остальное считается.
+    if (
+      browserName === "webkit" &&
+      /[?&]_rsc=\S+ due to access control checks\.$/.test(error.message)
+    )
+      return;
+    violations.push(error.message);
+  });
   const nonces = new Set<string>();
   const visit = async (path: string) => {
     const response = await page.goto(path);

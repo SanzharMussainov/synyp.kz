@@ -4,7 +4,7 @@ import { getI18n } from "@/i18n/server";
 import type { CatalogFilters } from "@/modules/catalog/filters";
 import type { facets, Option } from "@/modules/catalog/service";
 const input =
-  "mt-1 w-full rounded-xl border bg-card px-3 py-2.5 text-sm font-normal focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 w-full rounded-xl border bg-card px-3 py-2.5 text-base font-normal sm:text-sm focus-visible:outline-2 focus-visible:outline-ring";
 export async function Filters({
   filters: f,
   options: o,
