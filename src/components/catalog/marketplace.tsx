@@ -197,16 +197,6 @@ export async function GroupCard({ group: g }: { group: PublicGroup }) {
             <dt className="sr-only">{t("Расписание")}</dt>
             <dd>
               {scheduleText(g.schedule, locale)}
-              <span className="block text-xs">
-                {t("Занятий в неделю: {count} · длительность: {minutes} мин.", {
-                  count: g.schedule.length,
-                  minutes: [
-                    ...new Set(
-                      g.schedule.map((s) => s.endMinute - s.startMinute),
-                    ),
-                  ].join(" / "),
-                })}
-              </span>
               <span className="block text-xs text-muted-foreground">
                 {timezoneText(g.timezone, locale)}
               </span>

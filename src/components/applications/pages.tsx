@@ -188,7 +188,7 @@ export async function ApplicationsList({
                 </div>
               )}
             <Link
-              className="mt-4 inline-block text-sm text-primary-ink underline"
+              className="mt-4 block w-fit text-sm text-primary-ink underline"
               href={lp(`${path}/${a.id}`)}
             >
               {t("Открыть заявку →")}

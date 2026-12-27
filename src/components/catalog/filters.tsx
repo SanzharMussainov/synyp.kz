@@ -39,12 +39,7 @@ export async function Filters({
       open={f.invalid}
     >
       <summary className="motion-summary cursor-pointer text-lg font-black">
-        <span>
-          {t("Поиск и фильтры")}{" "}
-          <span className="ml-2 text-xs font-normal text-muted-foreground">
-            {t("свернуть / развернуть")}
-          </span>
-        </span>
+        {t("Поиск и фильтры")}
       </summary>
       <form action={lp("/groups")} method="get" className="mt-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

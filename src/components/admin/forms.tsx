@@ -44,6 +44,11 @@ export function AdminAction({
         : body.status === "REJECTED"
           ? ["INVALID_REQUEST"]
           : ["REQUEST_REVIEW", "RETENTION_PENDING"];
+  // Отказ и ограничение не выглядят так же, как одобрение рядом.
+  const negative =
+    body.decision === "reject" ||
+    body.suspended === true ||
+    body.status === "REJECTED";
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -94,7 +99,9 @@ export function AdminAction({
             )
           : t("Подтверждаю действие.")}
       </label>
-      <Button disabled={busy}>{label}</Button>
+      <Button disabled={busy} variant={negative ? "outline" : "default"}>
+        {label}
+      </Button>
       <p role="status">{message}</p>
     </form>
   );

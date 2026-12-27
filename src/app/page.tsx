@@ -1,13 +1,5 @@
 import Link from "next/link";
-import {
-  Code2,
-  Globe2,
-  GraduationCap,
-  Music,
-  Search,
-  Send,
-  UserRound,
-} from "lucide-react";
+import { Code2, Globe2, GraduationCap, Music } from "lucide-react";
 import { subjectStyle, tones, type Tone } from "@/components/ui/tone";
 import {
   Marketplace,
@@ -108,9 +100,6 @@ export default async function Home() {
         <div className="motion-rise motion-step-3 w-full max-w-[640px]">
           <SearchForm />
         </div>
-        <p className="motion-rise motion-step-4 text-[15px] text-muted-foreground">
-          {t("Выбирайте по расписанию, языку и бюджету.")}
-        </p>
       </section>
       {categories.length > 0 && (
         <section className="flex flex-col items-center gap-3 pb-20 text-center">
@@ -145,15 +134,10 @@ export default async function Home() {
       )}
       <section className="pb-24">
         <div className="motion-focus mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="mb-1 text-sm font-bold text-primary-ink">
-              {t("Найдите своё направление")}
-            </p>
-            <h2 className="section-title">{t("Новые группы")}</h2>
-          </div>
+          <h2 className="section-title">{t("Новые группы")}</h2>
           <Link
             href={lp("/groups")}
-            className="inline-flex items-center gap-1 font-bold text-primary-hover hover:underline"
+            className="hidden items-center md:inline-flex gap-1 font-bold text-primary-hover hover:underline"
           >
             {t("Весь каталог")}{" "}
             <span aria-hidden className="motion-arrow">
@@ -163,14 +147,25 @@ export default async function Home() {
         </div>
         {/* Сцена наклонена назад и выпрямляется при прокрутке (.motion-tilt). */}
         <div className="stage-frame">
-          <div className="stage motion-tilt p-3 sm:p-6 lg:p-8">
+          {/* На телефоне карточки идут одна под другой: три первые, остальные — в каталоге. */}
+          <div className="stage motion-tilt p-3 sm:p-6 lg:p-8 max-md:[&_article:nth-child(n+4)]:hidden">
             <GroupGrid groups={result.groups} empty="catalog" />
           </div>
         </div>
+        {result.groups.length > 0 && (
+          <Button
+            asChild
+            variant="outline"
+            size="lg"
+            className="mt-5 w-full md:hidden"
+          >
+            <Link href={lp("/groups")}>{t("Весь каталог")}</Link>
+          </Button>
+        )}
       </section>
       <section>
         <h2 className="section-title motion-focus text-center">
-          {t("От интереса — к занятиям")}
+          {t("Как записаться")}
         </h2>
         <ol className="motion-cascade mt-10 grid gap-5 md:grid-cols-3">
           {(
@@ -179,14 +174,12 @@ export default async function Home() {
                 "1",
                 t("Найдите свою группу"),
                 t("Сравните предметы, формат, расписание и стоимость."),
-                Search,
                 "peach",
               ],
               [
                 "2",
                 t("Познакомьтесь с преподавателем"),
                 t("Изучите публичный профиль и программу занятий."),
-                UserRound,
                 "lilac",
               ],
               [
@@ -195,29 +188,22 @@ export default async function Home() {
                 t(
                   "После одобрения преподавателя вам откроются контакты для связи.",
                 ),
-                Send,
                 "mint",
               ],
             ] as const
-          ).map(([number, title, text, Icon, tone]) => (
+          ).map(([number, title, text, tone]) => (
             // Порядок шагов передаёт <ol>; крупная цифра — оформление.
             <li
               key={number}
-              className={`motion-lift relative isolate flex flex-col gap-3 overflow-hidden rounded-[2rem] p-7 sm:p-8 ${tones[tone].bg}`}
+              className={`motion-lift flex flex-col gap-3 rounded-[2rem] p-7 sm:p-8 ${tones[tone].bg}`}
             >
               <span
                 aria-hidden
-                className={`absolute -top-5 right-5 -z-10 text-[8rem] leading-none font-black tracking-[-0.06em] opacity-20 ${tones[tone].ink}`}
+                className={`text-6xl leading-none font-black tracking-[-0.06em] opacity-35 ${tones[tone].ink}`}
               >
                 {number}
               </span>
-              <span
-                aria-hidden
-                className={`motion-hop grid size-14 place-items-center rounded-[1.25rem] bg-card ${tones[tone].ink}`}
-              >
-                <Icon size={28} />
-              </span>
-              <h3 className="mt-4 text-xl font-black">{title}</h3>
+              <h3 className="mt-1 text-xl font-black">{title}</h3>
               <p className="text-muted-foreground">{text}</p>
             </li>
           ))}
@@ -237,7 +223,7 @@ export default async function Home() {
                   `/${item.kind === "subject" ? "subjects" : "cities"}/${item.slug}`,
                 )}
               >
-                {t(item.name)} <span className="motion-arrow">→</span>
+                {t(item.name)}
               </Link>
             ))}
           </div>

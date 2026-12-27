@@ -203,7 +203,9 @@ function introKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
     );
   if (f.trial) parts.push(`${f.trial} топта алғашқы сабақ тегін.`);
   if (f.nextStart)
-    parts.push(`Ең жақын басталу күні — ${dateText(f.nextStart, "kk")}.`);
+    parts.push(
+      `Ең жақын басталу күні — ${dateText(f.nextStart, "kk").replace(/\.$/, "")}.`,
+    );
   return parts.join(" ");
 }
 function faqKk(n: LandingNames, f: LandingFacts, i: LandingI18n) {
@@ -312,7 +314,11 @@ export function landingIntro(
   if (f.languages.length)
     parts.push(`Язык занятий: ${list(f.languages.map(language))}.`);
   if (f.trial) parts.push(`В ${inGroups(f.trial)} первое занятие бесплатно.`);
-  if (f.nextStart) parts.push(`Ближайший старт — ${dateText(f.nextStart)}.`);
+  // Дата уже кончается точкой: «15 января 2027 г.».
+  if (f.nextStart)
+    parts.push(
+      `Ближайший старт — ${dateText(f.nextStart).replace(/\.$/, "")}.`,
+    );
   return parts.join(" ");
 }
 

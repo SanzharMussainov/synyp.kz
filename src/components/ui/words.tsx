@@ -1,5 +1,8 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 
+/** Тире не начинает строку: перед ним неразрывный пробел (для заголовков и крупных подписей). */
+export const keepDash = (text: string) => text.replace(/ (?=—)/g, "\u00a0");
+
 /** Часть заголовка: текст, выделенные маркером слова или перенос строки. */
 export type TitlePart = string | { mark: string } | { br: true };
 
@@ -18,8 +21,9 @@ export function Words({
 }) {
   let index = 0;
   const words = (text: string): ReactNode[] =>
-    text
-      .split(/(\s+)/)
+    keepDash(text)
+      // Неразрывный пробел остаётся внутри слова: строка на нём не переносится.
+      .split(/([^\S\u00a0]+)/)
       .filter(Boolean)
       .map((piece, key) => {
         if (/^\s+$/.test(piece)) return piece;

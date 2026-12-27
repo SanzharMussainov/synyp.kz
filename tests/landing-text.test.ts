@@ -169,3 +169,15 @@ describe("напоминания преподавателю", () => {
     expect(quietHours(new Date("2026-12-03T03:00:00Z"))).toBe(false); // 08:00
   });
 });
+
+it("дата старта не даёт двух точек подряд", () => {
+  for (const locale of ["ru", "kk"] as const) {
+    const text = landingIntro(
+      { subject: "Английский язык" },
+      facts,
+      i18n(locale),
+    );
+    expect(text).toContain("2027");
+    expect(text).not.toContain("..");
+  }
+});

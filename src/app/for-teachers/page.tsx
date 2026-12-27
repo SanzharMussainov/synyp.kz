@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  CalendarCheck,
   HandCoins,
   Lock,
   MapPin,
@@ -12,7 +11,7 @@ import { Marketplace } from "@/components/catalog/marketplace";
 import { SoftLight } from "@/components/brand/soft-light";
 import { Button } from "@/components/ui/button";
 import { tones, type Tone } from "@/components/ui/tone";
-import { Words } from "@/components/ui/words";
+import { keepDash, Words } from "@/components/ui/words";
 import { msg } from "@/i18n/core";
 import { getI18n } from "@/i18n/server";
 import { publicMetadata } from "@/modules/catalog/seo";
@@ -170,9 +169,6 @@ export default async function ForTeachers() {
     <Marketplace>
       <section className="relative flex flex-col items-center gap-5 pt-10 pb-16 text-center sm:pt-16 sm:pb-20">
         <SoftLight tones={["peach", "mint", "sun"]} />
-        <p className="motion-rise rounded-full bg-card px-4 py-1.5 text-[15px] font-bold text-muted-foreground shadow-sm">
-          {t("Преподавателям")}
-        </p>
         <h1 className="display max-w-[900px] text-[clamp(2.3rem,5.6vw,4.25rem)]">
           <Words
             parts={[headBefore, { mark: t("первую неделю") }, headAfter]}
@@ -275,7 +271,7 @@ export default async function ForTeachers() {
               >
                 <Icon size={28} />
               </span>
-              <h3 className="mt-2 text-xl font-black">{t(title)}</h3>
+              <h3 className="mt-2 text-xl font-black">{keepDash(t(title))}</h3>
               <p className="text-muted-foreground">{t(text)}</p>
             </li>
           ))}
@@ -291,11 +287,11 @@ export default async function ForTeachers() {
             // Порядок шагов передаёт <ol>; крупная цифра — оформление.
             <li
               key={title}
-              className="motion-lift relative isolate flex flex-col gap-2.5 overflow-hidden rounded-[2rem] bg-card p-6 pt-20 shadow-soft hover:shadow-md"
+              className="motion-lift flex flex-col gap-2.5 rounded-[2rem] bg-card p-6 shadow-soft hover:shadow-md"
             >
               <span
                 aria-hidden
-                className="absolute top-2 left-5 -z-10 text-[5.5rem] leading-none font-black tracking-[-0.06em] text-peach-line"
+                className="mb-1 text-6xl leading-none font-black tracking-[-0.06em] text-peach-line"
               >
                 {index + 1}
               </span>
@@ -330,7 +326,6 @@ export default async function ForTeachers() {
           aria-hidden
           className="dot-field -top-12 -right-12 -z-10 h-52 w-52 [--dot:var(--glass)]"
         />
-        <CalendarCheck aria-hidden size={40} />
         <h2 className="max-w-xl text-[clamp(2rem,1.5rem+2vw,2.75rem)] leading-[1.08] font-black tracking-[-0.03em]">
           {t("Соберите свою первую группу на Synyp")}
         </h2>

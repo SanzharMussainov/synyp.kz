@@ -11,6 +11,9 @@ export async function TeacherBadge({
     reviewCount: number;
   };
 }) {
+  // Ни фото, ни оценок — показывать нечего: буква из имени и «Пока нет отзывов» на каждой
+  // карточке ничего не сообщают (на странице группы об отзывах говорит свой раздел).
+  if (!group.avatarId && !group.reviewCount) return null;
   const { t } = await getI18n();
   return (
     <span className="my-2 flex items-center gap-2 text-sm">

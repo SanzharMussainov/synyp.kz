@@ -111,7 +111,7 @@ export default async function Page({
             >
               {t(stateText[g.status] ?? g.status)}
             </StatusBadge>
-            <h2 className="text-xl font-semibold">
+            <h2 className="mt-2 text-xl font-semibold">
               <Link href={lp(`/teacher/groups/${g.id}`)}>
                 {g.revisions[0]?.title || t("Группа без редакции")}
               </Link>
@@ -169,11 +169,11 @@ export default async function Page({
         </nav>
       )}
       <div className="mt-8 text-sm">
-        {t("Публичный профиль: {state}", {
-          state: revision
-            ? t(stateText[revision.status] ?? revision.status)
-            : t("ещё не заполнен"),
-        })}
+        {revision
+          ? t("Последняя редакция профиля: {state}", {
+              state: t(stateText[revision.status] ?? revision.status),
+            })
+          : t("Публичный профиль ещё не заполнен.")}
         {!!revision?.contactFlags.length && (
           <p className="mt-2 text-sun-ink">
             {t("Нужна ручная проверка: {flags}.", {
